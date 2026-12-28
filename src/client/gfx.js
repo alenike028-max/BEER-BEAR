@@ -54,7 +54,7 @@ export function portraits(make, kinds) {
   try {
     r = new THREE.WebGLRenderer({ alpha: true, antialias: true, preserveDrawingBuffer: true }); r.setSize(300, 300, false); r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = 1.3;
     const s = new THREE.Scene(), c = new THREE.PerspectiveCamera(30, 1, .1, 20); s.add(new THREE.HemisphereLight('#cfe0ff', '#6b4326', 1.6)); const k = new THREE.DirectionalLight('#ffd9a0', 4); k.position.set(2, 3, -4); const b = new THREE.DirectionalLight('#5fa8ff', 5); b.position.set(-3, 2, 3); s.add(k, b);
-    const V = { mastro: [1.75, 3.5, { mv: 0, h: 1, w: 0 }], gnomo: [1.05, 3.1, { mv: 1, h: 1 }], procione: [.95, 3, { mv: 0 }] };
+    const V = { mastro: [1.75, 3.5, { mv: 0, h: 1, w: 0 }], gnomo: [1.05, 3.1, { mv: 1, h: 1 }], procione: [.95, 3, { mv: 0 }], mimo: [.72, 2.6, { mv: 1, h: 1 }], buttafuori: [1.7, 3.6, { mv: 0, h: 1 }] };
     for (const n of kinds) { const m = make(n), [y, d, st] = V[n]; s.add(m.root); for (let i = 0; i < 40; i++) m.update(.03, st, 1 + i * .03); m.root.rotation.y = .35; c.position.set(0, y + .1, -d); c.lookAt(0, y - .08, 0); r.render(s, c); out[n] = r.domElement.toDataURL('image/png'); s.remove(m.root); }
   } catch { /* senza ritratti le schede restano leggibili */ }
   r?.dispose(); r?.forceContextLoss(); return out;

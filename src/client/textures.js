@@ -54,9 +54,9 @@ const POSTERS = [['BEVI', 'E CORRI', '#c9402b', '#f6dfae'], ['OGGI', 'BIRRA', '#
 export const poster = (i) => { const [a, b, bg, fg] = POSTERS[i % POSTERS.length]; return label(256, 360, (g, w, h) => { g.fillStyle = bg; g.fillRect(0, 0, w, h); g.strokeStyle = fg; g.lineWidth = 6; g.strokeRect(12, 12, w - 24, h - 24); g.fillStyle = fg; fit(g, a, w / 2, 58, w - 50, 50); fit(g, b, w / 2, h - 52, w - 50, 50); g.fillRect(w / 2 - 44, 128, 80, 130); g.lineWidth = 14; g.beginPath(); g.arc(w / 2 + 42, 192, 30, -1.4, 1.4); g.stroke(); for (const [x, y, r] of [[-34, 128, 22], [-6, 116, 28], [24, 126, 24]]) { g.beginPath(); g.arc(w / 2 + x, y, r, 0, 7); g.fill(); } g.fillStyle = bg; for (const x of [-26, -4, 18]) g.fillRect(w / 2 + x, 158, 8, 80); g.globalAlpha = .12; for (let j = 0; j < 60; j++) { g.fillStyle = j % 2 ? '#000' : '#fff'; g.fillRect((j * 71) % w, (j * 137) % h, 30, 1.5); } }, 'po' + i); };
 /** Sfumatura rotonda per aloni, ombre a terra, fumo. */
 export const blob = () => label(128, 128, (g) => { const z = g.createRadialGradient(64, 64, 0, 64, 64, 64); z.addColorStop(0, 'rgba(255,255,255,1)'); z.addColorStop(.35, 'rgba(255,255,255,.55)'); z.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = z; g.fillRect(0, 0, 128, 128); }, 'blob');
-export const puddle = (i) => label(256, 256, (g) => {
+export const puddle = (i, foam) => label(256, 256, (g) => {
   const r = mulberry(i * 51 + 9), pts = Array.from({ length: 14 }, (_, k) => { const a = k / 14 * 6.283, q = 78 + r() * 42; return [128 + Math.cos(a) * q, 128 + Math.sin(a) * q]; });
   const path = (s) => { g.beginPath(); for (let k = 0; k <= 14; k++) { const a = pts[k % 14], b = pts[(k + 1) % 14], f = (p) => p.map(v => 128 + (v - 128) * s), A = f(a), B = f(b); k ? g.quadraticCurveTo(...A, (A[0] + B[0]) / 2, (A[1] + B[1]) / 2) : g.moveTo((A[0] + B[0]) / 2, (A[1] + B[1]) / 2); } };
-  path(1); g.fillStyle = 'rgba(255,240,205,.95)'; g.fill(); path(.93); g.globalCompositeOperation = 'source-atop'; g.fillStyle = '#d98a14'; g.fill(); path(.7); g.fillStyle = '#eea322'; g.fill();
+  path(1); g.fillStyle = 'rgba(255,240,205,.95)'; g.fill(); path(.93); g.globalCompositeOperation = 'source-atop'; g.fillStyle = foam ? '#e4eef0' : '#d98a14'; g.fill(); path(.7); g.fillStyle = foam ? '#ffffff' : '#eea322'; g.fill();
   for (let k = 0; k < 70; k++) { const a = r() * 6.283, q = 40 + r() * 70; g.fillStyle = `rgba(255,244,214,${.4 + r() * .5})`; g.beginPath(); g.arc(128 + Math.cos(a) * q, 128 + Math.sin(a) * q, 1 + r() * 5, 0, 7); g.fill(); }
-}, 'pu' + i);
+}, 'pu' + i + (foam ? 'f' : ''));

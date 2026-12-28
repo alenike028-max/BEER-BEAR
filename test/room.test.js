@@ -93,7 +93,7 @@ test('10 minuti di gioco caotico con 4 orsi senza errori', () => {
     for (const p of r.players.values()) {
       if (rnd() < .02) p.g2 = rnd() * 6.28; const y = p.g2 || 0;
       r.msg(p.id, { t: 'in', x: p.x - Math.sin(y) * .25, z: p.z - Math.cos(y) * .25, yaw: y, pitch: 0, vol: rnd() < .01 ? .8 : 0 });
-      if (rnd() < .05) r.msg(p.id, { t: ['grab', 'throw', 'drink', 'boo', 'horn'][rnd() * 5 | 0] }); if (rnd() < .01) r.msg(p.id, { t: 'spell', id: rnd() < .5 ? 'luce' : 'spingi' });
+      if (rnd() < .05) r.msg(p.id, { t: ['grab', 'throw', 'drink', 'boo', 'horn', 'use'][rnd() * 6 | 0] }); if (rnd() < .01) r.msg(p.id, { t: 'spell', id: rnd() < .5 ? 'luce' : 'spingi' });
     }
     if (r.phase !== 'playing') r.msg('b0', { t: 'start' });
     const a = performance.now(); r.tick(); max = Math.max(max, performance.now() - a);

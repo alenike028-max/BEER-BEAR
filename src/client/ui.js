@@ -1,3 +1,4 @@
+import { EVENTS } from '../shared/chaos.js';
 import * as K from '../shared/constants.js';
 import { PARTS, EMOTES, xpFor } from '../shared/looks.js';
 import { me, api, store } from './account.js';
@@ -8,8 +9,10 @@ export const FOES = {
   mastro: ['Mastro Birraio', 'Cieco, ma sente passi, botte e voci. Quando alza il martello, sta per colpire.', 'Stai fermo o vai in punta di zampe (C).'],
   gnomo: ['Gnomo della Spina', 'Si muove solo quando nessuno lo guarda, e corre.', 'Fissalo e indietreggia. Abbaglialo con Luce (1).'],
   procione: ['Procione Sbronzo', 'Non morde: ruba il bottino lasciato a terra e se lo porta nella tana.', 'Dagli una panciata (clic) e molla tutto.'],
+  mimo: ['Barile Mordace', 'Sembra un fusto di birra, ma ogni tanto trema e sulla mappa non c\'è. Se lo tocchi, ti morde.', 'Panciata da lontano: sputa un premio e scappa.'],
+  buttafuori: ['Il Buttafuori', 'Ti vede, ti prende di mira e ti lancia fuori dal locale. Quello che portavi resta lì.', 'Balla (4): scambia chi balla per un cliente. O spruzzalo.'],
 };
-const KEYS = [['W A S D', 'cammina'], ['Mouse', 'guarda attorno'], ['Shift', 'corri, ma fai rumore'], ['C', 'punta di zampe, in silenzio'], ['E', 'prendi o posa'], ['Clic', 'lancia; a zampe vuote, panciata'], ['Q', 'bevi: cura, ma ubriaca'], ['F', 'fiuta la strada per il furgone'], ['Tab', 'mappa grande'], ['V', 'segnala un punto alla squadra'], ['1  2', 'magie: Luce e Spingi'], ['3 4 5 6', 'saluta, balla, brinda, tamburella'], ['H', 'clacson: si parte, a quota raggiunta']];
+const KEYS = [['W A S D', 'cammina'], ['Mouse', 'guarda attorno'], ['Shift', 'corri, ma fai rumore'], ['C', 'punta di zampe, in silenzio'], ['E', 'prendi o posa'], ['Clic', 'lancia; a zampe vuote, panciata'], ['Q', 'bevi: cura, ma ubriaca'], ['R', 'usa: spruzza, agita la birra, sali sul carrello'], ['F', 'fiuta la strada per il furgone'], ['Tab', 'mappa grande'], ['V', 'segnala un punto alla squadra'], ['1  2', 'magie: Luce e Spingi'], ['3 4 5 6', 'saluta, balla, brinda, tamburella'], ['H', 'clacson: si parte, a quota raggiunta']];
 export const keysHtml = () => `<dl class="keys">${KEYS.map(([a, b]) => `<dt><kbd>${a}</kbd></dt><dd>${b}</dd>`).join('')}</dl>`;
 export const foeHtml = (k, img, tag = 'h3') => { const [n, a, b] = FOES[k]; return `<div class="foe">${img ? `<img src="${img}" alt="">` : '<span class="ph"></span>'}<div><${tag}>${n}</${tag}><p>${a}</p><p class="do">${b}</p></div></div>`; };
 
@@ -74,7 +77,7 @@ export class UI {
       <div class="opts ${col ? 'sw' : ''}">${PARTS[P].map(o => { const lock = (o.lv || 1) > me.level; return `<button data-do="wear" data-v="${o.id}" aria-pressed="${l[P] === o.id}" aria-label="${o.name || o.id}" ${lock ? 'disabled' : ''} ${o.c ? `style="--c:${o.c}"` : ''}>${col ? '' : o.name}${lock ? `<small>livello ${o.lv}</small>` : ''}</button>`; }).join('')}</div>
       <p class="soft">${me.user ? 'Le modifiche si salvano nel tuo account.' : me.cfg.accounts ? 'Per ritrovare l\'orso su altri computer, crea un account.' : 'Le modifiche restano in questo browser.'}</p>`;
   }
-  guida() { return `<h2>Come si gioca</h2><p>Entrate nel locale, prendete birra e roba di valore, portatele nel furgone. Raggiunte le due quote, suonate il clacson (H).</p><p>Ogni botta rompe la merce. Bere cura, ma l'orso sbanda, singhiozza e si ribalta. Sopra le porte c'è scritto dove portano: seguite <b>USCITA</b>.</p><h3>I mostri</h3><div class="foes">${Object.keys(FOES).map(k => foeHtml(k, this.img[k])).join('')}</div><h3>Comandi</h3>${keysHtml()}`; }
+  guida() { return `<h2>Come si gioca</h2><p>Entrate nel locale, prendete birra e roba di valore, portatele nel furgone. Raggiunte le due quote, suonate il clacson (H).</p><p>Ogni botta rompe la merce. Bere cura, ma l'orso sbanda, singhiozza e si ribalta. Sopra le porte c'è scritto dove portano: seguite <b>USCITA</b>.</p><h3>I mostri</h3><div class="foes">${Object.keys(FOES).map(k => foeHtml(k, this.img[k])).join('')}</div><h3>Attrezzi</h3><p><b>Carrello:</b> spingilo (E), caricaci fino a quattro pezzi e portalo nel furgone, che si scarica da solo. Un amico può salirci (R). Contro il muro, la merce si rompe.</p><p><b>Estintore:</b> spruzza (R). Respinge i mostri e lascia schiuma scivolosa per tutti.</p><p><b>Birra agitata:</b> bottiglie, casse e fusti. Agita (R), poi lancia (clic) prima che scoppi in mano.</p><h3>Sorprese della notte</h3>${Object.values(EVENTS).map(e => `<p><b>${e.name}:</b> ${e.desc}</p>`).join('')}<h3>Comandi</h3>${keysHtml()}`; }
   opzioni() { return `<h2>Opzioni</h2>${this.h.settings()}`; }
   classifica() { return `<h2>Classifica</h2><p class="err">${esc(this.err)}</p>${!me.cfg.accounts ? '<p>La classifica si attiva con gli account.</p>' : !this.top ? '<p>Carico i punteggi.</p>' : this.top.length ? `<ol class="list">${this.top.map(t => `<li><span class="lv">${t.level}</span><span>${esc(t.name)}</span><span>notte ${t.best}, ${t.litres} l</span></li>`).join('')}</ol>` : '<p>Nessuno ha ancora superato una notte. Il primo posto è libero.</p>'}`; }
   account({ xp0, xp1 }) {

@@ -56,6 +56,7 @@ I punti li manda il browser: la classifica è per divertimento, non a prova di t
 | 1 o "LUCE" | abbaglia gnomo e procione |
 | 2 o "SPINGI" | butta via tutto |
 | F | fiuta la scia fino al furgone |
+| R | usa: spruzza l'estintore, agita la birra, sali o scarica dal carrello |
 | Tab | mappa grande |
 | V o clic centrale | segnala un punto alla squadra |
 | 3-6 | saluta, balla, brinda, tamburo di pancia |

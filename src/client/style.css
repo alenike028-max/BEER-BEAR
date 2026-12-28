@@ -83,3 +83,6 @@ kbd { font: inherit; background: var(--foam); color: #1b1a14; border-radius: 6px
 
 /* menu leggibile sopra la scena su schermi stretti */
 @media (max-width: 800px) { #top::before { content: ''; position: fixed; inset: 0 0 auto; height: 9rem; background: linear-gradient(rgba(7,35,30,.95) 60%, transparent); z-index: -1; } }
+
+#evt { margin: .35rem auto 0; width: max-content; max-width: 80vw; padding: .1rem .8rem; border-radius: 8px; background: var(--red); color: var(--foam); font-size: 1.2rem; text-shadow: none; }
+#hud:has(#evt:not([hidden])) #toast { top: 9rem; }

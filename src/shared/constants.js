@@ -27,9 +27,16 @@ export const ITEMS = {
   spillatore: { name: 'Spillatore d\'ottone', r: 0.32, mass: 2, frag: 0.05, litres: 0, value: 150 },
   flipper:    { name: 'Flipper',            r: 0.70, mass: 3, frag: 0.07, litres: 0,  value: 420 },
   alambicco:  { name: 'Alambicco di rame',  r: 0.62, mass: 3, frag: 0.08, litres: 0,  value: 380 },
+  carrello:   { name: 'Carrello',           r: 0.48, mass: 2, frag: 0,    litres: 0,  value: 0, tool: true },
+  estintore:  { name: 'Estintore',          r: 0.22, mass: 1, frag: 0,    litres: 0,  value: 0, tool: true },
   peluche:    { name: 'Peluche',            r: 0.30, mass: 1, frag: 0,    litres: 0,  value: 0 },
 };
 export const drinkable = (k) => ITEMS[k].litres > 0 || !!ITEMS[k].strong;
+
+/** Birre che si possono agitare: secondi prima dello scoppio e raggio in metri. */
+export const SHAKE = { bottiglia: 2.2, cassa: 3, fusto: 4 }, BLAST = { bottiglia: 3, cassa: 4.2, fusto: 5.6 };
+/** Quanto rallenta il carrello con n pezzi a bordo (un orso vale due). */
+export const cartFactor = (n, forza) => Math.min(1, Math.max(.6, .94 - n * .06) + forza * .04);
 
 export const VENUES = {
   bar:       { name: 'Bar',       names: ['Bar Sbronzo', 'Bar Dello Sport Perduto', 'Bar Da Gino Buonanima'] },

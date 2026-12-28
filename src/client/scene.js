@@ -43,8 +43,8 @@ export function buildLevel(lv) {
     root.add(p.group()); if (!on) continue; lamps.push({ x: r.cx, z: r.cz, flicker: r.flicker, ph: rnd() * 9 });
     const c = new THREE.CylinderGeometry(.4, 2.5, 2.45, 28, 1, true); c.translate(r.cx, 1.22, r.cz); shafts.push(c); pools.push(plane(r.cx - 4.2, r.cx + 4.2, r.cz - 4.2, r.cz + 4.2, .016, false, 0));
   }
-  const add = (o) => mine(new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, color: th.lamp, ...o }));
-  if (shafts.length) { mesh(mergeGeometries(shafts), add({ map: label(4, 128, (x, w, h) => { const z = x.createLinearGradient(0, 0, 0, h); z.addColorStop(0, '#fff'); z.addColorStop(1, '#000'); x.fillStyle = z; x.fillRect(0, 0, w, h); }, 'shaft'), opacity: .085, side: THREE.DoubleSide })).receiveShadow = false; mesh(mergeGeometries(pools), add({ map: blob(), opacity: .2 })).receiveShadow = false; }
+  const beam = []; const add = (o) => mine(new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, color: th.lamp, ...o }));
+  if (shafts.length) { mesh(mergeGeometries(shafts), beam[0] = add({ map: label(4, 128, (x, w, h) => { const z = x.createLinearGradient(0, 0, 0, h); z.addColorStop(0, '#fff'); z.addColorStop(1, '#000'); x.fillStyle = z; x.fillRect(0, 0, w, h); }, 'shaft'), opacity: .085, side: THREE.DoubleSide })).receiveShadow = false; mesh(mergeGeometries(pools), beam[1] = add({ map: blob(), opacity: .2 })).receiveShadow = false; }
 
   // --- cartelli: il nome della stanza oltre la porta e la via d'uscita
   const names = [...new Set(lv.rooms.map(r => r.name))], RH = 64, H = Math.ceil((names.length + 1) / 2) * RH, slot = (i) => [(i % 2) / 2, 1 - ((i / 2 | 0) + 1) * RH / H, (i % 2) / 2 + .5, 1 - (i / 2 | 0) * RH / H];
@@ -83,6 +83,7 @@ export function buildLevel(lv) {
   const z = lv.zone, zoneMat = add({ map: label(128, 192, (c, w, h) => { c.strokeStyle = '#fff'; c.lineWidth = 7; c.setLineDash([22, 12]); c.strokeRect(6, 6, w - 12, h - 12); c.setLineDash([]); c.lineWidth = 12; for (let i = 0; i < 3; i++) { c.beginPath(); c.moveTo(34, 66 + i * 34); c.lineTo(64, 42 + i * 34); c.lineTo(94, 66 + i * 34); c.stroke(); } }, 'zone'), color: '#5dffb0' }), zone = new THREE.Mesh(new THREE.PlaneGeometry(z.x1 - z.x0, z.z1 - z.z0).rotateX(-HX).rotateY(Math.PI), zoneMat); zone.position.set((z.x0 + z.x1) / 2, .16, (z.z0 + z.z1) / 2); root.add(zone);
   let bounce = 0, bv = 0;
   return { root, lamps, truck, color: new THREE.Color(th.lamp), fog: th.fog, room: (x, zz) => x > 0 && x < W && zz > 0 && zz < D ? room(Math.floor(x / S), Math.floor(zz / S)) : null, edge, other,
+    power(k) { if (beam[0]) { beam[0].opacity = .085 * k; beam[1].opacity = .2 * k; } },
     thump() { bv -= 1.3; },
     update(dt, t, holding) { bv += (-bounce * 190 - bv * 7) * dt; bounce += bv * dt; truck.root.position.y = Math.max(-.14, bounce); truck.root.rotation.z = bounce * .12 + Math.sin(t * 38) * .0009; zoneMat.opacity = holding ? .55 + Math.sin(t * 5) * .3 : .14; for (const b of beams) b.material.opacity = .15 + Math.sin(t * 31) * .008; },
     dispose() { for (const m of own) m.dispose(); atlas.dispose(); dispose(root); root.removeFromParent(); } };
