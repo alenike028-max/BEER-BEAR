@@ -31,6 +31,7 @@ const HAT = {
   capitano(p) { p.lat([[.32, .28], [.325, .39]], 0, 0, .02, '#1d2b52', {}, 30); p.lat([[.32, .38], [.42, .47], [.4, .53], [.2, .56], [0, .56]], 0, 0, .02, '#f7f3ea', {}, 32); p.sph(.21, 0, .3, -.27, '#141c38', { ...gl, sy: .1, sx: 1.25 }); p.tor(.33, .014, 0, .38, .02, '#f0b32e', { ...sh, rx: HX }); p.sph(.055, 0, .43, -.36, '#f0b32e', { ...sh, sz: .4 }, 14); },
   cuffie(p) { p.tor(.405, .032, 0, .09, -.08, '#22252c', gl, Math.PI); for (const s of [-1, 1]) { p.cyl(.135, .135, .1, s * .385, .08, -.07, '#22252c', { ...gl, rz: HX }); p.cyl(.09, .09, .012, s * .442, .08, -.07, '#4de0ff', { ...gw, rz: HX }); } },
   cono(p) { p.rbox(.64, .05, .64, .02, 0, .335, .02, '#e2561a'); p.cyl(.03, .25, .56, 0, .62, .02, '#ff6a1f', {}, 28); p.cyl(.128, .17, .1, 0, .6, .02, '#fff8ea', {}, 28); p.cyl(.068, .096, .07, 0, .78, .02, '#fff8ea', {}, 28); },
+  vassoio(p) { p.cyl(.42, .4, .025, 0, .42, .02, '#c9ced4', sh, 36); p.tor(.415, .014, 0, .435, .02, '#e9eef2', { ...sh, rx: HX }); p.cyl(.16, .24, .09, 0, .37, .02, '#fff4da', {}, 24); mug(p, -.15, .435, -.1, 1); mug(p, .19, .435, .06, 1); mug(p, -.08, .435, .2, 1); },
   corna(p) { for (const s of [-1, 1]) { p.cyl(.042, .07, .15, s * .17, .44, -.1, '#c8201e', { ...gl, rz: -s * .45 }, 16); p.cyl(.004, .042, .17, s * .21, .58, -.1, '#e2362a', { ...gl, rz: s * .12 }, 16); } },
 };
 const FACE = {
@@ -115,9 +116,14 @@ export function makeBear(look) {
     },
   };
 }
-export function makeGhost(color) {
-  const m = new THREE.MeshPhysicalMaterial({ color: '#d5f1ff', transparent: true, opacity: .5, emissive: '#6fc3ff', emissiveIntensity: .9, roughness: .3, depthWrite: false }), g = new THREE.Group();
+/** Materia da fantasma: traslucida, con l'orlo che ondeggia. */
+export function ghostMat(color = '#d5f1ff', emissive = '#6fc3ff') {
+  const m = new THREE.MeshPhysicalMaterial({ color, transparent: true, opacity: .5, emissive, emissiveIntensity: .9, roughness: .3, depthWrite: false });
   m.onBeforeCompile = (s) => { s.uniforms.uT = makeGhost.t; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform float uT;').replace('#include <begin_vertex>', '#include <begin_vertex>\nfloat k=smoothstep(1.,.0,position.y);transformed.x+=sin(uT*3.+position.y*6.)*.07*k;transformed.z+=cos(uT*2.4+position.y*5.)*.07*k;'); };
+  return m;
+}
+export function makeGhost(color) {
+  const m = ghostMat(), g = new THREE.Group();
   const q = new THREE.Mesh(new THREE.LatheGeometry([[.02, .1], [.3, .2], [.46, .55], [.5, .85], [.4, 1.2], [.3, 1.35], [.33, 1.55], [.3, 1.75], [.15, 1.88], [0, 1.9]].map(a => new THREE.Vector2(...a)), 32), m); g.add(q);
   for (const s of [-1, 1]) { const e = new THREE.Mesh(new THREE.SphereGeometry(.12, 16, 12), m); e.position.set(s * .25, 1.88, 0); g.add(e); }
   const p = new Parts(MATC); for (const s of [-1, 1]) p.sph(.05, s * .12, 1.62, -.29, '#0c2a40', { ...gl, sy: 1.5 }, 14); p.sph(.07, 0, 1.44, -.31, '#0c2a40', { ...gl, sy: 1.3 }, 14); HAT.berretto(p.at(0, 0, 0, 1.45), color); g.add(p.group(false)); return g;

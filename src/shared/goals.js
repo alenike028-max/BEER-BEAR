@@ -20,7 +20,8 @@ export const GOALS = [
   { id: 'rissoso', name: 'Ultimo in piedi', desc: 'Vinci 3 risse da bar.', n: 3, part: 'face', item: 'cerotto', add: (r) => +(r.mode === 'rissa' && r.won) },
   { id: 'pendolare', name: 'Pendolare della notte', desc: 'Supera 10 notti.', n: 10, part: 'paint', item: 'oro', add: (r) => +real(r) },
   { id: 'strapieno', name: 'Fino al tetto', desc: 'Supera una notte caricando tu almeno 15 pezzi.', n: 1, part: 'deco', item: 'fiamme', add: (r) => +(real(r) && r.carichi >= 15) },
-  { id: 'cacciatore', name: 'Cacciatore di corone', desc: 'Butta giù 5 boss.', n: 5, part: 'roof', item: 'trofeo', add: (r) => +!!r.boss }];
+  { id: 'cacciatore', name: 'Cacciatore di corone', desc: 'Butta giù 5 boss.', n: 5, part: 'roof', item: 'trofeo', add: (r) => +!!r.boss },
+  { id: 'oste', name: 'Oste dell\'aldilà', desc: 'Servi 10 clienti fantasma.', n: 10, part: 'hat', item: 'vassoio', add: (r) => r.serviti }];
 export const goalOf = (part, item) => GOALS.find(g => g.part === part && g.item === item);
 
 const int = (v, max) => Number.isFinite(v) ? Math.max(0, Math.min(max, Math.floor(v))) : 0;
@@ -33,7 +34,7 @@ export function runOf(res, id) {
 export function cleanRun(b) {
   const o = b && typeof b === 'object' && !Array.isArray(b) ? b : {}, r = { mode: ['notte', 'traditore', 'duello', 'rissa'].includes(o.mode) ? o.mode : 'notte', boss: ['re', 'capitano', 'dj'].includes(o.boss) ? o.boss : null, day: typeof o.day === 'string' ? o.day.slice(0, 10) : null, night: int(o.night, 99) };
   for (const k of ['win', 'prova', 'won', 'traitor']) r[k] = o[k] === true;
-  for (const [k, max] of [['sorsi', 60], ['carichi', 60], ['rotti', 60], ['fuori', 10], ['furti', 30], ['brillo', 1]]) r[k] = int(o[k], max);
+  for (const [k, max] of [['sorsi', 60], ['carichi', 60], ['rotti', 60], ['fuori', 10], ['furti', 30], ['brillo', 1], ['serviti', 3]]) r[k] = int(o[k], max);
   return r;
 }
 /** Progressi sempre validi: { obiettivo: conto, giorno: ultima sfida contata }. */

@@ -26,6 +26,8 @@ Per provare anche gli account senza installare un database: `DEV_DB=1 npm start`
 
 ### Obiettivi e amici
 
+I **clienti fantasma** stanno in `src/shared/guests.js` (regole) e `src/client/patrons.js` (aspetto): solo nelle notti normali, mai nella guida o nelle modalità di squadra.
+
 Il **furgone** (colore, adesivi, tetto, clacson) è parte dell'aspetto dell'orso: elenchi in `src/shared/looks.js`, disegno in `src/client/props.js`. In squadra si usa quello del capo, mentre il clacson è di chi lo suona.
 
 Le **birre speciali** (Gigante, Raggi X, Storta) stanno in `src/shared/brews.js`: un effetto alla volta, si bevono o si lanciano.

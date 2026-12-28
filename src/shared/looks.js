@@ -7,7 +7,7 @@ export const SUITS = [
 export const HATS = [
   { id: 'berretto', name: 'Berretto', lv: 1 }, { id: 'nessuno', name: 'Niente', lv: 1 }, { id: 'lana', name: 'Berretta di lana', lv: 2 }, { id: 'tirolese', name: 'Tirolese', lv: 3 }, { id: 'cuoco', name: 'Cuoco', lv: 4 },
   { id: 'boccale', name: 'Boccale in testa', lv: 6 }, { id: 'vichingo', name: 'Vichingo', lv: 8 }, { id: 'corona', name: 'Corona di tappi', lv: 12 },
-  { id: 'aureola', name: 'Aureola', goal: 'sobrio' }, { id: 'cilindro', name: 'Cilindro', goal: 'velluto' }, { id: 'reale', name: 'Corona del Re', goal: 're' }, { id: 'capitano', name: 'Cappello da capitano', goal: 'capitano' }, { id: 'cuffie', name: 'Cuffie da DJ', goal: 'dj' }, { id: 'cono', name: 'Cono stradale', goal: 'cacciato' }, { id: 'corna', name: 'Corna', goal: 'gioco' }];
+  { id: 'aureola', name: 'Aureola', goal: 'sobrio' }, { id: 'cilindro', name: 'Cilindro', goal: 'velluto' }, { id: 'reale', name: 'Corona del Re', goal: 're' }, { id: 'capitano', name: 'Cappello da capitano', goal: 'capitano' }, { id: 'cuffie', name: 'Cuffie da DJ', goal: 'dj' }, { id: 'cono', name: 'Cono stradale', goal: 'cacciato' }, { id: 'corna', name: 'Corna', goal: 'gioco' }, { id: 'vassoio', name: 'Vassoio in testa', goal: 'oste' }];
 export const FACES = [
   { id: 'nessuno', name: 'Niente', lv: 1 }, { id: 'baffi', name: 'Baffoni', lv: 1 }, { id: 'occhiali', name: 'Occhiali', lv: 2 }, { id: 'benda', name: 'Benda', lv: 4 }, { id: 'schiuma', name: 'Barba di schiuma', lv: 5 }, { id: 'monocolo', name: 'Monocolo', lv: 9 },
   { id: 'stelle', name: 'Occhiali a stella', goal: 'coraggio' }, { id: 'naso', name: 'Naso rosso', goal: 'spugna' }, { id: 'mascherina', name: 'Mascherina', goal: 'ladro' }, { id: 'cerotto', name: 'Cerotto', goal: 'rissoso' }];

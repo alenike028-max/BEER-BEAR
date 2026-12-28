@@ -7,6 +7,7 @@ import * as Boss from './boss.js';
 import * as Modes from './modes.js';
 import * as Guide from './guide.js';
 import * as Brews from './brews.js';
+import * as Guests from './guests.js';
 import { generateLevel } from './level.js';
 import { Nav } from './nav.js';
 import { score } from './daily.js';
@@ -54,6 +55,7 @@ export class Room {
     if (this.night >= 5) this.monsters.push({ ...base, type: 'gnomo', ...at(8), seen: false });
     if (this.night >= 8) this.monsters.push({ ...base, type: 'mastro', ...at(9), heard: 0, wait: 0 });
     if (this.mode === 'notte') Chaos.setup(this); else Modes.setup(this); Boss.setup(this); if (this.lesson) Guide.setup(this);
+    this.guests = []; if (this.mode === 'notte' && !this.lesson) Guests.setup(this);
     let i = 0; for (const p of this.players.values()) this.spawn(p, i++);
   }
   addItem(kind, x, z, extra = {}) {
@@ -85,7 +87,7 @@ export class Room {
     if (this.host === id) this.host = this.players.keys().next().value ?? null;
     this.meta();
   }
-  stats() { return { carichi: 0, sorsi: 0, rotti: 0, cadute: 0, botte: 0, panciate: 0, fuori: 0, ko: 0, furti: 0, sabotaggi: 0, brillo: 0 }; }
+  stats() { return { carichi: 0, sorsi: 0, rotti: 0, cadute: 0, botte: 0, panciate: 0, fuori: 0, ko: 0, furti: 0, sabotaggi: 0, brillo: 0, serviti: 0 }; }
   levelMsg() { return { t: 'level', seed: this.seed, night: this.night, crew: this.crew, mode: this.mode, quota: this.lesson ? this.level.quota : undefined, items: [...this.items.values()].map(i => this.packItem(i)), puddles: this.puddles }; }
   meta() {
     this.all({ t: 'meta', code: this.code, phase: this.phase, host: this.host, night: this.night, from: this.from, day: this.day?.day || null, guide: this.lesson || undefined, mode: this.mode, coins: this.coins, up: this.up, result: this.result || null,
@@ -156,7 +158,7 @@ export class Room {
   // ---------------------------------------------------------------- azioni
   reach(p, filter) { return reach(p, this.items.values(), this.cols, filter, this.mode === 'duello' ? p.team : -1); }
   grab(p) {
-    if (p.held) { if (Chaos.stow(this, p)) return; const o = this.drop(p); if (o) { o.soft = true; o.vx *= .3; o.vz *= .3; } return; } // posato con cura
+    if (p.held) { if (Guests.serve(this, p) || Chaos.stow(this, p)) return; const o = this.drop(p); if (o) { o.soft = true; o.vx *= .3; o.vz *= .3; } return; } // posato con cura
     const it = this.reach(p, i => i.by.length < (ITEMS[i.kind].mass === 3 ? 2 : 1));
     const fake = facing(p, this.monsters.filter(m => m.type === 'mimo' && m.mode === 'finto' && m.stun <= 0), 2.4, this.cols); if (fake && (!it || dist(fake, p) < dist(it, p))) return Chaos.bite(this, fake, p);
     if (!it) return; if (it.loaded) Modes.steal(this, it, p);
@@ -192,6 +194,7 @@ export class Room {
       if (it.loaded || it.cart || it.by.length) continue; const v = hit(it); if (!v) continue;
       const m = ITEMS[it.kind].mass; it.vx += v[0] / m; it.vz += v[1] / m; it.vy = 1.5 / m;
     }
+    for (const g of this.guests) if (stun && g.s === 2 && hit(g)) Guests.shove(this, g, stun);
     for (const m of [...this.monsters]) {
       const v = hit(m); if (!v) continue;
       if (m.boss) { if (stun) Boss.hit(this, m, (range > 5 ? 14 : m.daze > 0 ? 9 : 4) * (how && Brews.is(p, 'gigante') ? 2 : 1), p); continue; }
@@ -205,7 +208,7 @@ export class Room {
     if (!Object.hasOwn(K.SPELLS, id) || p.cds[id] > 0) return;
     p.cds[id] = K.SPELLS[id].cd; this.ev('spell', { x: p.x, z: p.z, s: id, id: p.id }); this.noise(p.x, p.z, 0.7);
     if (id === 'spingi') return this.push(p, 6, 13, -1, 2.2, 'spingi');
-    p.glow = 9;
+    p.glow = 9; Guests.light(this, p);
     for (const m of this.monsters) if (m.type !== 'mastro' && !m.boss && dist(m, p) < 9 && !segBlocked(p.x, p.z, m.x, m.z, this.cols)) { m.stun = Math.max(m.stun, 4); this.releaseCarry(m); }
   }
   drink(p) {
@@ -293,7 +296,7 @@ export class Room {
     for (const p of this.players.values()) this.stepPlayer(p, dt);
     for (const it of [...this.items.values()]) if (!it.loaded && this.items.has(it.id)) this.stepItem(it, dt);
     for (const m of [...this.monsters]) this.stepMonster(m, dt);
-    Brews.step(this, dt); Chaos.stepEvents(this, dt); Boss.stepShots(this, dt);
+    Brews.step(this, dt); Guests.step(this, dt); Chaos.stepEvents(this, dt); Boss.stepShots(this, dt);
     const n = this.puddles.length; for (const q of this.puddles) q.t -= dt;
     this.puddles = this.puddles.filter(q => q.t > 0); if (n !== this.puddles.length) this.pd = true;
     if (this.lesson) return Guide.step(this, dt);
@@ -314,7 +317,7 @@ export class Room {
   tally() { return Object.fromEntries([...this.players.values()].map(p => [p.id, p.st])); }
   awards() {
     const l = [...this.players.values()], out = [];
-    for (const [k, t, u, one] of [['ko', 'Terrore del bancone', 'orsi stesi', 'orso steso'], ['furti', 'Zampa lesta', 'furti', 'furto'], ['carichi', 'Facchino della notte', 'carichi', 'carico'], ['sorsi', 'Spugna ufficiale', 'sorsi', 'sorso'], ['rotti', 'Mani di burro', 'pezzi distrutti', 'pezzo distrutto'], ['cadute', 'Re del ribaltone', 'cadute', 'caduta'], ['botte', this.mode === 'rissa' ? 'Sacco da boxe' : 'Preferito dai mostri', 'botte prese', 'botta presa'], ['fuori', 'Cliente indesiderato', 'volte cacciato', 'volta cacciato'], ['panciate', 'Panza d\'acciaio', 'panciate', 'panciata']]) {
+    for (const [k, t, u, one] of [['ko', 'Terrore del bancone', 'orsi stesi', 'orso steso'], ['furti', 'Zampa lesta', 'furti', 'furto'], ['carichi', 'Facchino della notte', 'carichi', 'carico'], ['sorsi', 'Spugna ufficiale', 'sorsi', 'sorso'], ['serviti', 'Oste dell\'aldilà', 'clienti serviti', 'cliente servito'], ['rotti', 'Mani di burro', 'pezzi distrutti', 'pezzo distrutto'], ['cadute', 'Re del ribaltone', 'cadute', 'caduta'], ['botte', this.mode === 'rissa' ? 'Sacco da boxe' : 'Preferito dai mostri', 'botte prese', 'botta presa'], ['fuori', 'Cliente indesiderato', 'volte cacciato', 'volta cacciato'], ['panciate', 'Panza d\'acciaio', 'panciate', 'panciata']]) {
       const b = l.reduce((a, p) => p.st[k] > a.st[k] ? p : a, l[0]); if (b?.st[k] > 0) out.push({ id: b.id, name: b.name, title: t, n: b.st[k], unit: b.st[k] === 1 ? one : u });
     }
     return out.slice(0, 4);
@@ -486,7 +489,7 @@ export class Room {
   // ---------------------------------------------------------------- stato per i client
   packItem(i) { return [i.id, i.kind, r2(i.x), r2(i.y), r2(i.z), r2(i.yaw), Math.round(i.value), r2(i.litres), i.loaded ? 1 + i.tk : 0, i.by, r2(i.hp), i.cart || 0, i.fuse > 0 ? 1 : 0, i.ch ?? 0]; }
   snapshot() {
-    return { t: 's', time: Math.ceil(this.time), money: Math.round(this.money), litres: Math.round(this.litres), ok: this.quotaMet(), spare: this.spare, ...(this.mode === 'notte' ? {} : Modes.pack(this)), gu: this.lesson ? Guide.pack(this.guide) : undefined,
+    return { t: 's', time: Math.ceil(this.time), money: Math.round(this.money), litres: Math.round(this.litres), ok: this.quotaMet(), spare: this.spare, ...(this.mode === 'notte' ? {} : Modes.pack(this)), gu: this.lesson ? Guide.pack(this.guide) : undefined, cl: this.guests.length ? Guests.pack(this) : undefined,
       p: [...this.players.values()].map(p => ({ id: p.id, x: r2(p.x), z: r2(p.z), yaw: r2(p.yaw), pitch: r2(p.pitch), hp: Math.round(p.hp), a: p.alive, held: p.held, dr: Math.round(p.drunk), down: p.down > 0, sn: p.sneak, v: r2(p.vol), g: p.glow > 0, br: p.brew || undefined, bt: p.brew ? Math.ceil(p.brewT * 10) / 10 : undefined, ri: p.ride, cd: [r2(p.cds.luce), r2(p.cds.spingi)] })),
       m: this.monsters.map(m => ({ k: m.type, x: r2(m.x), z: r2(m.z), yaw: r2(m.yaw), mv: m.mv ? 1 : 0, h: m.mode === 'hunt' || m.mode === 'caccia' ? 1 : 0, f: m.mode === 'finto' ? 1 : 0, d: m.d ? 1 : 0, st: m.stun > 0 || m.daze > 0 ? 1 : 0, b: m.boss ? { h: Math.max(1, Math.ceil(m.hp / m.max * 100)), a: m.act, z: m.mode === 'dorme' ? 1 : 0 } : undefined, w: m.wind > 0 ? 1 : 0, c: m.carry ? 1 : 0, seen: m.seen ? 1 : 0 })),
       i: [...this.items.values()].filter(i => i.dirty).map(i => this.packItem(i)), gone: this.gone || undefined, fx: this.evt ? { k: this.evt.k, x: r2(this.evt.x), z: r2(this.evt.z), t: Math.ceil(this.evt.t) } : undefined, pd: this.pd ? this.puddles : undefined, ev: this.events };
