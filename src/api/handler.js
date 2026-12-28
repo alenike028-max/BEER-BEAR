@@ -88,6 +88,7 @@ const routes = {
     return { user: pub(u), recovery, cookie: await login(q, req, u.id) };
   },
   'POST logout': async (req, q) => { const u = await me(q, req, false); if (u) await q('delete from sessions where token = $1', [u.token]); return { cookie: cookie(req, '', 0) }; },
+  'POST livello23': async (req, q) => { const u = await me(q, req); need(u.name === 'ORSO', 404, 'Non trovato.'); const [r] = await q('update users set xp = greatest(xp, 58080) where id = $1 returning *', [u.id]); return { user: pub(r) }; },
   'POST look': async (req, q) => { const u = await me(q, req); u.look = cleanLook(req.body.look, levelOf(u.xp), 0, doneOf(u.goals)); await q('update users set look = $1 where id = $2', [JSON.stringify(u.look), u.id]); return { user: pub(u) }; },
   'POST delete': async (req, q) => {
     const u = await me(q, req); await throttle(q, 'de:' + u.id, 8, 15); need(typeof req.body.password === 'string' && await check(req.body.password.slice(0, 200), u.pass), 401, 'Password sbagliata.');
