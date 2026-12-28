@@ -67,7 +67,7 @@ let conn = null, myId = null, meta = null, lv = null, built = null, snap = null,
 const items = new Map(), bears = new Map(), marks = []; let mons = [];
 const me = { x: 0, z: 0, vx: 0, vz: 0, ix: 0, iz: 0, yaw: 0, pitch: 0, stam: 1, winded: false, step: 0, roll: 0, eye: 1.5, shake: 0, hurt: 0, sip: 0, lunge: 0, noise: 0, speed: 0, emote: 0 };
 let role = null, sabo = 0, saboMax = 1, relock = 0; const mode = () => meta?.mode || 'notte', voting = () => !!snap?.vo && playing(), teamOf = (id) => mode() === 'duello' ? meta.players.find(p => p.id === id)?.team ?? 0 : 0;
-const tune = new Score(snd, clamp(Number(store.get('mus') ?? .6), 0, 1)); snd.mus = tune.vol;
+const tune = new Score(snd, clamp(Number(store.get('mus') ?? .6), 0, 1));
 const keys = new Set(); let locked = false, free = false, paused = false;
 const mine = () => snap?.p.find(p => p.id === myId), playing = () => meta?.phase === 'playing', act = (m) => conn?.send(m);
 const voice = new Voice((w) => { if (playing()) act({ t: 'spell', id: w }); }, (tr) => chat.setTrack(tr)), chat = new Chat(snd, act); chat.on = store.get('voci') !== '0';
@@ -107,7 +107,7 @@ const foes = () => [...new Set([lv.boss, ...mons.filter(Boolean).map(m => m.kind
 /** Quando c'è già altra musica nel locale, la colonna sonora tace. */
 const jukebox = () => { const f = snap.fx; return f?.k === 'karaoke' && Math.hypot(f.x - me.x, f.z - me.z) < 26; }, inArena = () => { const a = lv.arena; return !!a && me.x > a.x0 && me.x < a.x1 && me.z > a.z0 && me.z < a.z1; };
 function phase(p, was) {
-  $('hud').hidden = p !== 'playing'; snd.music(p !== 'playing'); if (p === 'playing') tune.start(lv.venue); else tune.stop(); ui.view = 'gioca'; ballot(); drawInvite(); social.ping(); if (p !== 'playing') role = null;
+  $('hud').hidden = p !== 'playing'; if (p === 'playing') tune.start(lv.venue); else tune.menu(); ui.view = 'gioca'; ballot(); drawInvite(); social.ping(); if (p !== 'playing') role = null;
   if (p === 'playing') { photo.clear(); $('bigpic').close(); ui.picErr = ''; hud.c = null; me.stam = 1; me.pitch = 0; met.clear(); $('intro').hidden = true; introT = 0; document.documentElement.dataset.mode = mode(); if (role) { $('intro').innerHTML = `<div class="sign">${inp.hint(roleHtml(role))}</div>`; $('intro').hidden = false; introT = 12; snd.play('sting'); } if (!meta.guide) toast(START[mode()]?.() || `${lv.name}: ${lv.quota.litres} litri e ${lv.quota.money} € da portare al furgone.${lv.boss ? ` Prima però va battuto ${K.BOSSES[lv.boss].name}: è nella sala segnata in oro sulla mappa (Tab).` : ''}${lv.mod !== 'niente' ? ' ' + K.MODS[lv.mod].desc : ''}`, 8); lock(); }
   else { document.exitPointerLock?.(); setPause(false); keys.clear(); inp.reset(); bigMap = false; if (was === 'playing') { snd.play(p === 'shop' || meta.result.winners?.includes(myId) ? 'win' : 'lose'); gained = 0; acc.won = []; if (meta.guide) return void store.set('guidato', 1); photo.book(meta, foes()); acc.result(meta.result, myId).then(async g => { gained = g; if (acc.won.length) snd.play('coin'); if (meta?.day) await ui.loadDay(); ui.draw(); }); } }
 }
@@ -254,18 +254,18 @@ const ui = new UI({ social, hint: (s) => inp.hint(s), mode: () => inp.mode,
       else if (cfg.mode === 'ws') conn = connectServer(cfg, who, kind === 'join' ? code : '', onMsg, close);
       else if (kind === 'join') conn = await joinPeer(cfg, who, code, onMsg, close);
       else { conn = { send() {}, close() {} }; conn = await hostPeer(cfg, who, false, onMsg, close); }
-      snd.music(true);
+      tune.menu();
     } catch (e) { conn = null; ui.err = e.message; }
   },
   start: () => { lock(); act({ t: 'start' }); }, gamemode: (v) => act({ t: 'mode', v }), team: () => act({ t: 'team' }), ready: () => act({ t: 'ready' }), from: (n) => act({ t: 'from', n: +n }), emote: (id) => act({ t: 'emote', id }), buy: (id) => { act({ t: 'buy', id }); snd.play('coin'); }, open: () => { conn.open = !conn.open; ui.draw(); }, quit: () => quit(),
   next: (v) => { quit(); ui.act('enter', v, { dataset: {} }); },
   joinFriend: async (code) => { social.dismiss(); if (conn) quit(); await ui.act('enter', 'join', { dataset: { code } }); }, signed: () => social.reset(),
   snap: () => { photo.again(); snd.play('tap'); }, share: () => photo.share(), copyPic: () => photo.copy(), savePic: () => photo.save(),
-  honk: (k) => snd.play('horn', null, { vol: .5, k }), dress: () => { dressMe(); hero(); act({ t: 'look', look: acc.look }); }, settings, set: (v) => setOpt(v), option: (k, v) => { if (k === 'sens') { opt.sens = +v; store.set('sens', v); } if (k === 'mus') { snd.start(); snd.mus = +v; tune.setVol(+v); store.set('mus', v); } if (k === 'q' && v !== opt.q) { store.set('q', v); if (!conn) location.reload(); else ui.note = 'La nuova qualità vale dalla prossima apertura.'; refresh(); } },
+  honk: (k) => snd.play('horn', null, { vol: .5, k }), dress: () => { dressMe(); hero(); act({ t: 'look', look: acc.look }); }, settings, set: (v) => setOpt(v), option: (k, v) => { if (k === 'sens') { opt.sens = +v; store.set('sens', v); } if (k === 'mus') { snd.start(); tune.setVol(+v); store.set('mus', v); } if (k === 'q' && v !== opt.q) { store.set('q', v); if (!conn) location.reload(); else ui.note = 'La nuova qualità vale dalla prossima apertura.'; refresh(); } },
 });
 function settings() {
   const sw = (id, on, a, b) => `<button data-do="set" data-v="${id}" aria-pressed="${on}">${on ? a : b}</button>`, line = (l, c) => `<div class="set"><span>${l}</span>${c}</div>`;
-  return line('Qualità grafica', `<select data-opt="q" aria-label="Qualità grafica">${Object.keys(QUALITY).map(k => `<option value="${k}" ${k === opt.q ? 'selected' : ''}>${k[0].toUpperCase() + k.slice(1)}</option>`).join('')}</select>`) + line('Velocità dello sguardo', `<input type="range" data-opt="sens" min=".3" max="2.5" step=".1" value="${opt.sens}" aria-label="Velocità dello sguardo">`) + line('Musica', `<input type="range" data-opt="mus" min="0" max="1" step=".05" value="${snd.mus}" aria-label="Volume della musica">`) + line('Suoni', sw('snd', !snd.muted, 'Accesi', 'Spenti')) + line('Sbandate da sbornia', sw('calm', !opt.calm, 'Intere', 'Ridotte'))
+  return line('Qualità grafica', `<select data-opt="q" aria-label="Qualità grafica">${Object.keys(QUALITY).map(k => `<option value="${k}" ${k === opt.q ? 'selected' : ''}>${k[0].toUpperCase() + k.slice(1)}</option>`).join('')}</select>`) + line('Velocità dello sguardo', `<input type="range" data-opt="sens" min=".3" max="2.5" step=".1" value="${opt.sens}" aria-label="Velocità dello sguardo">`) + line('Musica', `<input type="range" data-opt="mus" min="0" max="1" step=".05" value="${tune.vol}" aria-label="Volume della musica">`) + line('Suoni', sw('snd', !snd.muted, 'Accesi', 'Spenti')) + line('Sbandate da sbornia', sw('calm', !opt.calm, 'Intere', 'Ridotte'))
     + (framed ? '' : line('Microfono: ti sentono amici e mostri', sw('mic', voice.on, 'Acceso', 'Spento')) + line('Voci degli amici', sw('voci', chat.on, 'Accese', 'Spente')) + (chat.on ? chat.ids.map(id => line(`${esc(nameOf(id))}${chat.state(id) ? `, ${chat.state(id)}` : ''}`, sw('zitto:' + id, !chat.muted.has(id), 'Si sente', 'Muto'))).join('') : '') + line('Magie a voce', sw('words', voice.words, 'Attive', 'Spente')) + '<p class="soft">La voce va diretta ai compagni di squadra e non viene registrata. Meglio con le cuffie. Per capire le parole LUCE e SPINGI il browser può usare un servizio esterno (Chrome usa Google).</p>') + (ui.note ? `<p class="err">${esc(ui.note)}</p>` : '');
 }
 const refresh = () => { ui.draw(); if (paused) drawPause(); };
@@ -277,7 +277,7 @@ $('pause').addEventListener('click', (e) => { const b = e.target.closest('button
 $('pause').addEventListener('input', (e) => { if (e.target.dataset.opt) ui.h.option(e.target.dataset.opt, e.target.value); });
 function drawInvite() { const i = social.list.invites[0], el = $('invite'); el.hidden = !i || playing(); if (!el.hidden) el.innerHTML = `<p><b>${esc(i.name)}</b> ti invita in squadra</p><div class="row"><button data-do="joinFriend" data-v="${esc(i.code)}" class="yes">Entra</button><button data-do="dismiss">Non ora</button></div>`; }
 $('invite').addEventListener('click', (e) => { const b = e.target.closest('[data-do]'); if (!b) return; if (b.dataset.do === 'dismiss') social.dismiss(); else ui.h.joinFriend(b.dataset.v); });
-function quit(msg = '') { chat.reset(); conn?.close(); conn = null; meta = snap = role = null; photo.clear(); paused = false; ballot(); ringFx.root.visible = false; $('pause').hidden = $('hud').hidden = true; for (const b of bears.values()) b.root.removeFromParent(); bears.clear(); $('tags').innerHTML = ''; social.ping(); ui.err = msg; ui.view = 'gioca'; document.exitPointerLock?.(); snd.music(false); demo(); ui.go('gioca'); ui.err = msg; ui.draw(); }
+function quit(msg = '') { chat.reset(); conn?.close(); conn = null; meta = snap = role = null; photo.clear(); paused = false; ballot(); ringFx.root.visible = false; $('pause').hidden = $('hud').hidden = true; for (const b of bears.values()) b.root.removeFromParent(); bears.clear(); $('tags').innerHTML = ''; social.ping(); ui.err = msg; ui.view = 'gioca'; document.exitPointerLock?.(); tune.menu(); demo(); ui.go('gioca'); ui.err = msg; ui.draw(); }
 
 // --------------------------------------------------------------- comandi
 function lock() { if (inp.mode === 'touch') return fullscreen(); if (locked || free || inp.mode === 'pad') return; try { const r = $('view').requestPointerLock?.(); if (r?.catch) r.catch(() => { free = true; }); else if (!$('view').requestPointerLock) free = true; } catch { free = true; } }
