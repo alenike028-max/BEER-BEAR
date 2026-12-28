@@ -27,7 +27,8 @@ test('dorme finché non si entra, poi si sveglia', () => {
   const { r, b, p, a } = setup(); run(r, 3); assert.equal(b.mode, 'dorme'); p.x = a.cx - 5; p.z = a.cz - 5; run(r, .2); assert.equal(b.mode, 'lotta');
 });
 test('la carica contro il muro lo stordisce, e stordito incassa di più', () => {
-  const { r, b, p, a } = setup(); p.x = a.cx - 5; p.z = a.cz - 5; act(r, b, 'carica'); b.x = a.x0 + 3; b.z = a.cz + 4; b.yaw = Math.PI / 2; b.wind = .01; r.tick(); run(r, 1); assert.ok(b.daze > 0);
+  const { r, b, p, a } = setup(); p.x = a.cx - 5; p.z = a.cz - 5; act(r, b, 'carica'); b.x = a.x0 + 3; b.z = a.cz; // tra due porte, sempre muro
+   b.yaw = Math.PI / 2; b.wind = .01; r.tick(); run(r, 1); assert.ok(b.daze > 0);
   const h = b.hp; Boss.hit(r, b, 10, p); assert.equal(h - b.hp, 16);
 });
 test('birra agitata e panciate fanno male al boss, ma non lo spostano né lo bloccano', () => {

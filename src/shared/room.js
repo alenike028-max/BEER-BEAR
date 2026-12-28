@@ -6,6 +6,7 @@ import * as Chaos from './chaos.js';
 import * as Boss from './boss.js';
 import * as Modes from './modes.js';
 import * as Guide from './guide.js';
+import * as Brews from './brews.js';
 import { generateLevel } from './level.js';
 import { Nav } from './nav.js';
 import { score } from './daily.js';
@@ -62,7 +63,7 @@ export class Room {
   spawn(p, i = 0) {
     const s = this.lesson ? { x: this.level.doorX, z: D + 5 } : (this.mode !== 'notte' && Modes.spot(this, p, i)) || this.level.spawn[i % 4];
     Object.assign(p, { x: s.x, z: s.z, yaw: 0, pitch: 0, hp: this.maxHp(), alive: true, held: 0, drunk: 0, down: 0, sneak: false, vol: 0,
-      cds: { luce: 0, spingi: 0, bump: 0, boo: 0, drink: 0, use: 0 }, ride: 0, dance: 0, glow: 0, budget: 2, stepN: 0, hic: 5, fall: 8, moved: 0, ready: false, hurtCd: 0 });
+      cds: { luce: 0, spingi: 0, bump: 0, boo: 0, drink: 0, use: 0 }, ride: 0, dance: 0, glow: 0, brew: '', brewT: 0, budget: 2, stepN: 0, hic: 5, fall: 8, moved: 0, ready: false, hurtCd: 0 });
     this.send(p.id, { t: 'tp', x: p.x, z: p.z, yaw: s.yaw || 0 });
   }
 
@@ -168,15 +169,15 @@ export class Room {
   }
   throwItem(p) {
     const it = this.drop(p); if (!it || it.by.length) return;
-    const v = [0, 9, 6.5, 2.5][ITEMS[it.kind].mass], [fx, fz] = fwd(p.yaw);
+    const v = [0, 9, 6.5, Brews.is(p, 'gigante') ? 7 : 2.5][ITEMS[it.kind].mass], [fx, fz] = fwd(p.yaw);
     if (it.kind === 'carrello') { it.vx = fx * 9; it.vz = fz * 9; this.ev('throw', { x: p.x, z: p.z, id: p.id }); return; }
     it.vx = fx * v; it.vz = fz * v; it.vy = ITEMS[it.kind].mass === 3 ? 0 : 1.5 + Math.max(-1, p.pitch) * 4;
     this.ev('throw', { x: p.x, z: p.z, id: p.id });
   }
   bump(p) {
     if (p.cds.bump > 0) return; p.cds.bump = 0.9; p.st.panciate++;
-    this.ev('bump', { x: p.x, z: p.z, id: p.id }); this.noise(p.x, p.z, 0.3);
-    this.push(p, 2.1, 6 + p.drunk * 0.04, 0.35, 1.2, 'panciata'); if (this.evt?.k === 'karaoke' && dist(this.evt, p) < 2.6) Chaos.stop(this);
+    this.ev('bump', { x: p.x, z: p.z, id: p.id }); const big = Brews.is(p, 'gigante'); this.noise(p.x, p.z, big ? 0.6 : 0.3);
+    this.push(p, big ? 3.3 : 2.1, (big ? 11 : 6) + p.drunk * 0.04, big ? 0 : 0.35, big ? 3 : 1.2, 'panciata'); if (this.evt?.k === 'karaoke' && dist(this.evt, p) < 2.6) Chaos.stop(this);
   }
   /** Spinge tutto attorno a p (cone = coseno minimo rispetto allo sguardo). */
   push(p, range, power, cone, stun, how = '') {
@@ -193,7 +194,7 @@ export class Room {
     }
     for (const m of [...this.monsters]) {
       const v = hit(m); if (!v) continue;
-      if (m.boss) { if (stun) Boss.hit(this, m, range > 5 ? 14 : m.daze > 0 ? 9 : 4, p); continue; }
+      if (m.boss) { if (stun) Boss.hit(this, m, (range > 5 ? 14 : m.daze > 0 ? 9 : 4) * (how && Brews.is(p, 'gigante') ? 2 : 1), p); continue; }
       m.stun = Math.max(m.stun, stun); moveCircle(m, v[0] * .25, v[1] * .25, .45, this.cols); m.path = null;
       if (m.carry) { this.releaseCarry(m); m.mode = 'flee'; } if (m.type === 'mimo') Chaos.cough(this, m); if (m.type === 'buttafuori') m.wind = 0;
       this.ev('mhit', { x: m.x, z: m.z, k: m.type });
@@ -217,6 +218,7 @@ export class Room {
     p.drunk = Math.min(100, p.drunk + (strong ? 40 : 17) * (1 - this.up.fegato * 0.13));
     p.hp = Math.min(this.maxHp(), p.hp + (strong ? 40 : 15));
     this.ev('drink', { x: p.x, z: p.z, id: p.id, n: Math.round(p.drunk) });
+    if (ITEMS[it.kind].brew) { this.remove(it); return Brews.apply(this, p, it.kind); }
     if (strong) { this.remove(it); return; }
     const old = it.litres; it.litres = Math.max(0, it.litres - 1); it.value *= it.litres / old; it.hp = Math.min(it.hp, it.litres / ITEMS[it.kind].litres + .01); it.dirty = true;
     if (it.litres < 0.05) this.remove(it);
@@ -245,7 +247,7 @@ export class Room {
       this.puddles.push({ x: r2(it.x), z: r2(it.z), r: r2(0.5 + Math.min(1, d.litres / 30)), t: 25 });
       if (this.puddles.length > 40) this.puddles.shift(); this.pd = true;
     }
-    if (broke) return this.remove(it);
+    if (broke) { if (d.brew) Brews.burst(this, it); return this.remove(it); }
     it.value = Math.min(it.value, d.value * it.hp); it.litres = Math.min(it.litres, d.litres * it.hp);
   }
   noise(x, z, loud) {
@@ -267,11 +269,11 @@ export class Room {
   }
   hurt(p, dmg, by) {
     if (p.hurtCd > 0 || !p.alive) return false;
-    p.hurtCd = 1.2; p.hp = this.lesson ? Math.max(Guide.HP_MIN, p.hp - dmg) : p.hp - dmg; p.ride = 0; p.st.botte++; this.ev('hurt', { x: p.x, z: p.z, id: p.id, k: by }); this.drop(p);
+    p.hurtCd = 1.2; if (Brews.is(p, 'gigante')) dmg /= 2; p.hp = this.lesson ? Math.max(Guide.HP_MIN, p.hp - dmg) : p.hp - dmg; p.ride = 0; p.st.botte++; this.ev('hurt', { x: p.x, z: p.z, id: p.id, k: by }); this.drop(p);
     if (p.hp <= 0) this.kill(p); return true;
   }
   kill(p) {
-    this.drop(p); p.ride = 0; this.ev('death', { x: p.x, z: p.z, id: p.id }); p.hp = 0; p.down = 0; p.drunk = 0;
+    this.drop(p); p.ride = 0; this.ev('death', { x: p.x, z: p.z, id: p.id }); p.hp = 0; p.down = 0; p.drunk = 0; p.brew = ''; p.brewT = 0;
     if (this.spare > 0 && this.players.size === 1) { this.spare--; this.spawn(p, 1); this.ev('spare', { id: p.id }); return; }
     if (this.mode === 'duello' || this.mode === 'rissa') return Modes.kill(this, p);
     p.alive = false; this.addItem('peluche', p.x, p.z, { owner: p.id });
@@ -291,7 +293,7 @@ export class Room {
     for (const p of this.players.values()) this.stepPlayer(p, dt);
     for (const it of [...this.items.values()]) if (!it.loaded && this.items.has(it.id)) this.stepItem(it, dt);
     for (const m of [...this.monsters]) this.stepMonster(m, dt);
-    Chaos.stepEvents(this, dt); Boss.stepShots(this, dt);
+    Brews.step(this, dt); Chaos.stepEvents(this, dt); Boss.stepShots(this, dt);
     const n = this.puddles.length; for (const q of this.puddles) q.t -= dt;
     this.puddles = this.puddles.filter(q => q.t > 0); if (n !== this.puddles.length) this.pd = true;
     if (this.lesson) return Guide.step(this, dt);
@@ -326,7 +328,7 @@ export class Room {
     if (!p.alive) return;
     if (p.vol > 0.12) this.noise(p.x, p.z, Math.min(0.95, 0.15 + p.vol * 0.9));
     p.stepN += p.speed * dt;
-    if (p.stepN > 1.9) { p.stepN = 0; if (!p.sneak) this.noise(p.x, p.z, p.speed > 4.6 ? 0.42 : 0.16); }
+    if (p.stepN > 1.9) { p.stepN = 0; const big = Brews.is(p, 'gigante'); if (big || !p.sneak && !Brews.is(p, 'storta')) this.noise(p.x, p.z, (p.speed > 4.6 ? 0.42 : 0.16) * (big ? 1.8 : 1)); }
     if (p.speed > 1.5 || p.down > 0) p.dance = 0; const cart = p.ride && this.items.get(p.ride); if (cart) { p.x = cart.x; p.z = cart.z; } else p.ride = 0;
     // sbornia
     p.drunk = Math.max(0, p.drunk - dt * 0.9);
@@ -349,7 +351,7 @@ export class Room {
         const [fx, fz] = fwd(p.yaw), h = 0.7 + d.r;
         tx += p.x + fx * h; tz += p.z + fz * h; ty += Math.max(0.35, 0.8 + p.pitch * 0.9);
       }
-      const n = holders.length; tx /= n; tz /= n; ty = it.cargo ? 0 : d.mass === 3 ? (n > 1 ? 0.55 : 0.05) : ty / n;
+      const n = holders.length, lift = n > 1 || Brews.is(holders[0], 'gigante'); tx /= n; tz /= n; ty = it.cargo ? 0 : d.mass === 3 ? (lift ? 0.55 : 0.05) : ty / n;
       let vx = (tx - it.x) * 9, vz = (tz - it.z) * 9; const v = Math.hypot(vx, vz), mx = 8.5;
       if (v > mx) { vx *= mx / v; vz *= mx / v; }
       it.vx += (vx - it.vx) * 0.55; it.vz += (vz - it.vz) * 0.55; it.vy = 0; it.y += (ty - it.y) * 0.3;
@@ -415,7 +417,7 @@ export class Room {
   }
   prey(m, range) {
     let best = null, bd = range;
-    for (const p of this.players.values()) { if (!p.alive || !inHouse(p) || (this.level.boss && !this.bossDown && Boss.inArena(this, p))) continue; const d = dist(p, m); if (d < bd) { bd = d; best = p; } }
+    for (const p of this.players.values()) { if (!p.alive || !inHouse(p) || Brews.is(p, 'storta') || (this.level.boss && !this.bossDown && Boss.inArena(this, p))) continue; const d = dist(p, m); if (d < bd) { bd = d; best = p; } }
     return best;
   }
   stepMonster(m, dt) {
@@ -485,7 +487,7 @@ export class Room {
   packItem(i) { return [i.id, i.kind, r2(i.x), r2(i.y), r2(i.z), r2(i.yaw), Math.round(i.value), r2(i.litres), i.loaded ? 1 + i.tk : 0, i.by, r2(i.hp), i.cart || 0, i.fuse > 0 ? 1 : 0, i.ch ?? 0]; }
   snapshot() {
     return { t: 's', time: Math.ceil(this.time), money: Math.round(this.money), litres: Math.round(this.litres), ok: this.quotaMet(), spare: this.spare, ...(this.mode === 'notte' ? {} : Modes.pack(this)), gu: this.lesson ? Guide.pack(this.guide) : undefined,
-      p: [...this.players.values()].map(p => ({ id: p.id, x: r2(p.x), z: r2(p.z), yaw: r2(p.yaw), pitch: r2(p.pitch), hp: Math.round(p.hp), a: p.alive, held: p.held, dr: Math.round(p.drunk), down: p.down > 0, sn: p.sneak, v: r2(p.vol), g: p.glow > 0, ri: p.ride, cd: [r2(p.cds.luce), r2(p.cds.spingi)] })),
+      p: [...this.players.values()].map(p => ({ id: p.id, x: r2(p.x), z: r2(p.z), yaw: r2(p.yaw), pitch: r2(p.pitch), hp: Math.round(p.hp), a: p.alive, held: p.held, dr: Math.round(p.drunk), down: p.down > 0, sn: p.sneak, v: r2(p.vol), g: p.glow > 0, br: p.brew || undefined, bt: p.brew ? Math.ceil(p.brewT * 10) / 10 : undefined, ri: p.ride, cd: [r2(p.cds.luce), r2(p.cds.spingi)] })),
       m: this.monsters.map(m => ({ k: m.type, x: r2(m.x), z: r2(m.z), yaw: r2(m.yaw), mv: m.mv ? 1 : 0, h: m.mode === 'hunt' || m.mode === 'caccia' ? 1 : 0, f: m.mode === 'finto' ? 1 : 0, d: m.d ? 1 : 0, st: m.stun > 0 || m.daze > 0 ? 1 : 0, b: m.boss ? { h: Math.max(1, Math.ceil(m.hp / m.max * 100)), a: m.act, z: m.mode === 'dorme' ? 1 : 0 } : undefined, w: m.wind > 0 ? 1 : 0, c: m.carry ? 1 : 0, seen: m.seen ? 1 : 0 })),
       i: [...this.items.values()].filter(i => i.dirty).map(i => this.packItem(i)), gone: this.gone || undefined, fx: this.evt ? { k: this.evt.k, x: r2(this.evt.x), z: r2(this.evt.z), t: Math.ceil(this.evt.t) } : undefined, pd: this.pd ? this.puddles : undefined, ev: this.events };
   }

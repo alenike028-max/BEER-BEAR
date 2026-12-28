@@ -5,6 +5,8 @@ import { generateLevel } from '../shared/level.js';
 import { moveCircle, segBlocked } from '../shared/physics.js';
 import { reach, facing, nearCart } from '../shared/reach.js';
 import { EVENTS } from '../shared/chaos.js';
+import { BREWS } from '../shared/brews.js';
+import { XRay } from './xray.js';
 import { Surprise } from './surprise.js';
 import { BossFx } from './bosses.js';
 import { find, EMOTES } from '../shared/looks.js';
@@ -117,6 +119,8 @@ function event(e) {
     case 'throw': snd.play('bump', e, { vol: .3 }); bearOf(e.id)?.play('throw'); if (own) me.lunge = .3; break;
     case 'spell': snd.play(e.s, at, { vol: .7 }); bearOf(e.id)?.play('cast'); if (own) loudness(.8); if (e.s === 'spingi') { for (let i = 1; i < 4; i++) fx.ring(e.x, e.z, i * 2.1, '#7fe0ff', .1 + i * .35); fx.puff(e.x, .5, e.z, 16, '#bfeaff', { alpha: .35, spread: 1.6, size: .8, life: .8 }); me.shake = Math.max(me.shake, own ? .4 : .1); } else { fx.ring(e.x, e.z, 9, '#ffe9a0', .08); fx.puff(e.x, 1.6, e.z, 12, '#fff4c8', { alpha: .6, spread: .9 }); } break;
     case 'drink': snd.play('drink', at); bearOf(e.id)?.play('drink'); fx.puff(e.x - Math.sin(own ? me.yaw : 0) * .5, 1.35, e.z - Math.cos(own ? me.yaw : 0) * .5, 4, '#fff4da', { alpha: .5, size: .16, life: .7 }); if (own) { me.sipT = 1.15; } break;
+    case 'brew': { const w = BREWS[e.k]; snd.play('magia', at, { vol: .8, k: { gigante: .5, raggi: 1.5, storta: .8 }[e.k] }); fx.ring(e.x, e.z, 2.6, w.color, .2); fx.ring(e.x, e.z, 1.6, w.color, 1); fx.puff(e.x, 1.1, e.z, 14, w.color, { alpha: .55, spread: .7, up: .8 }); if (own) { me.shake = .4; toast(`${ITEMS[e.k].name}. ${w.desc}`, 5); } else if (close) toast(`${nameOf(e.id)}: ${w.short}!`, 2); break; }
+    case 'brewend': snd.play('svanisce', at, { vol: .6 }); fx.puff(e.x, 1.1, e.z, 8, '#fff4da', { alpha: .4, spread: .6 }); if (own) toast('L\'effetto è svanito.', 1.6); break;
     case 'hic': snd.play('hic', at, { vol: .8 }); fx.puff(e.x, 1.7, e.z, 3, '#ffe2a0', { size: .14, alpha: .7, up: .9 }); if (own) { me.pitch += .12; me.shake = .25; loudness(.7); } break;
     case 'fall': snd.play('thud', at, { vol: .9 }); fx.puff(e.x, .15, e.z, 10, '#cdbb9b', { alpha: .4, spread: 1, size: .6 }); if (own) { me.shake = .7; inp.rumble(.7); loudness(.8); toast(e.s > 4 ? 'Hai bevuto troppo: collasso.' : 'Ti sei ribaltato.', 2); } break;
     case 'hurt': snd.play('hurt', at, { vol: .9 }); bearOf(e.id)?.play('hurt'); fx.burst(e.x, 1.2, e.z, 10, ['#ffe27a', '#ff7a5e'], 3, .04); if (e.v) float(e.x, 1.9, e.z, `-${e.v}`, '#ffa28c'); if (own) { me.hurt = 1; me.shake = 1; inp.rumble(1); if (FOES[e.k]) toast(`Colpito: ${FOES[e.k][0]}.${K.BOSSES[e.k] ? '' : ' ' + FOES[e.k][2]}`, K.BOSSES[e.k] ? 1.5 : 3.5); } break;
@@ -169,6 +173,7 @@ function event(e) {
 
 // --------------------------------------------------------------- interfaccia di gioco
 const WORDS = [[99, 'collassato'], [75, 'ti ribalti'], [55, 'ubriaco'], [30, 'alticcio'], [8, 'allegro'], [0, '']], met = new Set(), known = new Set((store.get('met') || '').split(','));
+const brewOf = () => { const p = mine(); return p?.a && p.br || ''; };
 let lastTime = 0; const theBoss = () => snap?.m.find(m => m.b);
 function hud() {
   const p = mine(); if (!p || !playing()) return; const q = lv.quota;
@@ -176,6 +181,7 @@ function hud() {
   $('beer').style.height = Math.min(1, snap.litres / q.litres) * 88 + '%'; $('beer').style.opacity = snap.litres ? 1 : 0; pct($('moneybar'), snap.money / q.money);
   if (snap.gu) text('time', 'Guida'); else text('time', `${snap.time / 60 | 0}:${String(snap.time % 60).padStart(2, '0')}`); $('time').className = snap.time <= 60 ? 'low' : ''; if (snap.time !== lastTime) { lastTime = snap.time; if (snap.time <= 10) snd.play('tick'); if (snap.time === 60) toast('Un minuto alla fine.', 3); }
   pct($('hp'), p.hp / (100 + meta.up.pancia * 25)); pct($('drunk'), p.dr / 100); text('drunkword', p.a ? WORDS.find(w => p.dr >= w[0])[1] : snap.ou?.includes(myId) ? 'fuori' : 'fantasma');
+  { const w = BREWS[p.br]; $('brew').hidden = !w; if (w) { text('brewname', w.short); text('brewsec', `${Math.ceil(p.bt)} s`); pct($('brewbar'), p.bt / w.secs); $('brewbar').style.background = w.color; } }
   pct2('sk-luce', p.cd[0] / K.SPELLS.luce.cd); pct2('sk-spingi', p.cd[1] / K.SPELLS.spingi.cd);
   { const e = snap.fx; $('evt').hidden = !e; if (e) text('evt', `${EVENTS[e.k].name}, ${e.t} s`); }
   { const b = theBoss(); $('boss').hidden = !b || !!b.b.z; if (b) { text('bossname', K.BOSSES[b.k].name + (b.st ? ', stordito' : '')); $('boss').className = b.st ? 'daze' : ''; pct($('bosshp'), b.b.h / 100); } }
@@ -188,7 +194,7 @@ let scoreS = ''; function score(p) { // sfide tra orsi: il punteggio prende il p
 }
 const pct2 = (id, k) => { $(id).firstElementChild.style.height = clamp(k, 0, 1) * 100 + '%'; };
 const outline = new THREE.Group(); scene.add(outline);
-function setTarget(it) { if (target === it) return; target = it; outline.clear(); if (it) it.obj.traverse(o => { if (o.isMesh && o.material !== MATC.glass) { const m = new THREE.Mesh(o.geometry, outlineMat); outline.add(m); } }); $('cross').className = it ? 'hot' : ''; }
+function setTarget(it) { if (target === it) return; target = it; outline.clear(); if (it) it.obj.traverse(o => { if (o.isMesh && !o.userData.x && o.material !== MATC.glass) { const m = new THREE.Mesh(o.geometry, outlineMat); outline.add(m); } }); $('cross').className = it ? 'hot' : ''; }
 function prompt(p) {
   let s = '', tg = null; const verbs = {}, tch = inp.mode === 'touch', T = lv.truck, self = { x: me.x, z: me.z, yaw: me.yaw }, k = (a, b) => { verbs[a] = b; return tch ? '' : `<kbd>${inp.kbd(a)}</kbd> ${b}`; };
   if (p?.ri) s = k('R', 'scendi dal carrello');
@@ -199,7 +205,7 @@ function prompt(p) {
     else if (h && nearCart(self, items, h, lv.colliders)) s = k('E', 'metti sul carrello');
     else if (h?.kind === 'estintore') s = h.ch ? k('R', `spruzza (${h.ch})`) + '&emsp;' + k('E', 'posa') : 'Vuoto\n' + k('E', 'posa') + '&emsp;' + k('Clic', 'lancia');
     else if (h?.fuse) s = k('Clic', 'lancia, sta per scoppiare!');
-    else if (h) { const Z = lv.zone, inZone = h.x > Z.x0 && h.x < Z.x1 && h.z > Z.z0 && h.z < Z.z1, alone = ITEMS[h.kind].mass === 3 && h.by.length < 2; s = [k('E', inZone ? 'carica qui' : 'posa'), k('Clic', 'lancia'), K.drinkable(h.kind) ? k('Q', 'bevi') : '', K.SHAKE[h.kind] ? k('R', 'agita') : ''].filter(Boolean).join('&emsp;') + (alone && meta.players.length > 1 ? '\nPesante: fatti aiutare' : ''); }
+    else if (h) { const Z = lv.zone, inZone = h.x > Z.x0 && h.x < Z.x1 && h.z > Z.z0 && h.z < Z.z1, alone = ITEMS[h.kind].mass === 3 && h.by.length < 2 && brewOf() !== 'gigante'; s = [k('E', inZone ? 'carica qui' : 'posa'), k('Clic', 'lancia'), K.drinkable(h.kind) ? k('Q', 'bevi') : '', K.SHAKE[h.kind] ? k('R', 'agita') : ''].filter(Boolean).join('&emsp;') + (alone && meta.players.length > 1 ? '\nPesante: fatti aiutare' : ''); }
     else { let it = reach(self, items.values(), lv.colliders, i => i.by.length < (ITEMS[i.kind].mass === 3 ? 2 : 1), mode() === 'duello' ? teamOf(myId) : -1); const cart = facing(self, [...items.values()].filter(i => i.kind === 'carrello'), 2.4, lv.colliders), fake = facing(self, snap.m.filter(m => m.k === 'mimo' && m.f), 2.4, lv.colliders);
       if (fake && (!it || Math.hypot(fake.x - me.x, fake.z - me.z) < Math.hypot(it.x - me.x, it.z - me.z))) s = `${ITEMS.fusto.name}, ${ITEMS.fusto.litres} l, ${ITEMS.fusto.value} €\n` + k('E', 'solleva (pesante)') + '&emsp;' + k('Q', 'bevi'); // il mimo mente anche qui
       else if (kar && !it) s = k('Clic', 'stacca la spina') + '&emsp;' + k('4', 'balla per le mance');
@@ -290,11 +296,11 @@ const trail = []; let sniffCd = 0; function sniff() { if (sniffCd > 0 || !mine()
 function control(dt) {
   const p = mine(); if (!p) return; const has = (...c) => c.some(k => keys.has(k)), dr = p.dr / 100;
   me.yaw += ((has('ArrowLeft') ? 1 : 0) - (has('ArrowRight') ? 1 : 0) + edge) * 2.2 * dt; me.pitch = clamp(me.pitch + ((has('ArrowUp') ? 1 : 0) - (has('ArrowDown') ? 1 : 0)) * 1.6 * dt, -1.45, 1.45);
-  let f = (has('KeyW') ? 1 : 0) - (has('KeyS') ? 1 : 0) + inp.move.f, s = (has('KeyD') ? 1 : 0) - (has('KeyA') ? 1 : 0) + inp.move.s; if (p.down || paused || voting()) f = s = 0;
+  let f = (has('KeyW') ? 1 : 0) - (has('KeyS') ? 1 : 0) + inp.move.f, s = (has('KeyD') ? 1 : 0) - (has('KeyA') ? 1 : 0) + inp.move.s; if (brewOf() === 'storta') { f = -f; s = -s; } if (p.down || paused || voting()) f = s = 0;
   const push = Math.hypot(f, s), l = push || 1, moving = f || s, sneak = has('KeyC') && p.a, it = items.get(p.held); if (moving) me.emote = 0;
   if (me.stam <= 0) me.winded = true; if (me.stam > .35) me.winded = false;
-  const run = has('ShiftLeft', 'ShiftRight') && f > 0 && !sneak && !me.winded; me.stam = clamp(me.stam + (run && p.a ? -dt / (5 + meta.up.corsa * 1.5) : dt / 4), 0, 1);
-  let v = !p.a ? 7 : sneak ? K.SNEAK : run ? K.RUN * (1 + meta.up.corsa * .06) : K.WALK; if (p.a && it) v *= it.cargo ? K.cartFactor(it.cargo.length + (snap.p.some(o => o.ri === it.id) ? 2 : 0), meta.up.forza) : K.loadFactor(ITEMS[it.kind].mass, it.by.length, meta.up.forza);
+  const run = has('ShiftLeft', 'ShiftRight') && (brewOf() === 'storta' ? f < 0 : f > 0) && !sneak && !me.winded; me.stam = clamp(me.stam + (run && p.a ? -dt / (5 + meta.up.corsa * 1.5) : dt / 4), 0, 1);
+  let v = !p.a ? 7 : sneak ? K.SNEAK : run ? K.RUN * (1 + meta.up.corsa * .06) : K.WALK; if (p.a && it) v *= it.cargo ? K.cartFactor(it.cargo.length + (snap.p.some(o => o.ri === it.id) ? 2 : 0), meta.up.forza) : K.loadFactor(ITEMS[it.kind].mass, brewOf() === 'gigante' ? 2 : it.by.length, meta.up.forza);
   if (moving) v *= Math.min(1, push);
   if (it?.kind === 'estintore' && it.ch && has('KeyR') && (me.spray = (me.spray || 0) - dt) <= 0) { me.spray = .45; act({ t: 'use' }); }
   // sbornia: la rotta serpeggia e l'orso scarroccia
@@ -303,13 +309,13 @@ function control(dt) {
   const g = 1 - Math.exp(-dt * (p.a ? 11 - dr * 7.5 : 5)); me.vx += (tx - me.vx) * g; me.vz += (tz - me.vz) * g; const dec = Math.exp(-dt * 4.5); me.ix *= dec; me.iz *= dec;
   const ox = me.x, oz = me.z, dx = (me.vx + me.ix) * dt, dz = (me.vz + me.iz) * dt;
   const cart = items.get(p.ri); if (cart) { me.x += (cart.x - me.x) * Math.min(1, dt * 14); me.z += (cart.z - me.z) * Math.min(1, dt * 14); me.vx = me.vz = me.ix = me.iz = 0; } else if (p.a) moveCircle(me, dx, dz, K.BEAR_R, lv.colliders); else { me.x = clamp(me.x + dx, -15, 60); me.z = clamp(me.z + dz, -3, D + 15); }
-  me.speed = Math.hypot(me.x - ox, me.z - oz) / Math.max(dt, .001); me.sneak = sneak; me.step += cart ? 0 : me.speed * dt; if ((it?.cargo || cart) && me.speed > 1 && Math.random() < dt * me.speed * 1.4) snd.play('ruota', null, { vol: .4 }); if (p.a && me.step > (run ? 2.3 : 1.7)) { me.step = 0; if (!sneak) { snd.play('step', null, { vol: run ? .5 : .28 }); loudness(run ? .6 : .26); if (run) fx.puff(me.x, .1, me.z, 1, '#b7a58a', { alpha: .18 }); } if (it && ITEMS[it.kind].mass === 3 && it.by.length < 2) snd.play('scrape', null, { vol: .5 }); }
+  me.speed = Math.hypot(me.x - ox, me.z - oz) / Math.max(dt, .001); me.sneak = sneak; me.step += cart ? 0 : me.speed * dt; if ((it?.cargo || cart) && me.speed > 1 && Math.random() < dt * me.speed * 1.4) snd.play('ruota', null, { vol: .4 }); if (p.a && me.step > (run ? 2.3 : 1.7)) { me.step = 0; if (!sneak) { snd.play('step', null, { vol: run ? .5 : .28 }); loudness(run ? .6 : .26); if (run) fx.puff(me.x, .1, me.z, 1, '#b7a58a', { alpha: .18 }); } if (it && ITEMS[it.kind].mass === 3 && it.by.length < 2 && brewOf() !== 'gigante') snd.play('scrape', null, { vol: .5 }); }
   loudness(voice.vol * .95); me.noise = Math.max(0, me.noise - dt * .8); pct($('noisebar'), me.noise); const heard = snap.m.some(m => m.k === 'mastro' && m.h), loud = me.noise > .5; $('noise').className = loud || heard ? 'meter loud' : 'meter'; text('noiseword', heard ? 'il Mastro ti cerca' : loud ? 'troppo forte' : me.sneak ? 'in silenzio' : ''); pct($('stam'), me.stam);
 }
 let sendT = 0, heartT = 0, creakT = 9, mapT = 0, exT = 0;
 function view(dt, p) {
   const dr = p.dr / 100, dk = opt.calm ? .3 : 1, k = Math.min(1, me.speed / 3) * (p.a ? 1 : 0), ph = me.step * 3.4;
-  me.eye += ((p.down ? .35 : p.a ? (p.ri ? 1.75 : me.sneak ? 1.12 : 1.5) : 1.9) - me.eye) * Math.min(1, dt * 8); me.roll += ((p.down ? 1.1 : Math.sin(t * 1.1) * .2 * dr * dk) - me.roll) * Math.min(1, dt * 6);
+  me.eye += ((p.down ? .35 : p.a ? (p.ri ? 1.75 : me.sneak ? 1.12 : 1.5) + (p.br === 'gigante' ? .6 : 0) : 1.9) - me.eye) * Math.min(1, dt * 8); me.roll += ((p.down ? 1.1 : Math.sin(t * 1.1) * .2 * dr * dk) - me.roll) * Math.min(1, dt * 6);
   me.shake = Math.max(0, me.shake - dt * 1.6); me.hurt = Math.max(0, me.hurt - dt * 1.3); const sh = me.shake * .05 * dk, [fx1, fz1] = fwd(me.yaw), c = Math.cos(me.pitch);
   cam.position.set(me.x + (Math.random() - .5) * sh, me.eye + Math.sin(ph * 2) * .035 * k * dk + (Math.random() - .5) * sh, me.z);
   cam.rotation.set(me.pitch + Math.sin(t * .9) * .09 * dr * dk, me.yaw + Math.sin(t * .7) * .08 * dr * dk, me.roll, 'YXZ');
@@ -317,15 +323,16 @@ function view(dt, p) {
   if (third > 0) { let d = 0; const e = third * 3.1; while (d < e && seesMe(me.x + fx1 * (d + .5), me.z + fz1 * (d + .5))) d += .1; cam.position.x += fx1 * d; cam.position.z += fz1 * d; cam.position.y = 1.5 + third * .25; cam.lookAt(me.x, 1.2, me.z); if (d < .3) cam.rotation.set(me.pitch, me.yaw, 0, 'YXZ'); }
   const fov = 74 + Math.sin(t * .8) * 9 * dr * dk + (me.speed > 4.8 ? 4 : 0) - third * 12; if (Math.abs(cam.fov - fov) > .05) { cam.fov += (fov - cam.fov) * Math.min(1, dt * 7); cam.updateProjectionMatrix(); }
   me.sipT = Math.max(0, (me.sipT || 0) - dt); const sp = me.sipT > 0 ? Math.sin(Math.min(1, (1.15 - me.sipT) * 2.6) * Math.PI / 2) * Math.min(1, me.sipT * 2.4) * .62 : 0; me.sip += (sp - me.sip) * Math.min(1, dt * 14);
+  { const w = BREWS[brewOf()], fade = w ? Math.min(1, p.bt / 2) : 0; if (w) post.tint.value.set(w.color); post.tin.value += (fade * .85 - post.tin.value) * Math.min(1, dt * 5); }
   post.drunk.value = p.a ? dr * dk : 0; post.sip.value = me.sip; post.hurt.value = Math.max(me.hurt, p.a && p.hp < 35 ? .3 + Math.sin(t * 5) * .1 : 0); post.ghost.value += ((p.a ? 0 : 1) - post.ghost.value) * Math.min(1, dt * 3);
   me.lunge = Math.max(0, me.lunge - dt); const fp = p.a && third < .15 && !p.down; paws.visible = fp; belly.visible = fp; const it = items.get(p.held), hold = p.held ? 1 : 0, wide = it ? Math.min(.44, .17 + ITEMS[it.kind].r * .42) : .36, drink = me.sipT > .25 ? 1 : 0;
   [pawL, pawR].forEach((g, i) => { const q = i ? 1 : -1, K1 = Math.min(1, dt * 12), dk2 = drink && i && !hold; g.position.x += ((dk2 ? .27 : q * wide) - g.position.x) * K1; g.position.y += ((dk2 ? -.3 : -.47 + hold * .15) + Math.sin(ph + (i ? Math.PI : 0)) * .03 * k + Math.sin(t * 1.7) * .006 - g.position.y) * K1; g.position.z += ((dk2 ? -.42 : -.5 - hold * .12) - Math.sin(Math.min(1, me.lunge * 3) * Math.PI) * .28 - g.position.z) * K1; g.rotation.set(.18 + hold * .25 + (dk2 ? .35 : 0), q * (hold ? .3 : .12), q * -(hold ? .7 : .15)); });
   { const on = drink && !hold, K1 = Math.min(1, dt * 11); sipMug.position.y += ((on ? -.27 : -.85) - sipMug.position.y) * K1; sipMug.position.x += ((on ? .05 : .25) - sipMug.position.x) * K1; sipMug.rotation.x += ((on ? .75 : 0) - sipMug.rotation.x) * K1 * .7; sipMug.visible = sipMug.position.y > -.75; }
-  belly.position.set(me.x - fx1 * .2, (me.sneak ? -.34 : 0) + Math.sin(ph * 2) * .03 * k, me.z - fz1 * .2); belly.rotation.y = me.yaw;
+  belly.scale.addScalar(((brewOf() === 'gigante' ? 1.35 : 1) - belly.scale.x) * Math.min(1, dt * 6)); belly.position.set(me.x - fx1 * .2, (me.sneak ? -.34 : 0) + Math.sin(ph * 2) * .03 * k, me.z - fz1 * .2); belly.rotation.y = me.yaw;
   torch.position.set(me.x - fz1 * .25, me.eye + .12, me.z + fx1 * .25); torch.target.position.set(me.x + fx1 * c * 6, me.eye + Math.sin(me.pitch) * 6, me.z + fz1 * c * 6); { let d = 1; while (d < 7 && seesMe(me.x + fx1 * d, me.z + fz1 * d)) d += .7; const h = target ? 1.2 : d; me.glare = (me.glare ?? 1) + ((.34 + .66 * Math.min(1, h / 6)) - (me.glare ?? 1)) * Math.min(1, dt * 6); } torch.intensity = (p.a ? 11 : 4) * me.glare;  if (third > .1) { torch.position.set(me.x + fx1 * 4, 2.6, me.z + fz1 * 4); torch.target.position.set(me.x, 1, me.z); }
   Object.assign(snd.ear, { x: me.x, z: me.z, yaw: me.yaw });
   if ((mapT -= dt) <= 0) { mapT = .06; const r = built.room(me.x, me.z); map.visit(r); for (const o of snap.p) if (o.a) map.visit(built.room(o.x, o.z)); $('place').style.color = r?.tint || ''; text('place', r ? r.name : me.z > D ? 'Cortile' : ''); if (r && r !== view.r) { view.r = r; }
-    const T = lv.truck, route = map.route(me, built), o = { boss: !!theBoss(), me: { x: me.x, z: me.z, yaw: me.yaw, c: '#ffffff' }, route, crew: snap.p.filter(q => q.id !== myId).map(q => ({ x: q.x, z: q.z, yaw: q.yaw, c: colorOf(q.id) })), marks: snap.fx && snap.fx.k !== 'blackout' ? [...marks, { x: snap.fx.x, z: snap.fx.z, c: snap.fx.k === 'karaoke' ? '#ff4fa3' : '#ffb52e', p: t * 1.2 % 1 }] : snap.gu?.x != null ? [...marks, { x: snap.gu.x, z: snap.gu.z, c: '#ffd23e', p: t * 1.2 % 1 }] : marks, items: [...items.values()].filter(i => !i.loaded && !i.cart && !i.by.length && map.seen.has(built.room(i.x, i.z))).map(i => [i.x, i.z, ITEMS[i.kind].tool ? '#7fd0ff' : i.kind === 'peluche' ? '#ff7ad0' : i.litres > 3 ? '#ffb52e' : i.value > 40 ? '#6ff0d0' : '#c9a77a']) };
+    const T = lv.truck, route = map.route(me, built), o = { boss: !!theBoss(), me: { x: me.x, z: me.z, yaw: me.yaw, c: '#ffffff' }, route, crew: snap.p.filter(q => q.id !== myId).map(q => ({ x: q.x, z: q.z, yaw: q.yaw, c: colorOf(q.id) })), marks: snap.fx && snap.fx.k !== 'blackout' ? [...marks, { x: snap.fx.x, z: snap.fx.z, c: snap.fx.k === 'karaoke' ? '#ff4fa3' : '#ffb52e', p: t * 1.2 % 1 }] : snap.gu?.x != null ? [...marks, { x: snap.gu.x, z: snap.gu.z, c: '#ffd23e', p: t * 1.2 % 1 }] : marks, items: [...items.values()].filter(i => !i.loaded && !i.cart && !i.by.length && map.seen.has(built.room(i.x, i.z))).map(i => [i.x, i.z, ITEMS[i.kind].tool ? '#7fd0ff' : i.kind === 'peluche' ? '#ff7ad0' : BREWS[i.kind] ? BREWS[i.kind].color : i.litres > 3 ? '#ffb52e' : i.value > 40 ? '#6ff0d0' : '#c9a77a']) };
     map.mini(o); $('bigmap').hidden = !bigMap; if (bigMap) map.big(o); let m = 0; for (let i = 1; i < route.length; i++) m += Math.hypot(route[i][0] - route[i - 1][0], route[i][1] - route[i - 1][1]); text('way', `Furgone a ${Math.round(r ? m : Math.hypot(T.x - me.x, T.z - me.z))} m`); }
   sniffCd = Math.max(0, sniffCd - dt); pct2('sk-fiuta', sniffCd / 9);
   lesson.lead(dt, me, snap.gu).forEach((q, i) => trail.push({ ...q, t: i * .04, n: 1, c: '#fff1c4' }));
@@ -345,14 +352,14 @@ function drawCrew(dt) {
   (snap?.p || []).forEach((p) => {
     const m = meta?.players.find(q => q.id === p.id); if (!m) return; const b = bearFor(p, m), own = p.id === myId, i = meta.players.indexOf(m), y = b.ghost;
     if (!live) { // lobby: tutti in posa davanti al furgone
-      const [sx, sz, ry] = SPOT[i], T = { x: lv.doorX, z: lv.truck.z }, wear = ui.view === 'guardaroba'; b.root.visible = !wear || own; b.root.position.set(T.x + (wear ? 0 : sx), 0, T.z + (wear ? SPOT[0][1] : sz)); b.x = b.root.position.x; b.z = b.root.position.z; b.bear.root.rotation.set(0, ry + (own ? heroYaw : 0), 0); b.bear.root.visible = true; y.visible = false; b.bear.update(dt, { t, seed: i * 2.1, mug: m.ready, drunk: 0 });
+      const [sx, sz, ry] = SPOT[i], T = { x: lv.doorX, z: lv.truck.z }, wear = ui.view === 'guardaroba'; b.root.visible = !wear || own; b.root.position.set(T.x + (wear ? 0 : sx), 0, T.z + (wear ? SPOT[0][1] : sz)); b.x = b.root.position.x; b.z = b.root.position.z; b.bear.root.scale.setScalar(1); b.bear.root.rotation.set(0, ry + (own ? heroYaw : 0), 0); b.bear.root.visible = true; y.visible = false; b.bear.update(dt, { t, seed: i * 2.1, mug: m.ready, drunk: 0 });
       if (!wear && !solo()) list.push([b.x, 2.38, b.z, m.name, m.id === meta.host ? 'capo' : m.ready ? 'pronto' : 'si prepara', m.ready || m.id === meta.host, tint(m)]); return;
     }
     if (p.g && glows[gi]) { const l = glows[gi++]; l.intensity = 40; l.position.set(own ? me.x : b.x, 2.4, own ? me.z : b.z); }
     const ox = b.x, oz = b.z; if (own) { b.x = me.x; b.z = me.z; b.yaw = me.yaw; } else { if (Math.hypot(p.x - b.x, p.z - b.z) > 5) { b.x = p.x; b.z = p.z; } b.x += (p.x - b.x) * k; b.z += (p.z - b.z) * k; b.yaw = lerpA(b.yaw, p.yaw, k); }
-    b.sp = b.sp * .8 + Math.hypot(b.x - ox, b.z - oz) / Math.max(dt, .001) * .2; b.root.visible = !own || third > .15; b.root.position.set(b.x, p.ri ? .42 : 0, b.z); b.bear.root.rotation.y = y.rotation.y = b.yaw; b.bear.root.visible = p.a; y.visible = !p.a; y.position.y = .15 + Math.sin(t * 2.2) * .12;
+    b.sp = b.sp * .8 + Math.hypot(b.x - ox, b.z - oz) / Math.max(dt, .001) * .2; b.root.visible = !own || third > .15; b.root.position.set(b.x, p.ri ? .42 : 0, b.z); b.bear.root.rotation.y = y.rotation.y = b.yaw; b.bear.root.scale.addScalar(((p.a && p.br === 'gigante' ? 1.32 : 1) - b.bear.root.scale.x) * Math.min(1, dt * 6)); b.bear.root.visible = p.a; y.visible = !p.a; y.position.y = .15 + Math.sin(t * 2.2) * .12;
     if (own && !b.root.visible && !b.bear.acting) return; const h = items.get(p.held); b.bear.update(dt, { speed: b.sp, hold: !!h, heavy: h && ITEMS[h.kind].mass === 3, down: p.down, drunk: p.dr, pitch: p.pitch, talk: p.v, sneak: p.sn, t, seed: i }); if (own) return;
-    b.st += b.sp * dt; if (p.a && b.st > 1.8) { b.st = 0; if (!p.sn) snd.play('step', b, { vol: .4, range: 14 }); } const d = Math.hypot(b.x - me.x, b.z - me.z); if (d < 24) list.push([b.x, 2.4, b.z, m.name, p.v > .1 ? 'parla' : '', 1, tint(m)]);
+    b.st += b.sp * dt; if (p.a && b.st > 1.8) { b.st = 0; if (!p.sn) snd.play('step', b, { vol: .4, range: 14 }); } const d = Math.hypot(b.x - me.x, b.z - me.z); if (d < 24) list.push([b.x, p.br === 'gigante' ? 3 : 2.4, b.z, m.name, p.br ? BREWS[p.br].short : p.v > .1 ? 'parla' : '', 1, tint(m)]);
     const l = others[oi++]; if (l) { const [fx1, fz1] = fwd(b.yaw), c = Math.cos(p.pitch); l.intensity = p.a && !p.down ? 7 : 0; l.position.set(b.x + fx1 * .5, 1.85, b.z + fz1 * .5); l.target.position.set(b.x + fx1 * c * 6, 1.8 + Math.sin(p.pitch) * 6, b.z + fz1 * c * 6); }
   });
   for (let i = marks.length - 1; i >= 0; i--) { const m = marks[i]; m.t -= dt; m.p = (t * 1.2) % 1; if (m.t <= 0) marks.splice(i, 1); else if (live) list.push([m.x, .9, m.z, m.what || 'Qui', `${m.who}, ${Math.round(Math.hypot(m.x - me.x, m.z - me.z))} m`, 0, m.c]); }
@@ -365,11 +372,16 @@ const ICON = {}; function iconTex(k) { return ICON[k] ||= (() => { const c = doc
   if (k === 'fermo') { g.beginPath(); g.ellipse(64, 64, 36, 22, 0, 0, 7); g.stroke(); g.beginPath(); g.arc(64, 64, 12, 0, 7); g.fill(); } else if (k === 'stordito') { g.beginPath(); for (let a = 0; a < 15; a += .2) g.lineTo(64 + Math.cos(a) * a * 2.2, 64 + Math.sin(a) * a * 2.2); g.stroke(); } else if (k === 'ladro') { g.beginPath(); g.moveTo(46, 52); g.lineTo(82, 52); g.quadraticCurveTo(100, 92, 64, 94); g.quadraticCurveTo(28, 92, 46, 52); g.fill(); g.beginPath(); g.moveTo(50, 44); g.lineTo(78, 44); g.stroke(); } else { g.font = '92px "Bowlby One", Impact'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText({ colpo: '!!', festa: '\u266B' }[k] || '!', 64, 70); }
   const x = new THREE.CanvasTexture(c); x.colorSpace = THREE.SRGBColorSpace; return x; })(); }
 const TALL = { mastro: 2.95, gnomo: 2.35, procione: 1.75, mimo: 1.5, buttafuori: 2.95, re: 3.3, capitano: 3.25, dj: 3.35 };
+const xray = new XRay(), GLINT = Object.fromEntries(Object.entries(BREWS).map(([k, w]) => [k, new THREE.Color(w.color).toArray()]));
+function seeThrough() { // solo chi è vicino e coperto da un muro
+  if (!playing() || brewOf() !== 'raggi') return xray.show([]); const near = (o, d) => Math.hypot(o.position.x - me.x, o.position.z - me.z) < d && !seesMe(o.position.x, o.position.z);
+  xray.show([...mons.filter(m => m && near(m.root, 34)).map(m => [m.root, '#ff4a36']), ...[...bears].filter(([id, b]) => id !== myId && b.bear.root.visible && near(b.root, 40)).map(([, b]) => [b.bear.root, '#4dffa6']), ...[...items.values()].filter(i => !i.loaded && !i.cart && !i.by.includes(myId) && near(i.obj, 22)).map(i => [i.obj, BREWS[i.kind]?.color || (i.litres ? '#ffb52e' : '#35e0ff')])]);
+}
 function drawWorld(dt) {
   const k = 1 - Math.exp(-dt * 13), k2 = 1 - Math.exp(-dt * 20); let n = 0;
   for (const it of items.values()) {
     const o = it.obj, q = it.by.includes(myId) ? k2 : k; o.position.x += (it.x - o.position.x) * q; o.position.y += (it.y - o.position.y) * q; o.position.z += (it.z - o.position.z) * q; o.rotation.y = lerpA(o.rotation.y, it.yaw, q); const d = Math.hypot(o.position.x - cam.position.x, o.position.z - cam.position.z); o.visible = d < 30; it.sh.visible = d < 20 && !it.loaded && !it.cart; if (it.fuse) { o.position.x += (Math.random() - .5) * .05; o.position.z += (Math.random() - .5) * .05; if (Math.random() < dt * 14) { fx.puff(o.position.x, o.position.y + ITEMS[it.kind].r + .2, o.position.z, 2, '#fff4da', { size: .2, alpha: .8, up: 1.2, spread: .12, life: .6 }); snd.play('frizza', o.position, { vol: .5 }); } } it.sh.position.set(o.position.x, .03, o.position.z); if (!it.sh.parent) scene.add(it.sh);
-    if (n < GN && !it.loaded && !it.cart && !it.by.length && d > 1.6 && d < 15) { const tw = Math.max(0, Math.sin(t * 2.4 + it.id * 1.7)), c = ITEMS[it.kind].tool ? [.5, .8, 1] : it.kind === 'peluche' ? [1, .4, .8] : it.litres ? [1, .68, .16] : [.35, 1, .8]; gp.set([o.position.x, o.position.y + ITEMS[it.kind].r + .35, o.position.z], n * 3); gc.set([...c, (.25 + tw * .75) * Math.min(1, (15 - d) / 4)], n * 4); n++; }
+    if (n < GN && !it.loaded && !it.cart && !it.by.length && d > 1.6 && d < 15) { const tw = Math.max(0, Math.sin(t * 2.4 + it.id * 1.7)), c = ITEMS[it.kind].tool ? [.5, .8, 1] : it.kind === 'peluche' ? [1, .4, .8] : GLINT[it.kind] ? GLINT[it.kind] : it.litres ? [1, .68, .16] : [.35, 1, .8]; gp.set([o.position.x, o.position.y + ITEMS[it.kind].r + .35, o.position.z], n * 3); gc.set([...c, (.25 + tw * .75) * Math.min(1, (15 - d) / 4)], n * 4); n++; }
   }
   gg.setDrawRange(0, n); gg.attributes.position.needsUpdate = gg.attributes.aC.needsUpdate = true; if (target) { outline.position.copy(target.obj.position); outline.rotation.copy(target.obj.rotation); outline.visible = items.has(target.id); }
   for (const m of mons.splice(snap?.m.length || 0)) { m.root.removeFromParent(); m.icon.removeFromParent(); } // chi non c'è più
@@ -400,7 +412,7 @@ function showroom(dt) {
   if (!inn) { heroB.root.position.set(T.x, 0, T.z - 3.9); heroB.root.rotation.y = .1 + heroYaw; heroB.update(dt, { t }); if ((idleT -= dt) < 0) { idleT = 7 + Math.random() * 6; const l = [heroB, ...cast]; l[Math.random() * (wear ? 1 : 3) | 0].play(EMOTES[Math.random() * 4 | 0].id); } } if (!drag && !wear) heroYaw *= Math.exp(-dt * 1.5);
   camp += ((wear ? 1 : 0) - camp) * Math.min(1, dt * 4); const n = inn ? meta.players.length : 3, r = (4.75 - camp * .9) * (wide ? 1 : 1.55), a = Math.sin(t * .13) * .1 * (1 - camp), crowd = inn && n > 2 && !wear, sh = wide ? (inn && n > 1 && !wear ? 2.15 : 1.55) - camp * .45 : 0, cx = T.x + sh; // il pannello è a sinistra: la scena si sposta a destra
   cam.position.set(cx + Math.sin(a) * r, 1.6, T.z - 3.9 - Math.cos(a) * r); cam.lookAt(cx, wide ? 1.22 : -.75, T.z - 3.4); const fv = crowd ? 58 : 52 - camp * 6; if (Math.abs(cam.fov - fv) > .01) { cam.fov = fv; cam.updateProjectionMatrix(); }
-  torch.position.set(T.x + 3.4, 4.2, T.z - 9.5); torch.target.position.set(T.x, .9, T.z - 3.4); torch.intensity = 15; paws.visible = belly.visible = false; for (const k of ['drunk', 'hurt', 'ghost', 'sip']) post[k].value = 0;
+  torch.position.set(T.x + 3.4, 4.2, T.z - 9.5); torch.target.position.set(T.x, .9, T.z - 3.4); torch.intensity = 15; paws.visible = belly.visible = false; for (const k of ['drunk', 'hurt', 'ghost', 'sip', 'tin']) post[k].value = 0;
 }
 // se il PC fatica, la qualità scende da sola alla prossima apertura
 const perf = { t: 0, n: 0, done: false }; function watch(dt, raw) { if (perf.done || document.hidden || paused || raw > .5) return; perf.t += raw; perf.n++; if (perf.t > 12) { const fps = perf.n / perf.t; if (fps < 34) { renderer.setPixelRatio(renderer.getPixelRatio() * .8); if (opt.q !== 'bassa') { store.set('q', opt.q === 'alta' ? 'media' : 'bassa'); toast('Il gioco va a scatti: dalla prossima apertura uso una grafica più leggera.', 5); } } perf.done = true; } }
@@ -412,7 +424,7 @@ function frame(now) {
   chat.update((id) => { const o = playing() && snap?.p.find(p => p.id === id); return o ? { x: o.x, z: o.z, wall: !seesMe(o.x, o.z), drunk: o.dr / 100, ghost: !o.a } : null; }); if (snd.amb) snd.amb.gain.value += ((playing() ? .5 : .1) - snd.amb.gain.value) * .02; post.t.value = t; makeGhost.t.value = t;
   const p = mine(), live = playing() && p; if (live) { heroB.root.visible = false; cast.forEach(b => { b.root.visible = false; }); } else { setTarget(null); glint.visible = false; }
   if (live) { glint.visible = true; watch(dt, raw); control(dt); if ((sendT -= dt) <= 0) { sendT = .045; act({ t: 'in', x: me.x, z: me.z, yaw: me.yaw, pitch: me.pitch, sneak: me.sneak, vol: voice.vol }); } view(dt, p); prompt(p); introduce(dt); } else showroom(dt);
-  drawCrew(dt); drawWorld(dt); puds.update(dt); fx.update(dt, t, cam.position); render();
+  drawCrew(dt); drawWorld(dt); seeThrough(); puds.update(dt); fx.update(dt, t, cam.position); render();
 }
 async function boot() {
   try { await Promise.all([document.fonts.load('20px "Bowlby One"'), document.fonts.load('600 20px "Barlow Condensed"')]); } catch { /* si usa il carattere di riserva */ }

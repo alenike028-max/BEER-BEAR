@@ -8,9 +8,9 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { furQuality } from './parts.js';
 
 const FINAL = {
-  uniforms: { tDiffuse: { value: null }, t: { value: 0 }, drunk: { value: 0 }, hurt: { value: 0 }, ghost: { value: 0 }, sip: { value: 0 }, asp: { value: 1.7 } },
+  uniforms: { tDiffuse: { value: null }, t: { value: 0 }, drunk: { value: 0 }, hurt: { value: 0 }, ghost: { value: 0 }, sip: { value: 0 }, asp: { value: 1.7 }, tin: { value: 0 }, tint: { value: new THREE.Color('#000') } },
   vertexShader: 'varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
-  fragmentShader: `varying vec2 vUv;uniform sampler2D tDiffuse;uniform float t,drunk,hurt,ghost,sip,asp;
+  fragmentShader: `varying vec2 vUv;uniform sampler2D tDiffuse;uniform float t,drunk,hurt,ghost,sip,asp,tin;uniform vec3 tint;
   float h(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
   vec3 S(vec2 u,vec2 c){return vec3(texture2D(tDiffuse,u+c).r,texture2D(tDiffuse,u).g,texture2D(tDiffuse,u-c).b);}
   void main(){
@@ -29,6 +29,7 @@ const FINAL = {
     a=mix(vec3(l),a,1.12+drunk*.35);a=mix(a,a*a*(3.-2.*a),.3);
     a=mix(a,vec3(l)*vec3(.72,.95,1.2)+.02,ghost*.75);
     a*=1.-smoothstep(.16,.62,r2)*.62;
+    a=mix(a,a*.55+tint*(.35+.5*l),tin*smoothstep(.05,.45,r2+.02*sin(t*2.+u.x*7.+u.y*5.)));
     a=mix(a,vec3(.72,.05,.02),hurt*smoothstep(.08,.5,r2)*.8);
     a+=(h(vUv*917.+fract(t))-.5)*.026;
     gl_FragColor=vec4(a,1.);}`,

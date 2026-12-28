@@ -2,6 +2,7 @@
 import * as K from './constants.js';
 import { segBlocked } from './physics.js';
 import * as Chaos from './chaos.js';
+import { KINDS, is } from './brews.js';
 
 const { ITEMS, D } = K, r2 = (v) => Math.round(v * 100) / 100, dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 export const VOTE = 25, VOTES = [310, 150], SABO = 35, THEFT = 60, BACK = 8, RING = { from: 12.5, to: 2.8, wait: 15, shrink: 105, burn: 9 };
@@ -33,10 +34,10 @@ export function spot(r, p, i) {
 // ------------------------------------------------------------------- colpi tra orsi
 export function hit(r, p, o, how) {
   if (r.mode === 'duello') { if (o.team !== p.team && o.held) { const it = r.drop(o); if (it) { it.soft = true; it.vy = 2; } } return; }
-  if (r.mode === 'rissa' && how) knock(r, o, how === 'panciata' ? 10 + p.drunk * .08 : 6, p, how);
+  if (r.mode === 'rissa' && how) knock(r, o, how === 'panciata' ? (10 + p.drunk * .08) * (is(p, 'gigante') ? 1.6 : 1) : 6, p, how);
 }
 export function knock(r, o, dmg, p, how) {
-  if (!o.alive || o.hurtCd > 0) return; o.hurtCd = .45; o.hp -= dmg; o.st.botte++; r.drop(o); r.ev('hurt', { x: o.x, z: o.z, id: o.id, k: 'orso', by: p?.id, how, v: Math.round(dmg) });
+  if (!o.alive || o.hurtCd > 0) return; o.hurtCd = .45; if (is(o, 'gigante')) dmg /= 2; o.hp -= dmg; o.st.botte++; r.drop(o); r.ev('hurt', { x: o.x, z: o.z, id: o.id, k: 'orso', by: p?.id, how, v: Math.round(dmg) });
   if (o.hp <= 0) { if (p && p !== o) p.st.ko++; r.kill(o); }
 }
 export function kill(r, p) { p.alive = false; if (r.mode === 'duello') p.back = BACK; }
@@ -95,7 +96,7 @@ export function step(r, dt) {
     for (const o of l) if (o.alive && o.id !== it.last && o.hurtCd <= 0 && dist(o, it) < .55 + ITEMS[it.kind].r) { knock(r, o, 5 + ITEMS[it.kind].mass * 6, r.players.get(it.last), 'lancio'); r.shove(o, it.vx * .6, it.vz * .6); it.vx *= -.25; it.vz *= -.25; it.dirty = true; r.damage(it, v); break; }
   }
   if ((r.rain -= dt) <= 0 && [...r.items.values()].length < 26) { // piove birra
-    r.rain = 7; const a = r.rnd() * 6.28, d = 1 + r.rnd() * Math.max(1.5, r.ring - 2), q = r.nav.pos(r.nav.cell({ x: A.cx + Math.sin(a) * d, z: A.cz + Math.cos(a) * d })), k = ['bottiglia', 'bottiglia', 'cassa', 'cassa', 'liquore', 'trofeo', 'estintore'][r.rnd() * 7 | 0];
+    r.rain = 7; const a = r.rnd() * 6.28, d = 1 + r.rnd() * Math.max(1.5, r.ring - 2), q = r.nav.pos(r.nav.cell({ x: A.cx + Math.sin(a) * d, z: A.cz + Math.cos(a) * d })), k = ['bottiglia', 'bottiglia', 'cassa', 'cassa', 'liquore', 'trofeo', 'estintore', KINDS[r.rnd() * 3 | 0], KINDS[r.rnd() * 3 | 0]][r.rnd() * 9 | 0];
     r.addItem(k, q.x, q.z, { y: 3, soft: true, ...(k === 'estintore' ? { ch: 3 } : {}) }); r.ev('pioggia', { x: r2(q.x), z: r2(q.z), k });
   }
   const up = l.filter(p => p.alive); if (up.length > 1 && r.time > 0) return; if ((r.end += dt) < 1.6 && r.time > 0) return;

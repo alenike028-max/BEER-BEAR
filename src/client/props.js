@@ -90,10 +90,17 @@ const F = {
 export const furnitureInto = (p, kind, rnd) => F[kind](p, rnd);
 
 // ------------------------------------------------------------------- oggetti da rubare
+/** Bottiglia da speciale: vetro scuro, etichetta accesa del colore dell'effetto. Quella storta è storta. */
+const special = (p, c, lean = 0) => {
+  p.lat([[0, 0], [.105, 0], [.125, .02], [.125, .2], [.09, .27], [.04, .33], [.034, .43], [.045, .435], [.045, .465], [0, .465]], 0, 0, 0, '#1c1a22', { ...gl, rz: lean }, 22);
+  p.lat([[.128, .055], [.128, .175]], 0, 0, 0, c, { ...gw, rz: lean }, 22); for (const y of [.04, .19]) p.lat([[.13, y], [.13, y + .012]], 0, 0, 0, BRASS, { ...sh, rz: lean }, 22);
+  p.sph(.05, -Math.sin(lean) * .48, .48, 0, c, gw, 14); p.tor(.052, .008, -Math.sin(lean) * .45, .45, 0, BRASS, { ...sh, rx: HX });
+};
 const I = {
   boccale: (p) => mug(p, 0, 0, 0, 1.45),
   bottiglia: (p) => bottle(p, 0, 0, 0, '#7a3d10', 1.5, '#f2b52a'),
   liquore: (p) => { p.rbox(.22, .24, .13, .03, 0, .13, 0, '#e8f2ee', { m: 'glass' }); p.rbox(.19, .17, .1, .02, 0, .11, 0, '#d8661a', { m: 'liquid' }); p.cyl(.035, .05, .08, 0, .29, 0, '#e8f2ee', { m: 'glass' }); p.sph(.05, 0, .37, 0, BRASS, sh, 14); p.rbox(.13, .09, .135, .01, 0, .13, 0, '#f1dfb0'); p.box(.09, .015, .14, 0, .14, 0, '#8c2f24'); },
+  gigante: (p) => special(p, '#d94a06'), raggi: (p) => special(p, '#0f8fc4'), storta: (p) => special(p, '#7a28d6', .16),
   cassa: (p) => { crate(p, 0, 0, 0, .62, .34, .46, '#c8372a'); for (let i = 0; i < 4; i++) for (let j = 0; j < 3; j++) bottle(p, -.21 + i * .14, .13, -.13 + j * .13, BROWNGLASS, 1.05); },
   carrello: (p) => { // davanti è -z, il manico è dietro
     p.rbox(.74, .07, 1.2, .025, 0, .42, 0, '#e2a11c', gl); p.box(.62, .012, 1.06, 0, .46, 0, '#4a3524'); for (let i = 0; i < 6; i++) p.box(.6, .016, .02, 0, .465, -.45 + i * .18, '#2e2118');

@@ -38,9 +38,12 @@ export const ITEMS = {
   carrello:   { name: 'Carrello',           r: 0.48, mass: 2, frag: 0,    litres: 0,  value: 0, tool: true },
   estintore:  { name: 'Estintore',          r: 0.22, mass: 1, frag: 0,    litres: 0,  value: 0, tool: true },
   corona:     { name: 'Corona del boss',    r: 0.26, mass: 1, frag: 0,    litres: 0,  value: 400 },
+  gigante:    { name: 'Birra del Gigante',  r: 0.18, mass: 1, frag: 0.25, litres: 0,  value: 60, brew: true },
+  raggi:      { name: 'Birra a Raggi X',    r: 0.18, mass: 1, frag: 0.25, litres: 0,  value: 60, brew: true },
+  storta:     { name: 'Birra Storta',       r: 0.18, mass: 1, frag: 0.25, litres: 0,  value: 60, brew: true },
   peluche:    { name: 'Peluche',            r: 0.30, mass: 1, frag: 0,    litres: 0,  value: 0 },
 };
-export const drinkable = (k) => ITEMS[k].litres > 0 || !!ITEMS[k].strong;
+export const drinkable = (k) => ITEMS[k].litres > 0 || !!ITEMS[k].strong || !!ITEMS[k].brew;
 
 /** Birre che si possono agitare: secondi prima dello scoppio e raggio in metri. */
 export const SHAKE = { bottiglia: 2.2, cassa: 3, fusto: 4 }, BLAST = { bottiglia: 3, cassa: 4.2, fusto: 5.6 };

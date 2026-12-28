@@ -26,6 +26,8 @@ Per provare anche gli account senza installare un database: `DEV_DB=1 npm start`
 
 ### Obiettivi e amici
 
+Le **birre speciali** (Gigante, Raggi X, Storta) stanno in `src/shared/brews.js`: un effetto alla volta, si bevono o si lanciano.
+
 Chi non ha mai giocato trova nella home la **Prima notte guidata**: 12 passi in un locale fisso, senza orologio né sconfitta. Passi e testi stanno in `src/shared/guide.js`. Si ripete da "Come si gioca".
 
 Quattordici obiettivi sbloccano pezzi di guardaroba: le regole sono in `src/shared/goals.js` e valgono sia nel browser sia sul server. I progressi arrivano dal browser di chi gioca, quindi servono solo per l'aspetto.

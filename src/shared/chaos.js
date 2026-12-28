@@ -3,6 +3,7 @@ import * as K from './constants.js';
 import { segBlocked, moveCircle } from './physics.js';
 import * as Boss from './boss.js';
 import * as Modes from './modes.js';
+import * as Brews from './brews.js';
 import { facing, nearCart } from './reach.js';
 
 const { ITEMS, fwd, D } = K;
@@ -24,6 +25,7 @@ export function setup(r) {
   const inner = () => { let p, n = 0; do p = spot(); while (Math.hypot(p.x - X, p.z - D) < 12 && n++ < 20); return p; };
   for (let i = 0; i < (r.night >= 4 ? 2 : 1); i++) r.monsters.push({ ...base, type: 'mimo', mode: 'finto', gift: true, near: 0, ...inner(), yaw: r.rnd() * 6 });
   if (r.night >= 2) r.monsters.push({ ...base, type: 'buttafuori', mode: 'wander', mem: 0, ...inner() });
+  if (!r.lesson) for (let n = r.mode === 'duello' ? 2 : 1; n > 0; n--) for (const k of Brews.KINDS) { const p = inner(); r.addItem(k, p.x, p.z); } // in fondo: il resto della notte non cambia
 }
 
 // ------------------------------------------------------------------- attrezzi
@@ -98,7 +100,7 @@ export function bite(r, m, p) {
 }
 export function stepMimo(r, m, dt, hard) {
   if (m.mode === 'finto') {
-    const p = [...r.players.values()].find(o => o.alive && !o.sneak && dist(o, m) < 1.1 && !segBlocked(o.x, o.z, m.x, m.z, r.cols));
+    const p = [...r.players.values()].find(o => o.alive && !o.sneak && !Brews.is(o, 'storta') && dist(o, m) < 1.1 && !segBlocked(o.x, o.z, m.x, m.z, r.cols));
     m.near = p ? m.near + dt : 0; if (m.near > 1) { m.near = 0; bite(r, m, p); } return;
   }
   if (m.mode === 'caccia') {
@@ -116,12 +118,12 @@ export function stepButtafuori(r, m, dt, hard) {
   m.d = 0; m.mem = Math.max(0, m.mem - dt); const [fx, fz] = fwd(m.yaw), clear = (o) => !segBlocked(m.x, m.z, o.x, o.z, r.cols);
   if (m.wind > 0) {
     if ((m.wind -= dt) > 0) return; const p = r.players.get(m.tgt); m.cd = 1.4;
-    if (p?.alive && !dancing(r, p) && dist(p, m) < 1.9) { kick(r, p); Object.assign(m, { cd: 7, tgt: 0, mem: 0, mode: 'done', goal: null }); } return;
+    if (p?.alive && !dancing(r, p) && !Brews.is(p, 'storta') && dist(p, m) < 1.9) { kick(r, p); Object.assign(m, { cd: 7, tgt: 0, mem: 0, mode: 'done', goal: null }); } return;
   }
   let best = null, bd = 99, party = r.evt?.k === 'karaoke' && dist(r.evt, m) < 7;
   for (const p of r.players.values()) {
     if (!p.alive || !inHouse(p)) continue; const d = dist(p, m); if (d > 11 || !clear(p)) continue;
-    if (dancing(r, p)) { if (d < 7) party = true; continue; } // chi balla è un cliente
+    if (Brews.is(p, 'storta')) continue; if (dancing(r, p)) { if (d < 7) party = true; continue; } // chi balla è un cliente
     if ((d < 2.4 && !p.sneak || (( p.x - m.x) * fx + (p.z - m.z) * fz) / d > .35 || m.tgt === p.id && m.mem > 0) && d < bd) { bd = d; best = p; }
   }
   if (party) { m.d = 1; m.tgt = 0; m.mem = 0; m.mode = 'balla'; return; }
