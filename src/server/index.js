@@ -25,7 +25,7 @@ export function createServer({ p2p = process.env.P2P === '1' } = {}) {
       res.writeHead(200, { 'content-type': MIME[extname(file)] || 'application/octet-stream', 'cache-control': 'no-cache' }); res.end(body);
     } catch { res.writeHead(404).end('Non trovato'); }
   });
-  const wss = new WebSocketServer({ server, path: '/ws', maxPayload: 2048 });
+  const wss = new WebSocketServer({ server, path: '/ws', maxPayload: 16384 });
   const newCode = () => { let c; do c = Array.from({ length: 4 }, () => ABC[Math.random() * ABC.length | 0]).join(''); while (rooms.has(c)); return c; };
 
   wss.on('connection', (ws) => {

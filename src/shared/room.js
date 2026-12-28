@@ -91,6 +91,10 @@ export class Room {
     const playing = this.phase === 'playing', act = playing && p.alive && p.down <= 0;
     switch (m.t) {
       case 'in': return this.input(p, m);
+      case 'rtc': { // contatti per la voce: si inoltrano a un compagno, con un tetto alla raffica
+        const T = Date.now(), n = Math.min(120, (p.rtcN ?? 120) + (T - (p.rtcT || T)) * .02); p.rtcT = T; p.rtcN = Math.max(0, n - 1);
+        if (n >= 1 && m.to !== id && this.players.has(m.to) && m.d && typeof m.d === 'object' && JSON.stringify(m.d).length < 12000) this.send(m.to, { t: 'rtc', from: id, d: m.d }); return;
+      }
       case 'start':
         if (id !== this.host || playing) return;
         if (this.phase === 'over') this.resetRun();

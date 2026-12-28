@@ -37,7 +37,7 @@ export async function hostPeer(cfg, me, open, onMsg, onClose) {
     const pc = new RTCPeerConnection({ iceServers: cfg.ice }), id = 'p' + n++;
     pc.ondatachannel = ({ channel: ch }) => {
       ch.onmessage = (e) => {
-        if (typeof e.data !== 'string' || e.data.length > 2048) return; let m; try { m = JSON.parse(e.data); } catch { return; } if (!m || typeof m !== 'object') return;
+        if (typeof e.data !== 'string' || e.data.length > 16384) return; let m; try { m = JSON.parse(e.data); } catch { return; } if (!m || typeof m !== 'object') return;
         if (peers.has(id)) return c.room.msg(id, m); if (m.t !== 'join') return;
         if (c.room.players.size >= 4) return ch.send(JSON.stringify({ t: 'err', msg: 'La squadra è già al completo (4 orsi).' }));
         peers.set(id, { pc, ch }); ch.send(JSON.stringify({ t: 'you', id })); c.room.join(id, m.name, m.look);

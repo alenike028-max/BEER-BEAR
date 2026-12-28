@@ -119,3 +119,9 @@ test('il segnale arriva a tutti, con un limite di frequenza e senza tipi inventa
   assert.deepEqual(pings.map(([id]) => id).sort(), ['p0', 'p1']);
   assert.ok(!JSON.stringify(pings).includes('constructor'));
 });
+test('i contatti per la voce arrivano solo al compagno giusto e con un limite', () => {
+  const sent = [], r = new Room('V', (id, m) => sent.push([id, m]), 3); for (const i of ['a', 'b', 'c']) r.join(i, i); sent.length = 0;
+  r.msg('a', { t: 'rtc', to: 'b', d: { hi: 1 } }); assert.deepEqual(sent, [['b', { t: 'rtc', from: 'a', d: { hi: 1 } }]]);
+  for (const m of [{ to: 'a', d: {} }, { to: 'x', d: {} }, { to: 'b' }, { to: 'b', d: { s: 'x'.repeat(13000) } }]) r.msg('a', { t: 'rtc', ...m }); assert.equal(sent.length, 1);
+  for (let i = 0; i < 500; i++) r.msg('a', { t: 'rtc', to: 'b', d: {} }); assert.ok(sent.length < 140);
+});

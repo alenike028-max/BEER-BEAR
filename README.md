@@ -63,7 +63,7 @@ I punti li manda il browser: la classifica è per divertimento, non a prova di t
 | H | clacson vicino al furgone: si parte, a quota raggiunta |
 | M / P | microfono / pausa |
 
-Il microfono funziona solo su `localhost` o su `https`. Al server del gioco arriva solo il volume. Le magie a voce si attivano dalla pausa e usano il riconoscimento del browser (Chrome si appoggia a Google).
+Il microfono funziona solo su `localhost` o su `https`. La voce di prossimità va diretta da un browser all'altro (WebRTC), non passa dal server e non viene registrata: si sente fino a 20 metri, ovattata dai muri, deformata dalla sbornia, con l'eco per i fantasmi. Dalla pausa si può silenziare un compagno. Se una rete blocca il collegamento diretto, serve un server TURN in `ICE_SERVERS`. Le magie a voce si attivano dalla pausa e usano il riconoscimento del browser (Chrome si appoggia a Google).
 
 ## Codice
 

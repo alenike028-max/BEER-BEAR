@@ -1,12 +1,12 @@
-/** Microfono: qui si misura solo il volume. Le parole le riconosce il browser, se il giocatore lo attiva. */
+/** Microfono: qui si misura il volume; `onTrack` riceve la voce da mandare ai compagni. Le parole le riconosce il browser, se il giocatore lo attiva. */
 export class Voice {
-  constructor(onWord) { this.onWord = onWord; this.vol = 0; this.on = false; this.words = false; this.last = {}; }
+  constructor(onWord, onTrack) { this.onTrack = onTrack; this.onWord = onWord; this.vol = 0; this.on = false; this.words = false; this.last = {}; }
   async toggleMic() {
-    if (this.on) { this.stream.getTracks().forEach(t => t.stop()); this.ctx.close(); this.on = false; this.vol = 0; return ''; }
+    if (this.on) { this.stream.getTracks().forEach(t => t.stop()); this.ctx.close(); this.on = false; this.vol = 0; this.onTrack(null); return ''; }
     if (!navigator.mediaDevices?.getUserMedia) return 'Il microfono qui non è disponibile: serve https o localhost. Usa i tasti 1 e 2.';
     try { this.stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: false } }); }
     catch { return 'Microfono non autorizzato. Le magie funzionano con i tasti 1 e 2.'; }
-    this.ctx = new AudioContext(); this.an = this.ctx.createAnalyser(); this.an.fftSize = 512; this.ctx.createMediaStreamSource(this.stream).connect(this.an); this.d = new Float32Array(512); this.on = true; return '';
+    this.ctx = new AudioContext(); this.an = this.ctx.createAnalyser(); this.an.fftSize = 512; this.ctx.createMediaStreamSource(this.stream).connect(this.an); this.d = new Float32Array(512); this.on = true; this.onTrack(this.stream.getAudioTracks()[0]); return '';
   }
   toggleWords() {
     const R = window.SpeechRecognition || window.webkitSpeechRecognition;

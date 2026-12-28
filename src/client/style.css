@@ -86,3 +86,4 @@ kbd { font: inherit; background: var(--foam); color: #1b1a14; border-radius: 6px
 
 #evt { margin: .35rem auto 0; width: max-content; max-width: 80vw; padding: .1rem .8rem; border-radius: 8px; background: var(--red); color: var(--foam); font-size: 1.2rem; text-shadow: none; }
 #hud:has(#evt:not([hidden])) #toast { top: 9rem; }
+#mic.on { border-color: #7dffb0; } #mic.on b { color: #7dffb0; }

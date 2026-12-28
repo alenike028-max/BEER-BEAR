@@ -15,6 +15,7 @@ import { makeBear, makeGhost, makeMonster } from './characters.js';
 import { Parts, MATC, fur, outlineMat } from './parts.js';
 import { Sound } from './audio.js';
 import { Voice } from './voice.js';
+import { Chat } from './chat.js';
 import { MapView, pct, text } from './hud.js';
 import { UI, esc, foeHtml, keysHtml, FOES } from './ui.js';
 import { me as acc, store } from './account.js';
@@ -55,7 +56,7 @@ const items = new Map(), bears = new Map(), marks = []; let mons = [];
 const me = { x: 0, z: 0, vx: 0, vz: 0, ix: 0, iz: 0, yaw: 0, pitch: 0, stam: 1, winded: false, step: 0, roll: 0, eye: 1.5, shake: 0, hurt: 0, sip: 0, lunge: 0, noise: 0, speed: 0, emote: 0 };
 const keys = new Set(); let locked = false, free = false, paused = false;
 const mine = () => snap?.p.find(p => p.id === myId), playing = () => meta?.phase === 'playing', act = (m) => conn?.send(m);
-const voice = new Voice((w) => { if (playing()) act({ t: 'spell', id: w }); });
+const voice = new Voice((w) => { if (playing()) act({ t: 'spell', id: w }); }, (tr) => chat.setTrack(tr)), chat = new Chat(snd, act); chat.on = store.get('voci') !== '0';
 
 function setLevel(seed, night, crew) {
   built?.dispose(); lv = generateLevel(seed, night, crew); built = buildLevel(lv); scene.add(built.root); map.reset(lv); map.edge = built.edge; built.truck.screen(0, lv.quota.litres, 0, lv.quota.money);
@@ -71,10 +72,11 @@ const stock = () => { const l = []; for (const it of items.values()) if (it.kind
 function onMsg(m) {
   if (m.t === 'you') myId = m.id;
   else if (m.t === 'err') quit(m.msg);
+  else if (m.t === 'rtc') chat.signal(m.from, m.d);
   else if (m.t === 'tp') { me.x = m.x; me.z = m.z; me.ix = me.iz = me.vx = me.vz = 0; if ('yaw' in m) { me.yaw = m.yaw; me.pitch = 0; } }
   else if (m.t === 'imp') { me.ix += m.vx; me.iz += m.vz; me.shake = .5; }
   else if (m.t === 'level') { setLevel(m.seed, m.night, m.crew); m.items.forEach(setItem); stock(); puds.set(m.puddles); }
-  else if (m.t === 'meta') { const was = meta?.phase; meta = m; if (was !== m.phase) phase(m.phase, was); ui.draw(); }
+  else if (m.t === 'meta') { const was = meta?.phase; meta = m; chat.ice = acc.cfg.ice || []; chat.sync(myId, m.players.map(p => p.id)); if (was !== m.phase) phase(m.phase, was); ui.draw(); }
   else if (m.t === 's') { snap = m; m.i.forEach(setItem); m.gone?.forEach(id => { items.get(id)?.obj.removeFromParent(); items.delete(id); }); stock(); if (m.pd) puds.set(m.pd); for (const e of m.ev) event(e); hud(); }
 }
 function phase(p, was) {
@@ -193,16 +195,16 @@ let camp = 0; const ui = new UI({
 function settings() {
   const sw = (id, on, a, b) => `<button data-do="set" data-v="${id}" aria-pressed="${on}">${on ? a : b}</button>`, line = (l, c) => `<div class="set"><span>${l}</span>${c}</div>`;
   return line('Qualità grafica', `<select data-opt="q" aria-label="Qualità grafica">${Object.keys(QUALITY).map(k => `<option value="${k}" ${k === opt.q ? 'selected' : ''}>${k[0].toUpperCase() + k.slice(1)}</option>`).join('')}</select>`) + line('Velocità del mouse', `<input type="range" data-opt="sens" min=".3" max="2.5" step=".1" value="${opt.sens}" aria-label="Velocità del mouse">`) + line('Suoni', sw('snd', !snd.muted, 'Accesi', 'Spenti')) + line('Sbandate da sbornia', sw('calm', !opt.calm, 'Intere', 'Ridotte'))
-    + (framed ? '' : line('Microfono: i mostri ti sentono', sw('mic', voice.on, 'Acceso', 'Spento')) + line('Magie a voce', sw('words', voice.words, 'Attive', 'Spente')) + '<p class="soft">Del microfono si usa solo il volume. Per capire le parole LUCE e SPINGI il browser può usare un servizio esterno (Chrome usa Google).</p>') + (ui.note ? `<p class="err">${esc(ui.note)}</p>` : '');
+    + (framed ? '' : line('Microfono: ti sentono amici e mostri', sw('mic', voice.on, 'Acceso', 'Spento')) + line('Voci degli amici', sw('voci', chat.on, 'Accese', 'Spente')) + (chat.on ? chat.ids.map(id => line(`${esc(nameOf(id))}${chat.state(id) ? `, ${chat.state(id)}` : ''}`, sw('zitto:' + id, !chat.muted.has(id), 'Si sente', 'Muto'))).join('') : '') + line('Magie a voce', sw('words', voice.words, 'Attive', 'Spente')) + '<p class="soft">La voce va diretta ai compagni di squadra e non viene registrata. Meglio con le cuffie. Per capire le parole LUCE e SPINGI il browser può usare un servizio esterno (Chrome usa Google).</p>') + (ui.note ? `<p class="err">${esc(ui.note)}</p>` : '');
 }
 const refresh = () => { ui.draw(); if (paused) drawPause(); };
-async function setOpt(v) { if (v === 'snd') snd.toggle(); if (v === 'calm') { opt.calm = !opt.calm; store.set('calm', opt.calm ? 1 : 0); } if (v === 'mic') ui.note = await voice.toggleMic(); if (v === 'words') ui.note = voice.toggleWords(); refresh(); }
+async function setOpt(v) { if (v === 'snd') snd.toggle(); if (v === 'calm') { opt.calm = !opt.calm; store.set('calm', opt.calm ? 1 : 0); } if (v === 'mic') ui.note = await voice.toggleMic(); if (v === 'voci') { chat.toggle(); store.set('voci', chat.on ? 1 : 0); } if (v.startsWith('zitto:')) chat.mute(v.slice(6)); if (v === 'words') ui.note = voice.toggleWords(); refresh(); }
 const framed = SOLO && window.self !== window.top; $('mic').hidden = framed; // nei riquadri incorporati il microfono è vietato
 function drawPause() { $('pause').innerHTML = `<div class="sign"><h2>Pausa</h2>${meta && meta.code !== 'SOLO' ? '<p class="soft">La squadra continua a giocare.</p>' : ''}<button class="pour" id="resume">Riprendi</button>${settings()}<h3>Comandi</h3>${keysHtml()}<button class="link" id="leave">Esci dalla partita</button></div>`; }
 function setPause(v) { paused = v && playing(); $('pause').hidden = !paused; if (conn?.solo) conn.paused = paused; if (paused) { keys.clear(); drawPause(); } }
 $('pause').addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; if (b.id === 'resume') { setPause(false); lock(); } else if (b.id === 'leave') quit(); else if (b.dataset.do === 'set') setOpt(b.dataset.v); });
 $('pause').addEventListener('input', (e) => { if (e.target.dataset.opt) ui.h.option(e.target.dataset.opt, e.target.value); });
-function quit(msg = '') { conn?.close(); conn = null; meta = snap = null; paused = false; $('pause').hidden = $('hud').hidden = true; for (const b of bears.values()) b.root.removeFromParent(); bears.clear(); $('tags').innerHTML = ''; ui.err = msg; ui.view = 'gioca'; document.exitPointerLock?.(); snd.music(false); demo(); ui.go('gioca'); ui.err = msg; ui.draw(); }
+function quit(msg = '') { chat.reset(); conn?.close(); conn = null; meta = snap = null; paused = false; $('pause').hidden = $('hud').hidden = true; for (const b of bears.values()) b.root.removeFromParent(); bears.clear(); $('tags').innerHTML = ''; ui.err = msg; ui.view = 'gioca'; document.exitPointerLock?.(); snd.music(false); demo(); ui.go('gioca'); ui.err = msg; ui.draw(); }
 
 // --------------------------------------------------------------- comandi
 function lock() { if (locked || free) return; try { const r = $('view').requestPointerLock?.(); if (r?.catch) r.catch(() => { free = true; }); else if (!$('view').requestPointerLock) free = true; } catch { free = true; } }
@@ -216,6 +218,7 @@ addEventListener('mousedown', (e) => { if (!playing() || paused || e.target.clos
 addEventListener('blur', () => keys.clear()); addEventListener('contextmenu', (e) => { if (playing()) e.preventDefault(); });
 addEventListener('keyup', (e) => { keys.delete(e.code); if (e.code === 'Tab') bigMap = false; });
 addEventListener('keydown', (e) => {
+  if (e.code === 'KeyM' && meta && !playing() && !framed && !e.repeat && !/INPUT|SELECT/.test(e.target.tagName)) return void setOpt('mic');
   if (!playing() || e.ctrlKey || e.metaKey || e.altKey) return;
   if (e.code === 'Escape' || e.code === 'KeyP') { if (!locked || e.code === 'KeyP') { setPause(!paused); if (paused) document.exitPointerLock?.(); } return; }
   if (paused) return; if (/^Arrow|Space|Tab/.test(e.code)) e.preventDefault(); if (e.repeat) return; keys.add(e.code); if (e.code === 'Tab') bigMap = true;
@@ -341,7 +344,8 @@ const perf = { t: 0, n: 0, done: false }; function watch(dt, raw) { if (perf.don
 let prev = performance.now();
 function frame(now) {
   requestAnimationFrame(frame); const raw = (now - prev) / 1000, dt = Math.min(.05, raw); prev = now; if (!paused || !conn?.solo) t += dt; if (!lv) return;
-  if (toastT > 0 && (toastT -= dt) <= 0) $('toast').classList.remove('on'); voice.update(); pct2('mic', voice.vol); if (snd.amb) snd.amb.gain.value += ((playing() ? .5 : .1) - snd.amb.gain.value) * .02; post.t.value = t; makeGhost.t.value = t;
+  if (toastT > 0 && (toastT -= dt) <= 0) $('toast').classList.remove('on'); voice.update(); pct2('mic', voice.vol); $('mic').classList.toggle('on', voice.on);
+  chat.update((id) => { const o = playing() && snap?.p.find(p => p.id === id); return o ? { x: o.x, z: o.z, wall: !seesMe(o.x, o.z), drunk: o.dr / 100, ghost: !o.a } : null; }); if (snd.amb) snd.amb.gain.value += ((playing() ? .5 : .1) - snd.amb.gain.value) * .02; post.t.value = t; makeGhost.t.value = t;
   const p = mine(), live = playing() && p; if (live) { heroB.root.visible = false; cast.forEach(b => { b.root.visible = false; }); } else { setTarget(null); glint.visible = false; }
   if (live) { glint.visible = true; watch(dt, raw); control(dt); if ((sendT -= dt) <= 0) { sendT = .045; act({ t: 'in', x: me.x, z: me.z, yaw: me.yaw, pitch: me.pitch, sneak: me.sneak, vol: voice.vol }); } view(dt, p); prompt(p); introduce(dt); } else showroom(dt);
   drawCrew(dt); drawWorld(dt); puds.update(dt); fx.update(dt, t, cam.position); render();
@@ -351,4 +355,4 @@ async function boot() {
   await acc.load(); dressMe(); hero(); demo(); ui.go('gioca'); requestAnimationFrame(frame); setTimeout(() => { ui.img = portraits(makeMonster, Object.keys(FOES)); if (ui.view === 'guida') ui.draw(); }, 300);
 }
 boot();
-window.__bb = { me, renderer, scene, cam, ui, acc, get snap() { return snap; }, get meta() { return meta; }, get lv() { return lv; }, get conn() { return conn; }, items, event, opt }; // per i test nel browser
+window.__bb = { me, renderer, scene, cam, ui, acc, get snap() { return snap; }, get meta() { return meta; }, get lv() { return lv; }, get conn() { return conn; }, items, event, opt, chat, voice }; // per i test nel browser
