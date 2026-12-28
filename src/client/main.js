@@ -20,6 +20,7 @@ import { mug, itemModel } from './props.js';
 import { makeBear, makeGhost, makeMonster } from './characters.js';
 import { Parts, MATC, fur, outlineMat } from './parts.js';
 import { Sound } from './audio.js';
+import { Score, mood } from './score.js';
 import { Voice } from './voice.js';
 import { Chat } from './chat.js';
 import { MapView, pct, text } from './hud.js';
@@ -66,6 +67,7 @@ let conn = null, myId = null, meta = null, lv = null, built = null, snap = null,
 const items = new Map(), bears = new Map(), marks = []; let mons = [];
 const me = { x: 0, z: 0, vx: 0, vz: 0, ix: 0, iz: 0, yaw: 0, pitch: 0, stam: 1, winded: false, step: 0, roll: 0, eye: 1.5, shake: 0, hurt: 0, sip: 0, lunge: 0, noise: 0, speed: 0, emote: 0 };
 let role = null, sabo = 0, saboMax = 1, relock = 0; const mode = () => meta?.mode || 'notte', voting = () => !!snap?.vo && playing(), teamOf = (id) => mode() === 'duello' ? meta.players.find(p => p.id === id)?.team ?? 0 : 0;
+const tune = new Score(snd, clamp(Number(store.get('mus') ?? .6), 0, 1)); snd.mus = tune.vol;
 const keys = new Set(); let locked = false, free = false, paused = false;
 const mine = () => snap?.p.find(p => p.id === myId), playing = () => meta?.phase === 'playing', act = (m) => conn?.send(m);
 const voice = new Voice((w) => { if (playing()) act({ t: 'spell', id: w }); }, (tr) => chat.setTrack(tr)), chat = new Chat(snd, act); chat.on = store.get('voci') !== '0';
@@ -102,8 +104,10 @@ function ballot() { // il gioco si ferma: il mouse serve per votare, poi si ripr
 }
 /** Chi c'era stanotte, per farlo spuntare nella foto: prima il boss, poi mostri e clienti diversi tra loro. */
 const foes = () => [...new Set([lv.boss, ...mons.filter(Boolean).map(m => m.kind), ...patrons.seen].filter(Boolean))];
+/** Quando c'è già altra musica nel locale, la colonna sonora tace. */
+const jukebox = () => { const f = snap.fx; return f?.k === 'karaoke' && Math.hypot(f.x - me.x, f.z - me.z) < 26; }, inArena = () => { const a = lv.arena; return !!a && me.x > a.x0 && me.x < a.x1 && me.z > a.z0 && me.z < a.z1; };
 function phase(p, was) {
-  $('hud').hidden = p !== 'playing'; snd.music(p !== 'playing'); ui.view = 'gioca'; ballot(); drawInvite(); social.ping(); if (p !== 'playing') role = null;
+  $('hud').hidden = p !== 'playing'; snd.music(p !== 'playing'); if (p === 'playing') tune.start(lv.venue); else tune.stop(); ui.view = 'gioca'; ballot(); drawInvite(); social.ping(); if (p !== 'playing') role = null;
   if (p === 'playing') { photo.clear(); $('bigpic').close(); ui.picErr = ''; hud.c = null; me.stam = 1; me.pitch = 0; met.clear(); $('intro').hidden = true; introT = 0; document.documentElement.dataset.mode = mode(); if (role) { $('intro').innerHTML = `<div class="sign">${inp.hint(roleHtml(role))}</div>`; $('intro').hidden = false; introT = 12; snd.play('sting'); } if (!meta.guide) toast(START[mode()]?.() || `${lv.name}: ${lv.quota.litres} litri e ${lv.quota.money} € da portare al furgone.${lv.boss ? ` Prima però va battuto ${K.BOSSES[lv.boss].name}: è nella sala segnata in oro sulla mappa (Tab).` : ''}${lv.mod !== 'niente' ? ' ' + K.MODS[lv.mod].desc : ''}`, 8); lock(); }
   else { document.exitPointerLock?.(); setPause(false); keys.clear(); inp.reset(); bigMap = false; if (was === 'playing') { snd.play(p === 'shop' || meta.result.winners?.includes(myId) ? 'win' : 'lose'); gained = 0; acc.won = []; if (meta.guide) return void store.set('guidato', 1); photo.book(meta, foes()); acc.result(meta.result, myId).then(async g => { gained = g; if (acc.won.length) snd.play('coin'); if (meta?.day) await ui.loadDay(); ui.draw(); }); } }
 }
@@ -257,11 +261,11 @@ const ui = new UI({ social, hint: (s) => inp.hint(s), mode: () => inp.mode,
   next: (v) => { quit(); ui.act('enter', v, { dataset: {} }); },
   joinFriend: async (code) => { social.dismiss(); if (conn) quit(); await ui.act('enter', 'join', { dataset: { code } }); }, signed: () => social.reset(),
   snap: () => { photo.again(); snd.play('tap'); }, share: () => photo.share(), copyPic: () => photo.copy(), savePic: () => photo.save(),
-  honk: (k) => snd.play('horn', null, { vol: .5, k }), dress: () => { dressMe(); hero(); act({ t: 'look', look: acc.look }); }, settings, set: (v) => setOpt(v), option: (k, v) => { if (k === 'sens') { opt.sens = +v; store.set('sens', v); } if (k === 'q' && v !== opt.q) { store.set('q', v); if (!conn) location.reload(); else ui.note = 'La nuova qualità vale dalla prossima apertura.'; refresh(); } },
+  honk: (k) => snd.play('horn', null, { vol: .5, k }), dress: () => { dressMe(); hero(); act({ t: 'look', look: acc.look }); }, settings, set: (v) => setOpt(v), option: (k, v) => { if (k === 'sens') { opt.sens = +v; store.set('sens', v); } if (k === 'mus') { snd.start(); snd.mus = +v; tune.setVol(+v); store.set('mus', v); } if (k === 'q' && v !== opt.q) { store.set('q', v); if (!conn) location.reload(); else ui.note = 'La nuova qualità vale dalla prossima apertura.'; refresh(); } },
 });
 function settings() {
   const sw = (id, on, a, b) => `<button data-do="set" data-v="${id}" aria-pressed="${on}">${on ? a : b}</button>`, line = (l, c) => `<div class="set"><span>${l}</span>${c}</div>`;
-  return line('Qualità grafica', `<select data-opt="q" aria-label="Qualità grafica">${Object.keys(QUALITY).map(k => `<option value="${k}" ${k === opt.q ? 'selected' : ''}>${k[0].toUpperCase() + k.slice(1)}</option>`).join('')}</select>`) + line('Velocità dello sguardo', `<input type="range" data-opt="sens" min=".3" max="2.5" step=".1" value="${opt.sens}" aria-label="Velocità dello sguardo">`) + line('Suoni', sw('snd', !snd.muted, 'Accesi', 'Spenti')) + line('Sbandate da sbornia', sw('calm', !opt.calm, 'Intere', 'Ridotte'))
+  return line('Qualità grafica', `<select data-opt="q" aria-label="Qualità grafica">${Object.keys(QUALITY).map(k => `<option value="${k}" ${k === opt.q ? 'selected' : ''}>${k[0].toUpperCase() + k.slice(1)}</option>`).join('')}</select>`) + line('Velocità dello sguardo', `<input type="range" data-opt="sens" min=".3" max="2.5" step=".1" value="${opt.sens}" aria-label="Velocità dello sguardo">`) + line('Musica', `<input type="range" data-opt="mus" min="0" max="1" step=".05" value="${snd.mus}" aria-label="Volume della musica">`) + line('Suoni', sw('snd', !snd.muted, 'Accesi', 'Spenti')) + line('Sbandate da sbornia', sw('calm', !opt.calm, 'Intere', 'Ridotte'))
     + (framed ? '' : line('Microfono: ti sentono amici e mostri', sw('mic', voice.on, 'Acceso', 'Spento')) + line('Voci degli amici', sw('voci', chat.on, 'Accese', 'Spente')) + (chat.on ? chat.ids.map(id => line(`${esc(nameOf(id))}${chat.state(id) ? `, ${chat.state(id)}` : ''}`, sw('zitto:' + id, !chat.muted.has(id), 'Si sente', 'Muto'))).join('') : '') + line('Magie a voce', sw('words', voice.words, 'Attive', 'Spente')) + '<p class="soft">La voce va diretta ai compagni di squadra e non viene registrata. Meglio con le cuffie. Per capire le parole LUCE e SPINGI il browser può usare un servizio esterno (Chrome usa Google).</p>') + (ui.note ? `<p class="err">${esc(ui.note)}</p>` : '');
 }
 const refresh = () => { ui.draw(); if (paused) drawPause(); };
@@ -449,6 +453,7 @@ function frame(now) {
   requestAnimationFrame(frame); const raw = (now - prev) / 1000, dt = Math.min(.05, raw); prev = now; if (!paused || !conn?.solo) t += dt; if (!lv) return;
   inp.poll(dt); if (toastT > 0 && (toastT -= dt) <= 0) $('toast').classList.remove('on'); voice.update(); pct2('mic', voice.vol); $('mic').classList.toggle('on', voice.on);
   chat.update((id) => { const o = playing() && snap?.p.find(p => p.id === id); return o ? { x: o.x, z: o.z, wall: !seesMe(o.x, o.z), drunk: o.dr / 100, ghost: !o.a } : null; }); if (snd.amb) snd.amb.gain.value += ((playing() ? .5 : .1) - snd.amb.gain.value) * .02; post.t.value = t; makeGhost.t.value = t;
+  tune.update(raw, playing() && snap && !(paused && conn?.solo) ? mood(snap, { id: myId, x: me.x, z: me.z }, { mode: mode(), guide: meta.guide, jukebox: jukebox(), arena: inArena(), talk: Math.max(0, ...snap.p.filter(p => p.id !== myId).map(p => p.v)) * 2 }) : null);
   const p = mine(), live = playing() && p; if (live) { heroB.root.visible = false; cast.forEach(b => { b.root.visible = false; }); } else { setTarget(null); glint.visible = false; }
   if (live) { glint.visible = true; watch(dt, raw); control(dt); if ((sendT -= dt) <= 0) { sendT = .045; act({ t: 'in', x: me.x, z: me.z, yaw: me.yaw, pitch: me.pitch, sneak: me.sneak, vol: voice.vol }); } view(dt, p); prompt(p); introduce(dt); } else showroom(dt);
   dressTrucks(); drawCrew(dt); drawWorld(dt); if (photo.due && !live) { try { photo.shoot({ lv, low: opt.q === 'bassa', hide: [heroB.root, ...cast.map(b => b.root), ...[...bears.values()].map(b => b.root), ...mons.filter(Boolean).flatMap(m => [m.root, m.icon]), paws, belly, glint] }); } catch (e) { console.warn(e); photo.clear(); ui.draw(); } }
@@ -460,4 +465,4 @@ async function boot() {
   await acc.load(); dressMe(); hero(); demo(); ui.go('gioca'); social.reset(); requestAnimationFrame(frame); setTimeout(() => { ui.img = portraits(makeMonster, Object.keys(FOES)); if (ui.view === 'guida') ui.draw(); }, 300);
 }
 boot();
-window.__bb = { photo, social, snd, me, renderer, scene, cam, ui, acc, get snap() { return snap; }, get meta() { return meta; }, get lv() { return lv; }, get conn() { return conn; }, items, event, opt, chat, voice, inp }; // per i test nel browser
+window.__bb = { tune, photo, social, snd, me, renderer, scene, cam, ui, acc, get snap() { return snap; }, get meta() { return meta; }, get lv() { return lv; }, get conn() { return conn; }, items, event, opt, chat, voice, inp }; // per i test nel browser

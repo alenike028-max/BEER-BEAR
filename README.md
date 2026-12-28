@@ -26,6 +26,8 @@ Per provare anche gli account senza installare un database: `DEV_DB=1 npm start`
 
 ### Obiettivi e amici
 
+La **musica** (`src/client/score.js`) è generata al momento: `mood` legge la partita, `layers` decide quali strati suonano.
+
 La **foto di fine notte** (`src/client/photo.js`) si scatta nel browser di ognuno e non viene mandata a nessun server.
 
 I **clienti fantasma** stanno in `src/shared/guests.js` (regole) e `src/client/patrons.js` (aspetto): solo nelle notti normali, mai nella guida o nelle modalità di squadra.

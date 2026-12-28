@@ -10,7 +10,7 @@ const HORN = {
   yodel: (s, b) => [[330, 0, .2], [523, .2, .16], [392, .36, .2], [659, .56, .16], [523, .72, .5]].forEach(([f, d, l]) => { s.tone(b, 'triangle', f * .97, f, l, .6, d); s.tone(b, 'sawtooth', f * .97, f, l, .12, d); }),
 };
 export class Sound {
-  constructor() { this.ctx = null; this.ear = { x: 0, z: 0, yaw: 0 }; this.muted = false; }
+  constructor() { this.ctx = null; this.ear = { x: 0, z: 0, yaw: 0 }; this.muted = false; this.mus = .6; }
   start() {
     if (this.ctx) return void this.ctx.resume();
     const C = window.AudioContext || window.webkitAudioContext; if (!C) return;
@@ -63,6 +63,6 @@ export class Sound {
   music(on) {
     if (!on) { clearInterval(this.mt); this.mt = null; return; } if (this.mt || !this.ctx) return;
     const chords = [[131, 330, 392], [98, 294, 392], [98, 294, 349], [131, 330, 392]], tune = [659, 0, 784, 659, 587, 0, 494, 0, 587, 0, 698, 587, 523, 494, 523, 0]; let i = 0;
-    this.mt = setInterval(() => { if (this.muted || this.ctx.state !== 'running') return; const b = this.bus(.13), c = chords[(i >> 2) & 3]; if (i % 2 === 0) this.tone(b, 'triangle', i % 4 ? c[0] * 1.5 : c[0], c[0], .22, 1); else for (const f of c.slice(1)) this.tone(b, 'square', f, f, .09, .14); const n = tune[i & 15]; if (n) this.tone(b, 'triangle', n, n, .2, .5); i++; }, 210);
+    this.mt = setInterval(() => { if (this.muted || !this.mus || this.ctx.state !== 'running') return; const b = this.bus(.22 * this.mus), c = chords[(i >> 2) & 3]; if (i % 2 === 0) this.tone(b, 'triangle', i % 4 ? c[0] * 1.5 : c[0], c[0], .22, 1); else for (const f of c.slice(1)) this.tone(b, 'square', f, f, .09, .14); const n = tune[i & 15]; if (n) this.tone(b, 'triangle', n, n, .2, .5); i++; }, 210);
   }
 }
