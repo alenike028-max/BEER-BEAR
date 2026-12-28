@@ -20,6 +20,7 @@ import { Chat } from './chat.js';
 import { MapView, pct, text } from './hud.js';
 import { UI, esc, foeHtml, keysHtml, FOES } from './ui.js';
 import { Input } from './input.js';
+import { RingFx, Vote, roleHtml } from './versus.js';
 import { me as acc, store } from './account.js';
 import { daily } from '../shared/daily.js';
 import { connectLocal, connectServer, hostPeer, joinPeer } from './net.js';
@@ -38,7 +39,7 @@ const lamps = Array.from({ length: 6 }, () => { const l = new THREE.PointLight('
 const yardL = [-1, 1].map(() => { const l = new THREE.PointLight('#ffc678', 60, 24, 1.4); scene.add(l); return l; });
 const rim = new THREE.DirectionalLight('#6fa8ff', .55); rim.position.set(12, 20, 16); scene.add(rim);
 const glows = [0, 1].map(() => { const l = new THREE.PointLight('#fff4c8', 0, 20, 1); scene.add(l); return l; });
-const fx = new Fx(scene), snd = new Sound(), puds = new Puddles(scene), map = new MapView(), surprise = new Surprise(scene), bossFx = new BossFx(scene);
+const fx = new Fx(scene), snd = new Sound(), puds = new Puddles(scene), map = new MapView(), surprise = new Surprise(scene), bossFx = new BossFx(scene), ringFx = new RingFx(scene);
 // luccichio sugli oggetti da prendere: ambra la birra, verde acqua i valori
 const GN = 200, gp = new Float32Array(GN * 3), gc = new Float32Array(GN * 4), gg = new THREE.BufferGeometry(); gg.setAttribute('position', new THREE.BufferAttribute(gp, 3)); gg.setAttribute('aC', new THREE.BufferAttribute(gc, 4));
 const glint = new THREE.Points(gg, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { h: fx.u.h }, vertexShader: 'attribute vec4 aC;varying vec4 c;uniform float h;void main(){c=aC;vec4 m=modelViewMatrix*vec4(position,1.);gl_Position=projectionMatrix*m;gl_PointSize=.3*h/max(.6,-m.z);}', fragmentShader: 'varying vec4 c;void main(){vec2 p=abs(gl_PointCoord-.5)*2.;float a=pow(max(0.,1.-p.x),3.)*exp(-p.y*14.)+pow(max(0.,1.-p.y),3.)*exp(-p.x*14.);gl_FragColor=vec4(c.rgb*1.6,a*c.a);}' })); glint.frustumCulled = false; scene.add(glint);
@@ -57,19 +58,21 @@ function dressMe() {
 let conn = null, myId = null, meta = null, lv = null, built = null, snap = null, t = 0, gained = 0, target = null, bigMap = false, third = 0;
 const items = new Map(), bears = new Map(), marks = []; let mons = [];
 const me = { x: 0, z: 0, vx: 0, vz: 0, ix: 0, iz: 0, yaw: 0, pitch: 0, stam: 1, winded: false, step: 0, roll: 0, eye: 1.5, shake: 0, hurt: 0, sip: 0, lunge: 0, noise: 0, speed: 0, emote: 0 };
+let role = null, sabo = 0, saboMax = 1, relock = 0; const mode = () => meta?.mode || 'notte', voting = () => !!snap?.vo && playing(), teamOf = (id) => mode() === 'duello' ? meta.players.find(p => p.id === id)?.team ?? 0 : 0;
 const keys = new Set(); let locked = false, free = false, paused = false;
 const mine = () => snap?.p.find(p => p.id === myId), playing = () => meta?.phase === 'playing', act = (m) => conn?.send(m);
 const voice = new Voice((w) => { if (playing()) act({ t: 'spell', id: w }); }, (tr) => chat.setTrack(tr)), chat = new Chat(snd, act); chat.on = store.get('voci') !== '0';
 
-function setLevel(seed, night, crew) {
-  built?.dispose(); lv = generateLevel(seed, night, crew); built = buildLevel(lv); scene.add(built.root); map.reset(lv); map.edge = built.edge; built.truck.screen(0, lv.quota.litres, 0, lv.quota.money);
+function setLevel(seed, night, crew, how) {
+  built?.dispose(); lv = generateLevel(seed, night, crew, how); built = buildLevel(lv); scene.add(built.root); map.reset(lv); map.edge = built.edge; built.truck.screen(0, lv.quota.litres, 0, lv.quota.money);
   yardL.forEach((l, i) => l.position.set(lv.doorX + (i ? 6.3 : -6.3), 4.2, D + 4)); lamps.forEach(l => { l.color.copy(built.color); l.intensity = 0; l.userData.r = null; }); if (over) over.color.copy(built.color); rim.target.position.set(lv.doorX, 0, D); scene.add(rim.target);
   for (const it of items.values()) it.obj.removeFromParent(); items.clear(); for (const m of mons) { m.root.removeFromParent(); m.icon.removeFromParent(); } mons = []; trail.length = 0; bossFx.clear();
 }
+function myTruck() { const T = lv?.trucks[teamOf(myId)]; if (T) { lv.truck = T; lv.zone = T.zone; } } // nella sfida a squadre ognuno ha il suo
 function setItem(a) {
   const [id, kind, x, y, z, yaw, value, litres, loaded, by, hp, cart, fuse, ch] = a; let it = items.get(id);
   if (!it) { const o = snap?.p.find(p => !p.a && Math.hypot(p.x - x, p.z - z) < 3), who = meta?.players.find(p => p.id === o?.id); it = { id, kind, obj: itemModel(kind, kind === 'peluche' ? K.COLORS[who?.color ?? 0] : '#ffffff') }; const s = groundShadow(ITEMS[kind].r * 3.4, .5); it.sh = s; scene.add(s); it.obj.addEventListener('removed', () => s.removeFromParent()); it.obj.position.set(x, y, z); it.obj.rotation.y = yaw; scene.add(it.obj); items.set(id, it); }
-  Object.assign(it, { x, y, z, yaw, value, litres, loaded: !!loaded, by, hp, cart, fuse, ch });
+  Object.assign(it, { x, y, z, yaw, value, litres, loaded: !!loaded, tk: loaded - 1, by, hp, cart, fuse, ch });
 }
 const stock = () => { const l = []; for (const it of items.values()) if (it.kind === 'carrello') { it.cargo = []; l.push(it); } for (const it of items.values()) if (it.cart) items.get(it.cart)?.cargo.push(it.id); return l; };
 function onMsg(m) {
@@ -77,19 +80,27 @@ function onMsg(m) {
   else if (m.t === 'err') quit(m.msg);
   else if (m.t === 'rtc') chat.signal(m.from, m.d);
   else if (m.t === 'tp') { me.x = m.x; me.z = m.z; me.ix = me.iz = me.vx = me.vz = 0; if ('yaw' in m) { me.yaw = m.yaw; me.pitch = 0; } }
+  else if (m.t === 'ruolo') { role = m.r; sabo = saboMax = 20; }
+  else if (m.t === 'sabo') { sabo = saboMax = m.cd; snd.play('sputa', null, { vol: .4 }); toast(m.k === 'evt' ? 'Guaio in arrivo. Nessuno sa che sei stato tu.' : `Sparito dal furgone: ${ITEMS[m.k].name}.`, 3); }
   else if (m.t === 'imp') { me.ix += m.vx; me.iz += m.vz; me.shake = .5; }
-  else if (m.t === 'level') { setLevel(m.seed, m.night, m.crew); m.items.forEach(setItem); stock(); puds.set(m.puddles); }
-  else if (m.t === 'meta') { const was = meta?.phase; meta = m; chat.ice = acc.cfg.ice || []; chat.sync(myId, m.players.map(p => p.id)); if (was !== m.phase) phase(m.phase, was); ui.draw(); }
-  else if (m.t === 's') { snap = m; m.i.forEach(setItem); m.gone?.forEach(id => { items.get(id)?.obj.removeFromParent(); items.delete(id); }); stock(); if (m.pd) puds.set(m.pd); for (const e of m.ev) event(e); hud(); }
+  else if (m.t === 'level') { setLevel(m.seed, m.night, m.crew, m.mode); myTruck(); m.items.forEach(setItem); stock(); puds.set(m.puddles); }
+  else if (m.t === 'meta') { const was = meta?.phase; meta = m; myTruck(); chat.ice = acc.cfg.ice || []; chat.sync(myId, m.players.map(p => p.id)); if (was !== m.phase) phase(m.phase, was); ui.draw(); }
+  else if (m.t === 's') { snap = m; m.i.forEach(setItem); m.gone?.forEach(id => { items.get(id)?.obj.removeFromParent(); items.delete(id); }); stock(); if (m.pd) puds.set(m.pd); for (const e of m.ev) event(e); ballot(); hud(); }
+}
+const START = { traditore: () => `Riempite il furgone: ${lv.quota.litres} litri e ${lv.quota.money} €. Le votazioni arrivano da sole.`, duello: () => `Sei nei ${K.TEAMS[teamOf(myId)][0]}: riempi il tuo furgone. Un euro vale 1 punto, un litro 10.`, rissa: () => 'Panciate (clic), bottiglie e birre agitate (R). Resta dentro il cerchio!' };
+const vote = new Vote((id) => { act({ t: 'vota', id }); snd.play('tap'); });
+function ballot() { // il gioco si ferma: il mouse serve per votare, poi si riprende da dove si era
+  const was = vote.open; vote.show(playing() ? snap?.vo : null, meta, myId, snap?.ou || [], colorOf, inp.mode === 'mouse'); if (was === vote.open) return;
+  if (vote.open) { keys.clear(); inp.reset(); bigMap = false; setPause(false); document.exitPointerLock?.(); } else if (playing() && inp.mode === 'mouse' && !free && !locked) { relock = performance.now(); try { $('view').requestPointerLock?.()?.catch?.(() => {}); } catch { /* si riprende con un clic */ } }
 }
 function phase(p, was) {
-  $('hud').hidden = p !== 'playing'; snd.music(p !== 'playing'); ui.view = 'gioca';
-  if (p === 'playing') { me.stam = 1; me.pitch = 0; met.clear(); $('intro').hidden = true; toast(`${lv.name}: ${lv.quota.litres} litri e ${lv.quota.money} € da portare al furgone.${lv.boss ? ` Prima però va battuto ${K.BOSSES[lv.boss].name}: è nella sala segnata in oro sulla mappa (Tab).` : ''}${lv.mod !== 'niente' ? ' ' + K.MODS[lv.mod].desc : ''}`, 8); lock(); }
-  else { document.exitPointerLock?.(); setPause(false); keys.clear(); inp.reset(); bigMap = false; if (was === 'playing') { snd.play(p === 'shop' ? 'win' : 'lose'); gained = 0; acc.result(meta.result).then(async g => { gained = g; if (meta?.day) await ui.loadDay(); ui.draw(); }); } }
+  $('hud').hidden = p !== 'playing'; snd.music(p !== 'playing'); ui.view = 'gioca'; ballot(); if (p !== 'playing') role = null;
+  if (p === 'playing') { me.stam = 1; me.pitch = 0; met.clear(); $('intro').hidden = true; introT = 0; document.documentElement.dataset.mode = mode(); if (role) { $('intro').innerHTML = `<div class="sign">${inp.hint(roleHtml(role))}</div>`; $('intro').hidden = false; introT = 12; snd.play('sting'); } toast(START[mode()]?.() || `${lv.name}: ${lv.quota.litres} litri e ${lv.quota.money} € da portare al furgone.${lv.boss ? ` Prima però va battuto ${K.BOSSES[lv.boss].name}: è nella sala segnata in oro sulla mappa (Tab).` : ''}${lv.mod !== 'niente' ? ' ' + K.MODS[lv.mod].desc : ''}`, 8); lock(); }
+  else { document.exitPointerLock?.(); setPause(false); keys.clear(); inp.reset(); bigMap = false; if (was === 'playing') { snd.play(p === 'shop' || meta.result.winners?.includes(myId) ? 'win' : 'lose'); gained = 0; acc.result(meta.result).then(async g => { gained = g; if (meta?.day) await ui.loadDay(); ui.draw(); }); } }
 }
 
 // --------------------------------------------------------------- eventi
-const nameOf = (id) => meta?.players.find(p => p.id === id)?.name || 'Un orso', colorOf = (id) => K.COLORS[meta?.players.find(p => p.id === id)?.color ?? 0];
+const nameOf = (id) => meta?.players.find(p => p.id === id)?.name || 'Un orso', tint = (m) => mode() === 'duello' ? K.TEAMS[m?.team ?? 0][1] : K.COLORS[m?.color ?? 0], colorOf = (id) => tint(meta?.players.find(p => p.id === id));
 let toastT = 0; const toast = (s, sec = 3) => { $('toast').textContent = inp.hint(s); $('toast').classList.add('on'); toastT = sec; };
 const pv = new THREE.Vector3(); const project = (x, y, z) => { pv.set(x, y, z).project(cam); return pv.z > 1 ? null : [(pv.x + 1) * 50, (1 - pv.y) * 50]; };
 function float(x, y, z, s, color) { const p = project(x, y, z); if (!p || !playing()) return; const b = document.createElement('b'); b.textContent = s; b.style.cssText = `left:${p[0]}%;top:${p[1]}%;color:${color}`; $('floats').append(b); setTimeout(() => b.remove(), 1400); }
@@ -99,23 +110,23 @@ function event(e) {
   const own = e.id === myId, at = own ? null : e, d = ITEMS[e.k], close = Math.hypot(e.x - me.x, e.z - me.z) < 3;
   switch (e.e) {
     case 'crash': case 'break': snd.play(e.e, e, { vol: .9 }); if (d.litres) { fx.splash(e.x, e.z, e.e === 'break'); if (e.e === 'break' && close) me.wet = 1; } fx.shards(e.x, .4, e.z, e.e === 'break' ? 26 : 7); fx.puff(e.x, .2, e.z, 4, '#c8b79c', { alpha: .25 }); if (e.v > 0) float(e.x, 1.1, e.z, `-${e.v} €`, '#ffa28c'); if (close) loudness(.8); if (e.e === 'break') toast(`${d.name}: distrutto.`, 2); break;
-    case 'load': snd.play('load', e, { vol: .7, range: 60 }); built.thump(); fx.ring(e.x, e.z, 2.2, d.litres ? '#ffb52e' : '#5dffb0', .2); fx.burst(e.x, 1, e.z, 20, d.litres ? ['#ffc24d', '#fff4da'] : ['#ffe27a', '#5dffb0'], 3, .04); fx.puff(e.x, .3, e.z - 2.5, 5, '#b9a98e', { alpha: .3, size: .6 }); float(e.x, 1.5, e.z, d.litres ? `+${e.l} l` : `+${e.v} €`, d.litres ? '#ffc24d' : '#7dffb0'); toast(d.litres ? `Caricato: ${d.name}, ${e.l} litri` : `Caricato: ${d.name}, ${e.v} €`, 2.2); break;
+    case 'load': snd.play('load', e, { vol: .7, range: 60 }); built.thump(e.tk); fx.ring(e.x, e.z, 2.2, d.litres ? '#ffb52e' : '#5dffb0', .2); fx.burst(e.x, 1, e.z, 20, d.litres ? ['#ffc24d', '#fff4da'] : ['#ffe27a', '#5dffb0'], 3, .04); fx.puff(e.x, .3, e.z - 2.5, 5, '#b9a98e', { alpha: .3, size: .6 }); float(e.x, 1.5, e.z, d.litres ? `+${e.l} l` : `+${e.v} €`, d.litres ? '#ffc24d' : '#7dffb0'); if (e.tk === undefined || e.tk === teamOf(myId)) toast(d.litres ? `Caricato: ${d.name}, ${e.l} litri` : `Caricato: ${d.name}, ${e.v} €`, 2.2); break;
     case 'bump': snd.play('bump', at); bearOf(e.id)?.play('bump'); if (own) { me.lunge = .35; loudness(.4); } fx.puff(e.x, .8, e.z, 3, '#fff1d0', { alpha: .2, life: .5 }); break;
     case 'throw': snd.play('bump', e, { vol: .3 }); bearOf(e.id)?.play('throw'); if (own) me.lunge = .3; break;
     case 'spell': snd.play(e.s, at, { vol: .7 }); bearOf(e.id)?.play('cast'); if (own) loudness(.8); if (e.s === 'spingi') { for (let i = 1; i < 4; i++) fx.ring(e.x, e.z, i * 2.1, '#7fe0ff', .1 + i * .35); fx.puff(e.x, .5, e.z, 16, '#bfeaff', { alpha: .35, spread: 1.6, size: .8, life: .8 }); me.shake = Math.max(me.shake, own ? .4 : .1); } else { fx.ring(e.x, e.z, 9, '#ffe9a0', .08); fx.puff(e.x, 1.6, e.z, 12, '#fff4c8', { alpha: .6, spread: .9 }); } break;
     case 'drink': snd.play('drink', at); bearOf(e.id)?.play('drink'); fx.puff(e.x - Math.sin(own ? me.yaw : 0) * .5, 1.35, e.z - Math.cos(own ? me.yaw : 0) * .5, 4, '#fff4da', { alpha: .5, size: .16, life: .7 }); if (own) { me.sipT = 1.15; } break;
     case 'hic': snd.play('hic', at, { vol: .8 }); fx.puff(e.x, 1.7, e.z, 3, '#ffe2a0', { size: .14, alpha: .7, up: .9 }); if (own) { me.pitch += .12; me.shake = .25; loudness(.7); } break;
     case 'fall': snd.play('thud', at, { vol: .9 }); fx.puff(e.x, .15, e.z, 10, '#cdbb9b', { alpha: .4, spread: 1, size: .6 }); if (own) { me.shake = .7; inp.rumble(.7); loudness(.8); toast(e.s > 4 ? 'Hai bevuto troppo: collasso.' : 'Ti sei ribaltato.', 2); } break;
-    case 'hurt': snd.play('hurt', at, { vol: .9 }); bearOf(e.id)?.play('hurt'); fx.burst(e.x, 1.2, e.z, 10, ['#ffe27a', '#ff7a5e'], 3, .04); if (own) { me.hurt = 1; me.shake = 1; inp.rumble(1); toast(`Colpito: ${FOES[e.k][0]}.${K.BOSSES[e.k] ? '' : ' ' + FOES[e.k][2]}`, K.BOSSES[e.k] ? 1.5 : 3.5); } break;
+    case 'hurt': snd.play('hurt', at, { vol: .9 }); bearOf(e.id)?.play('hurt'); fx.burst(e.x, 1.2, e.z, 10, ['#ffe27a', '#ff7a5e'], 3, .04); if (e.v) float(e.x, 1.9, e.z, `-${e.v}`, '#ffa28c'); if (own) { me.hurt = 1; me.shake = 1; inp.rumble(1); if (FOES[e.k]) toast(`Colpito: ${FOES[e.k][0]}.${K.BOSSES[e.k] ? '' : ' ' + FOES[e.k][2]}`, K.BOSSES[e.k] ? 1.5 : 3.5); } break;
     case 'wind': snd.play('growl', e, { vol: .8, range: 14 }); break;
     case 'slam': snd.play('thud', e, { vol: 1, range: 26 }); nearMon(e, e.k || 'mastro')?.slam(); fx.ring(e.x, e.z, 2.4, '#ff8a3c'); fx.burst(e.x, .1, e.z, 16, ['#8a7a66', '#5b4a3a'], 4, .06); fx.puff(e.x, .2, e.z, 9, '#b7a58a', { alpha: .45, spread: 1.1, size: .8 }); if (Math.hypot(e.x - me.x, e.z - me.z) < 7) me.shake = Math.max(me.shake, .6); break;
-    case 'death': snd.play('death', at, { vol: .7, range: 50 }); fx.puff(e.x, .8, e.z, 14, '#bfe6ff', { alpha: .5, up: 1.4 }); toast(own ? 'Sei un fantasma. Clicca per fare BOO e distrarre il Mastro.' : `${nameOf(e.id)} è al tappeto. Porta il suo peluche al furgone.`, 5); break;
+    case 'death': snd.play('death', at, { vol: .7, range: 50 }); fx.puff(e.x, .8, e.z, 14, '#bfe6ff', { alpha: .5, up: 1.4 }); toast(mode() === 'rissa' ? (own ? 'Sei fuori! Da fantasma puoi ancora fare BOO.' : `${nameOf(e.id)} è al tappeto!`) : mode() === 'duello' ? (own ? 'Al tappeto: torni tra 8 secondi.' : `${nameOf(e.id)} è al tappeto.`) : own ? 'Sei un fantasma. Clicca per fare BOO e distrarre il Mastro.' : `${nameOf(e.id)} è al tappeto. Porta il suo peluche al furgone.`, 5); break;
     case 'spare': toast('Vita di scorta usata. La prossima è l\'ultima.', 4); break;
     case 'revive': snd.play('revive', e, { range: 80 }); fx.ring(e.x, e.z, 2.5, '#7dffb0'); toast(`${nameOf(e.id)} è tornato!`, 3); break;
     case 'growl': snd.play('growl', e, { vol: 1, range: 34 }); break;
     case 'steal': snd.play('steal', e, { vol: .7, range: 26 }); fx.puff(e.x, .6, e.z, 5, '#d8d2c6', { alpha: .3 }); if (Math.hypot(e.x - me.x, e.z - me.z) < 14) toast(`Il Procione ha rubato: ${d.name}. Panciata!`, 2.5); break;
     case 'mhit': snd.play('thud', e); fx.burst(e.x, 1.2, e.z, 12, ['#ffe27a', '#fff'], 3, .04); break;
-    case 'horn': snd.play('horn', e, { range: 90 }); built.thump(); fx.puff(lv.truck.x + 1.5, .5, lv.truck.z + 4.6, 10, '#9aa0a8', { alpha: .5, size: .7 }); if (!snap.ok) toast(theBoss() ? `Non si parte finché ${K.BOSSES[lv.boss].name} è in piedi.` : 'Quota non raggiunta: non si parte.', 2.5); break;
+    case 'horn': snd.play('horn', e, { range: 90 }); built.thump(); fx.puff(lv.truck.x + 1.5, .5, lv.truck.z + 4.6, 10, '#9aa0a8', { alpha: .5, size: .7 }); if (!snap.ok && mode() !== 'duello' && mode() !== 'rissa') toast(theBoss() ? `Non si parte finché ${K.BOSSES[lv.boss].name} è in piedi.` : 'Quota non raggiunta: non si parte.', 2.5); break;
     case 'grab': snd.play('grab', e); break;
     case 'boo': snd.play('boo', e, { vol: .8 }); fx.ring(e.x, e.z, 3, '#a8ddff', .8); fx.puff(e.x, 1.2, e.z, 12, '#dff4ff', { alpha: .4 }); break;
     case 'emote': bearOf(e.id)?.play(e.n); snd.play({ ciao: 'grab', balla: 'coin', brinda: 'clink', pancia: 'drum' }[e.n], playing() ? at : null, { vol: .5 }); if (own && playing()) { me.emote = { ciao: 2, balla: 4 }[e.n] || 2.2; me.camYaw = me.yaw; } break;
@@ -144,6 +155,11 @@ function event(e) {
     case 'bossko': snd.play('fanfara', null, { vol: .8 }); for (let i = 1; i < 5; i++) fx.ring(e.x, e.z, i * 2.4, i % 2 ? '#ffd23e' : '#fff4da', .1 + i * .3); fx.splash(e.x, e.z, 1); fx.splash(e.x, e.z, 1); fx.puff(e.x, 1.2, e.z, 34, '#ffe9a0', { alpha: .7, spread: 1.8, size: 1, up: 1.4, life: 1.8 }); fx.shards(e.x, 1, e.z, 40, ['#ffc93a', '#a3202e', '#fff4da']); me.shake = 1.2; toast(`${K.BOSSES[e.k].name} è a terra! Raccogli la corona e completa le quote.`, 6); break;
     case 'evt': snd.play(e.k === 'blackout' ? 'buio' : 'allarme', null, { vol: .7 }); toast(`${EVENTS[e.k].name}${e.k === 'blackout' ? '' : ': ' + e.room}! ${EVENTS[e.k].desc}`, 5.5); break;
     case 'evtend': if (e.k === 'blackout') { snd.play('luce', null, { vol: .5 }); toast('Torna la luce.', 1.8); } else { fx.puff(e.x, 1.4, e.z, 10, '#cfd8e8', { alpha: .5 }); toast(e.k === 'karaoke' ? 'Karaoke spento.' : 'Il tubo si è svuotato.', 1.8); } break;
+    case 'riunione': snd.play('allarme', null, { vol: .8 }); me.shake = .4; break;
+    case 'voto': snd.play(e.id && e.bad ? 'fanfara' : 'sting', null, { vol: .7 }); toast(!e.id ? 'Nessuno esce. Si riprende, e il traditore è ancora qui.' : e.bad ? `${nameOf(e.id)} era il traditore!` : own ? 'Ti hanno buttato fuori, e non eri tu.' : `${nameOf(e.id)} è fuori, ma era onesto.`, 6); break;
+    case 'furto': snd.play('steal', e, { vol: .9, range: 60 }); fx.ring(e.x, e.z, 2, K.TEAMS[1 - e.tk][1], .2); toast(own ? `Rubato: ${d.name}. Portalo al tuo furgone!` : e.tk === teamOf(myId) ? `${nameOf(e.id)} vi sta rubando: ${d.name}. Panciata!` : `${nameOf(e.id)} ha preso ${d.name} dal loro furgone.`, 3); break;
+    case 'scotta': fx.burst(e.x, .6, e.z, 8, ['#ff8a3c', '#ffd23e'], 2.4, .04); if (own) { me.hurt = .7; snd.play('frizza', null, { vol: .9 }); toast('Sei fuori dal cerchio: torna dentro!', 1.4); } break;
+    case 'pioggia': fx.ring(e.x, e.z, 1.2, '#ffd23e'); snd.play('coin', e, { vol: .5 }); break;
     case 'tip': snd.play('coin', e, { vol: .5 }); float(e.x, 2, e.z, `+${e.v} €`, '#ffe27a'); break;
     case 'ping': { snd.play('tick', null, { vol: .6 }); marks.push({ x: e.x, z: e.z, c: colorOf(e.id), t: 6, p: 0, who: nameOf(e.id), what: d?.name }); fx.ring(e.x, e.z, 1.2, colorOf(e.id)); break; }
   }
@@ -154,14 +170,19 @@ const WORDS = [[99, 'collassato'], [75, 'ti ribalti'], [55, 'ubriaco'], [30, 'al
 let lastTime = 0; const theBoss = () => snap?.m.find(m => m.b);
 function hud() {
   const p = mine(); if (!p || !playing()) return; const q = lv.quota;
-  text('litres', `${snap.litres} / ${q.litres} l`); text('money', `${snap.money} / ${q.money} €`); $('litres').className = snap.litres >= q.litres ? 'ok' : ''; $('money').className = snap.money >= q.money ? 'ok' : ''; built.truck.screen(snap.litres, q.litres, snap.money, q.money);
+  text('litres', `${snap.litres} / ${q.litres} l`); text('money', `${snap.money} / ${q.money} €`); score(p); $('litres').className = snap.litres >= q.litres ? 'ok' : ''; $('money').className = snap.money >= q.money ? 'ok' : ''; if (snap.te) snap.te.forEach((n, i) => built.trucks[i]?.score(K.TEAMS[i][0], n, K.TEAMS[i][1])); else built.truck.screen(snap.litres, q.litres, snap.money, q.money);
   $('beer').style.height = Math.min(1, snap.litres / q.litres) * 88 + '%'; $('beer').style.opacity = snap.litres ? 1 : 0; pct($('moneybar'), snap.money / q.money);
   text('time', `${snap.time / 60 | 0}:${String(snap.time % 60).padStart(2, '0')}`); $('time').className = snap.time <= 60 ? 'low' : ''; if (snap.time !== lastTime) { lastTime = snap.time; if (snap.time <= 10) snd.play('tick'); if (snap.time === 60) toast('Un minuto alla fine.', 3); }
-  pct($('hp'), p.hp / (100 + meta.up.pancia * 25)); pct($('drunk'), p.dr / 100); text('drunkword', p.a ? WORDS.find(w => p.dr >= w[0])[1] : 'fantasma');
+  pct($('hp'), p.hp / (100 + meta.up.pancia * 25)); pct($('drunk'), p.dr / 100); text('drunkword', p.a ? WORDS.find(w => p.dr >= w[0])[1] : snap.ou?.includes(myId) ? 'fuori' : 'fantasma');
   pct2('sk-luce', p.cd[0] / K.SPELLS.luce.cd); pct2('sk-spingi', p.cd[1] / K.SPELLS.spingi.cd);
   { const e = snap.fx; $('evt').hidden = !e; if (e) text('evt', `${EVENTS[e.k].name}, ${e.t} s`); }
   { const b = theBoss(); $('boss').hidden = !b || !!b.b.z; if (b) { text('bossname', K.BOSSES[b.k].name + (b.st ? ', stordito' : '')); $('boss').className = b.st ? 'daze' : ''; pct($('bosshp'), b.b.h / 100); } }
-  const crew = meta.players.length > 1 ? meta.players.filter(m => m.id !== myId).map(m => { const s = snap.p.find(x => x.id === m.id); return `<li class="${s?.a ? '' : 'dead'}"><i class="dot" style="background:${K.COLORS[m.color]}"></i>${esc(m.name)}<span class="bar red"><i style="width:${Math.max(0, s?.hp || 0) / (1 + meta.up.pancia * .25)}%"></i></span></li>`; }).join('') : ''; if (crew !== hud.c) $('crew').innerHTML = hud.c = crew;
+  const crew = meta.players.length > 1 ? meta.players.filter(m => m.id !== myId).map(m => { const s = snap.p.find(x => x.id === m.id); return `<li class="${s?.a ? '' : 'dead'}"><i class="dot" style="background:${tint(m)}"></i>${esc(m.name)}${snap.ou?.includes(m.id) ? ', fuori' : ''}<span class="bar red"><i style="width:${Math.max(0, s?.hp || 0) / (1 + meta.up.pancia * .25)}%"></i></span></li>`; }).join('') : ''; if (crew !== hud.c) $('crew').innerHTML = hud.c = crew;
+}
+let scoreS = ''; function score(p) { // sfide tra orsi: il punteggio prende il posto delle quote
+  const k = mode(), vs = k === 'duello' || k === 'rissa', up = snap.p.filter(o => o.a).length, h = snap.te ? snap.te.map((n, i) => `<p class="${i === teamOf(myId) ? 'us' : ''}" style="--c:${K.TEAMS[i][1]}"><b>${n}</b><span>${K.TEAMS[i][0]}</span></p>`).join('') : k === 'rissa' ? `<p class="us" style="--c:var(--beer)"><b>${up}</b><span>${up === 1 ? 'in piedi' : 'ancora in piedi'}</span></p>` : '';
+  $('goal').hidden = vs; $('score').hidden = !vs; $('nav').hidden = k === 'rissa'; if (h !== scoreS) $('score').innerHTML = scoreS = h;
+  const bad = role === 'traditore' && !snap.ou?.includes(myId); $('sk-sabo').hidden = !bad; if (bad) pct2('sk-sabo', sabo / saboMax);
 }
 const pct2 = (id, k) => { $(id).firstElementChild.style.height = clamp(k, 0, 1) * 100 + '%'; };
 const outline = new THREE.Group(); scene.add(outline);
@@ -177,12 +198,12 @@ function prompt(p) {
     else if (h?.kind === 'estintore') s = h.ch ? k('R', `spruzza (${h.ch})`) + '&emsp;' + k('E', 'posa') : 'Vuoto\n' + k('E', 'posa') + '&emsp;' + k('Clic', 'lancia');
     else if (h?.fuse) s = k('Clic', 'lancia, sta per scoppiare!');
     else if (h) { const Z = lv.zone, inZone = h.x > Z.x0 && h.x < Z.x1 && h.z > Z.z0 && h.z < Z.z1, alone = ITEMS[h.kind].mass === 3 && h.by.length < 2; s = [k('E', inZone ? 'carica qui' : 'posa'), k('Clic', 'lancia'), K.drinkable(h.kind) ? k('Q', 'bevi') : '', K.SHAKE[h.kind] ? k('R', 'agita') : ''].filter(Boolean).join('&emsp;') + (alone && meta.players.length > 1 ? '\nPesante: fatti aiutare' : ''); }
-    else { let it = reach(self, items.values(), lv.colliders, i => i.by.length < (ITEMS[i.kind].mass === 3 ? 2 : 1)); const cart = facing(self, [...items.values()].filter(i => i.kind === 'carrello'), 2.4, lv.colliders), fake = facing(self, snap.m.filter(m => m.k === 'mimo' && m.f), 2.4, lv.colliders);
+    else { let it = reach(self, items.values(), lv.colliders, i => i.by.length < (ITEMS[i.kind].mass === 3 ? 2 : 1), mode() === 'duello' ? teamOf(myId) : -1); const cart = facing(self, [...items.values()].filter(i => i.kind === 'carrello'), 2.4, lv.colliders), fake = facing(self, snap.m.filter(m => m.k === 'mimo' && m.f), 2.4, lv.colliders);
       if (fake && (!it || Math.hypot(fake.x - me.x, fake.z - me.z) < Math.hypot(it.x - me.x, it.z - me.z))) s = `${ITEMS.fusto.name}, ${ITEMS.fusto.litres} l, ${ITEMS.fusto.value} €\n` + k('E', 'solleva (pesante)') + '&emsp;' + k('Q', 'bevi'); // il mimo mente anche qui
       else if (kar && !it) s = k('Clic', 'stacca la spina') + '&emsp;' + k('4', 'balla per le mance');
       else if (it?.kind === 'carrello' || !it && cart) { tg = it; const c = it || cart; s = `Carrello, ${c.cargo.length} su 4\n` + [it ? k('E', 'spingi') : '', c.cargo.length ? k('R', 'prendi un pezzo') : crew ? k('R', 'sali') : ''].filter(Boolean).join('&emsp;'); }
       else if (it?.kind === 'estintore') { tg = it; s = `Estintore${it.ch ? '' : ', vuoto'}\n` + k('E', 'prendi'); }
-      else if (it) { tg = it; const d = ITEMS[it.kind], v = [it.litres >= .5 ? `${Math.round(it.litres)} l` : '', it.value ? `${it.value} €` : ''].filter(Boolean).join(', '); s = `${d.name}${v ? `, ${v}` : ''}\n` + k('E', d.mass === 3 ? 'solleva (pesante)' : 'prendi') + (K.drinkable(it.kind) ? '&emsp;' + k('Q', 'bevi') : ''); } else if (near && snap.ok) s = k('H', 'suona il clacson e parti'); }
+      else if (it) { tg = it; const d = ITEMS[it.kind], v = [it.litres >= .5 ? `${Math.round(it.litres)} l` : '', it.value ? `${it.value} €` : ''].filter(Boolean).join(', '); s = `${d.name}${v ? `, ${v}` : ''}\n` + k('E', it.loaded ? 'ruba' : d.mass === 3 ? 'solleva (pesante)' : 'prendi') + (K.drinkable(it.kind) ? '&emsp;' + k('Q', 'bevi') : ''); } else if (near && snap.ok) s = k('H', 'suona il clacson e parti'); }
   }
   if (tch) s = s.replace(/&emsp;/g, '').trim(); inp.verbs(verbs, !p?.a); $('t-H').classList.toggle('ready', !!snap.ok && !!p?.a && Math.hypot(me.x - T.x, me.z - T.z) < 7);
   setTarget(tg); if (prompt.s !== s) $('prompt').innerHTML = prompt.s = s;
@@ -194,7 +215,7 @@ let introT = 0; function introduce(dt) { // la prima volta che ne incontri uno, 
 }
 
 // --------------------------------------------------------------- menu
-const inp = new Input({ press: (c) => press(c), release: (c) => release(c), playing, paused: () => paused, sens: () => opt.sens, look: (dx, dy) => { me.yaw -= dx; me.pitch = clamp(me.pitch - dy, -1.45, 1.45); }, back: () => { if (paused) setPause(false); else if (ui.view !== 'gioca') ui.go('gioca'); }, changed: () => { prompt.s = null; if (inp.mode !== 'mouse') edge = 0; if (paused) drawPause(); else if (!playing() && ui.view === 'guida') ui.draw(); } });
+const inp = new Input({ press: (c) => press(c), release: (c) => release(c), playing, voting, paused: () => paused || voting(), sens: () => opt.sens, look: (dx, dy) => { me.yaw -= dx; me.pitch = clamp(me.pitch - dy, -1.45, 1.45); }, back: () => { if (paused) setPause(false); else if (ui.view !== 'gioca') ui.go('gioca'); }, changed: () => { prompt.s = null; if (inp.mode !== 'mouse') edge = 0; if (paused) drawPause(); else if (!playing() && ui.view === 'guida') ui.draw(); } });
 let camp = 0; const ui = new UI({ hint: (s) => inp.hint(s), mode: () => inp.mode,
   click: () => { snd.start(); snd.play('tap'); }, state: () => meta && conn ? { ...meta, lv, me: myId, solo: meta.code === 'SOLO', gained, canOpen: 'open' in conn, open: conn.open } : null, invite: new URLSearchParams(location.search).get('squadra')?.replace(/[^a-z]/gi, '').slice(0, 4).toUpperCase() || '',
   async enter(kind, code) {
@@ -208,7 +229,7 @@ let camp = 0; const ui = new UI({ hint: (s) => inp.hint(s), mode: () => inp.mode
       snd.music(true);
     } catch (e) { conn = null; ui.err = e.message; }
   },
-  start: () => { lock(); act({ t: 'start' }); }, ready: () => act({ t: 'ready' }), from: (n) => act({ t: 'from', n: +n }), emote: (id) => act({ t: 'emote', id }), buy: (id) => { act({ t: 'buy', id }); snd.play('coin'); }, open: () => { conn.open = !conn.open; ui.draw(); }, quit: () => quit(),
+  start: () => { lock(); act({ t: 'start' }); }, gamemode: (v) => act({ t: 'mode', v }), team: () => act({ t: 'team' }), ready: () => act({ t: 'ready' }), from: (n) => act({ t: 'from', n: +n }), emote: (id) => act({ t: 'emote', id }), buy: (id) => { act({ t: 'buy', id }); snd.play('coin'); }, open: () => { conn.open = !conn.open; ui.draw(); }, quit: () => quit(),
   dress: () => { dressMe(); hero(); act({ t: 'look', look: acc.look }); }, settings, set: (v) => setOpt(v), option: (k, v) => { if (k === 'sens') { opt.sens = +v; store.set('sens', v); } if (k === 'q' && v !== opt.q) { store.set('q', v); if (!conn) location.reload(); else ui.note = 'La nuova qualità vale dalla prossima apertura.'; refresh(); } },
 });
 function settings() {
@@ -220,20 +241,20 @@ const refresh = () => { ui.draw(); if (paused) drawPause(); };
 async function setOpt(v) { if (v === 'snd') snd.toggle(); if (v === 'calm') { opt.calm = !opt.calm; store.set('calm', opt.calm ? 1 : 0); } if (v === 'mic') ui.note = await voice.toggleMic(); if (v === 'voci') { chat.toggle(); store.set('voci', chat.on ? 1 : 0); } if (v.startsWith('zitto:')) chat.mute(v.slice(6)); if (v === 'words') ui.note = voice.toggleWords(); refresh(); }
 const framed = SOLO && window.self !== window.top; $('mic').hidden = framed; // nei riquadri incorporati il microfono è vietato
 function drawPause() { $('pause').innerHTML = `<div class="sign"><h2>Pausa</h2>${meta && meta.code !== 'SOLO' ? '<p class="soft">La squadra continua a giocare.</p>' : ''}<button class="pour" id="resume">Riprendi</button>${settings()}<h3>Comandi</h3>${keysHtml(inp.mode)}<button class="link" id="leave">Esci dalla partita</button></div>`; }
-function setPause(v) { paused = v && playing(); $('pause').hidden = !paused; if (conn?.solo) conn.paused = paused; if (paused) { keys.clear(); inp.reset(); drawPause(); } }
+function setPause(v) { paused = v && playing() && !voting(); $('pause').hidden = !paused; if (conn?.solo) conn.paused = paused; if (paused) { keys.clear(); inp.reset(); drawPause(); } }
 $('pause').addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; if (b.id === 'resume') { setPause(false); lock(); } else if (b.id === 'leave') quit(); else if (b.dataset.do === 'set') setOpt(b.dataset.v); });
 $('pause').addEventListener('input', (e) => { if (e.target.dataset.opt) ui.h.option(e.target.dataset.opt, e.target.value); });
-function quit(msg = '') { chat.reset(); conn?.close(); conn = null; meta = snap = null; paused = false; $('pause').hidden = $('hud').hidden = true; for (const b of bears.values()) b.root.removeFromParent(); bears.clear(); $('tags').innerHTML = ''; ui.err = msg; ui.view = 'gioca'; document.exitPointerLock?.(); snd.music(false); demo(); ui.go('gioca'); ui.err = msg; ui.draw(); }
+function quit(msg = '') { chat.reset(); conn?.close(); conn = null; meta = snap = role = null; paused = false; ballot(); ringFx.root.visible = false; $('pause').hidden = $('hud').hidden = true; for (const b of bears.values()) b.root.removeFromParent(); bears.clear(); $('tags').innerHTML = ''; ui.err = msg; ui.view = 'gioca'; document.exitPointerLock?.(); snd.music(false); demo(); ui.go('gioca'); ui.err = msg; ui.draw(); }
 
 // --------------------------------------------------------------- comandi
 function lock() { if (inp.mode === 'touch') return fullscreen(); if (locked || free || inp.mode === 'pad') return; try { const r = $('view').requestPointerLock?.(); if (r?.catch) r.catch(() => { free = true; }); else if (!$('view').requestPointerLock) free = true; } catch { free = true; } }
-document.addEventListener('pointerlockerror', () => { free = true; }); // in alcuni riquadri il blocco del mouse è vietato
-document.addEventListener('pointerlockchange', () => { const was = locked; locked = document.pointerLockElement === $('view'); if (was && !locked && playing()) setPause(true); });
+document.addEventListener('pointerlockerror', () => { if (performance.now() - relock > 1500) free = true; }); // in alcuni riquadri il blocco del mouse è vietato
+document.addEventListener('pointerlockchange', () => { const was = locked; locked = document.pointerLockElement === $('view'); if (was && !locked && playing() && !voting()) setPause(true); });
 let edge = 0, drag = 0, heroYaw = 0;
-addEventListener('mousemove', (e) => { if (!playing() || paused || inp.mode !== 'mouse' || (!locked && !free)) return; const s = .0023 * opt.sens; me.yaw -= clamp(e.movementX, -90, 90) * s; me.pitch = clamp(me.pitch - e.movementY * s, -1.45, 1.45); const f = e.clientX / innerWidth; edge = free ? (f < .1 ? 1 : f > .9 ? -1 : 0) : 0; });
+addEventListener('mousemove', (e) => { if (!playing() || paused || voting() || inp.mode !== 'mouse' || (!locked && !free)) return; const s = .0023 * opt.sens; me.yaw -= clamp(e.movementX, -90, 90) * s; me.pitch = clamp(me.pitch - e.movementY * s, -1.45, 1.45); const f = e.clientX / innerWidth; edge = free ? (f < .1 ? 1 : f > .9 ? -1 : 0) : 0; });
 addEventListener('pointerdown', (e) => { if (!playing() && !e.target.closest('#panel,#top,#dock')) drag = 1; }); addEventListener('pointerup', () => { drag = 0; }); addEventListener('pointermove', (e) => { if (drag) heroYaw += e.movementX * .01; });
 addEventListener('mouseleave', () => { edge = 0; });
-addEventListener('mousedown', (e) => { if (!playing() || paused || inp.mode !== 'mouse' || e.target.closest('button')) return; if (!locked && !free) return lock(); if (e.button === 1) { e.preventDefault(); return ping(); } if (!e.button) fire(); });
+addEventListener('mousedown', (e) => { if (!playing() || paused || voting() || inp.mode !== 'mouse' || e.target.closest('button')) return; if (!locked && !free) return lock(); if (e.button === 1) { e.preventDefault(); return ping(); } if (!e.button) fire(); });
 const fire = () => act({ t: mine()?.a ? 'throw' : 'boo' });
 addEventListener('blur', () => { keys.clear(); inp.reset(); }); document.addEventListener('visibilitychange', () => { if (document.hidden && inp.mode === 'touch' && playing() && !paused) setPause(true); }); addEventListener('contextmenu', (e) => { if (playing()) e.preventDefault(); });
 const release = (c) => { keys.delete(c); if (c === 'Tab') bigMap = false; };
@@ -247,8 +268,8 @@ addEventListener('keydown', (e) => {
 /** Un tasto premuto, da tastiera, schermo o controller. */
 function press(c) {
   if (c === 'KeyP') { setPause(!paused); if (paused) document.exitPointerLock?.(); return; }
-  if (paused || !playing()) return; if (c === 'Map') { bigMap = !bigMap; return; } if (c === 'Fire') return fire(); keys.add(c); if (c === 'Tab') bigMap = true;
-  const em = /^Digit([3-6])$/.exec(c), k = em ? { t: 'emote', id: EMOTES[em[1] - 3].id } : { KeyE: { t: 'grab' }, KeyQ: { t: 'drink' }, KeyR: { t: 'use' }, Digit1: { t: 'spell', id: 'luce' }, Digit2: { t: 'spell', id: 'spingi' }, KeyH: { t: 'horn' } }[c]; if (k) act(k);
+  if (paused || !playing()) return; if (voting()) return vote.key(c); if (c === 'Map') { bigMap = !bigMap; return; } if (c === 'Fire') return fire(); keys.add(c); if (c === 'Tab') bigMap = true;
+  const em = /^Digit([3-6])$/.exec(c), k = em ? { t: 'emote', id: EMOTES[em[1] - 3].id } : { KeyE: { t: 'grab' }, KeyQ: { t: 'drink' }, KeyR: { t: 'use' }, Digit1: { t: 'spell', id: 'luce' }, Digit2: { t: 'spell', id: 'spingi' }, KeyH: { t: 'horn' }, KeyG: role === 'traditore' ? { t: 'sabota' } : null }[c]; if (k) act(k);
   if (c === 'KeyF') sniff(); if (c === 'KeyV') ping(); if (c === 'KeyM' && !framed) voice.toggleMic().then(m => { if (m) toast(m, 4); });
 }
 function fullscreen() { const el = document.documentElement; if (SOLO || document.fullscreenElement || !el.requestFullscreen) return; el.requestFullscreen({ navigationUI: 'hide' }).then(() => screen.orientation?.lock?.('landscape')).catch(() => { /* iPhone: si gioca nella pagina */ }); }
@@ -260,7 +281,7 @@ const trail = []; let sniffCd = 0; function sniff() { if (sniffCd > 0 || !mine()
 function control(dt) {
   const p = mine(); if (!p) return; const has = (...c) => c.some(k => keys.has(k)), dr = p.dr / 100;
   me.yaw += ((has('ArrowLeft') ? 1 : 0) - (has('ArrowRight') ? 1 : 0) + edge) * 2.2 * dt; me.pitch = clamp(me.pitch + ((has('ArrowUp') ? 1 : 0) - (has('ArrowDown') ? 1 : 0)) * 1.6 * dt, -1.45, 1.45);
-  let f = (has('KeyW') ? 1 : 0) - (has('KeyS') ? 1 : 0) + inp.move.f, s = (has('KeyD') ? 1 : 0) - (has('KeyA') ? 1 : 0) + inp.move.s; if (p.down || paused) f = s = 0;
+  let f = (has('KeyW') ? 1 : 0) - (has('KeyS') ? 1 : 0) + inp.move.f, s = (has('KeyD') ? 1 : 0) - (has('KeyA') ? 1 : 0) + inp.move.s; if (p.down || paused || voting()) f = s = 0;
   const push = Math.hypot(f, s), l = push || 1, moving = f || s, sneak = has('KeyC') && p.a, it = items.get(p.held); if (moving) me.emote = 0;
   if (me.stam <= 0) me.winded = true; if (me.stam > .35) me.winded = false;
   const run = has('ShiftLeft', 'ShiftRight') && f > 0 && !sneak && !me.winded; me.stam = clamp(me.stam + (run && p.a ? -dt / (5 + meta.up.corsa * 1.5) : dt / 4), 0, 1);
@@ -303,9 +324,10 @@ function view(dt, p) {
   if ((creakT -= dt) <= 0) { creakT = 7 + Math.random() * 14; snd.play(Math.random() < .5 ? 'creak' : 'drip', { x: me.x + Math.random() * 20 - 10, z: me.z + Math.random() * 20 - 10 }, { vol: .5 }); }
 }
 function bearFor(p, m) {
-  const key = JSON.stringify(m.look) + m.color; let b = bears.get(p.id); if (b?.key === key) return b; b?.root.removeFromParent();
-  const n = { key, root: new THREE.Group(), bear: makeBear(m.look), ghost: makeGhost(K.COLORS[m.color]), x: b?.x ?? p.x, z: b?.z ?? p.z, yaw: b?.yaw ?? p.yaw, st: 0, sp: 0 }; n.root.add(n.bear.root, n.ghost, groundShadow(1.7)); scene.add(n.root); bears.set(p.id, n); return n;
+  const key = JSON.stringify(m.look) + m.color + (mode() === 'duello' ? 't' + m.team : ''); let b = bears.get(p.id); if (b?.key === key) return b; b?.root.removeFromParent();
+  const n = { key, root: new THREE.Group(), bear: makeBear(m.look), ghost: makeGhost(K.COLORS[m.color]), x: b?.x ?? p.x, z: b?.z ?? p.z, yaw: b?.yaw ?? p.yaw, st: 0, sp: 0 }; n.root.add(n.bear.root, n.ghost, groundShadow(1.7)); if (mode() === 'duello') { const r = new THREE.Mesh(RING, new THREE.MeshBasicMaterial({ color: tint(m), transparent: true, opacity: .85, depthWrite: false })); r.position.y = .05; n.root.add(r); } scene.add(n.root); bears.set(p.id, n); return n;
 }
+const RING = new THREE.RingGeometry(.62, .78, 40).rotateX(-Math.PI / 2);
 let tagS = ''; function tags(list) { let h = ''; for (const [x, y, z, n, s, ok, c] of list) { const p = project(x, y, z); if (p) h += `<div class="tag ${ok ? 'ok' : ''}" style="left:${p[0].toFixed(1)}%;top:${p[1].toFixed(1)}%"><span style="border-bottom:3px solid ${c}">${esc(n)}</span>${s ? `<small>${esc(s)}</small>` : ''}</div>`; } if (h !== tagS) $('tags').innerHTML = tagS = h; }
 const SPOT = [[0, -3.9, .12], [1.75, -3.55, -.22], [-1.65, -3.3, .3], [2.95, -2.7, -.42]];
 function drawCrew(dt) {
@@ -313,14 +335,14 @@ function drawCrew(dt) {
   (snap?.p || []).forEach((p) => {
     const m = meta?.players.find(q => q.id === p.id); if (!m) return; const b = bearFor(p, m), own = p.id === myId, i = meta.players.indexOf(m), y = b.ghost;
     if (!live) { // lobby: tutti in posa davanti al furgone
-      const [sx, sz, ry] = SPOT[i], T = lv.truck, wear = ui.view === 'guardaroba'; b.root.visible = !wear || own; b.root.position.set(T.x + (wear ? 0 : sx), 0, T.z + (wear ? SPOT[0][1] : sz)); b.x = b.root.position.x; b.z = b.root.position.z; b.bear.root.rotation.set(0, ry + (own ? heroYaw : 0), 0); b.bear.root.visible = true; y.visible = false; b.bear.update(dt, { t, seed: i * 2.1, mug: m.ready, drunk: 0 });
-      if (!wear && !solo()) list.push([b.x, 2.38, b.z, m.name, m.id === meta.host ? 'capo' : m.ready ? 'pronto' : 'si prepara', m.ready || m.id === meta.host, K.COLORS[m.color]]); return;
+      const [sx, sz, ry] = SPOT[i], T = { x: lv.doorX, z: lv.truck.z }, wear = ui.view === 'guardaroba'; b.root.visible = !wear || own; b.root.position.set(T.x + (wear ? 0 : sx), 0, T.z + (wear ? SPOT[0][1] : sz)); b.x = b.root.position.x; b.z = b.root.position.z; b.bear.root.rotation.set(0, ry + (own ? heroYaw : 0), 0); b.bear.root.visible = true; y.visible = false; b.bear.update(dt, { t, seed: i * 2.1, mug: m.ready, drunk: 0 });
+      if (!wear && !solo()) list.push([b.x, 2.38, b.z, m.name, m.id === meta.host ? 'capo' : m.ready ? 'pronto' : 'si prepara', m.ready || m.id === meta.host, tint(m)]); return;
     }
     if (p.g && glows[gi]) { const l = glows[gi++]; l.intensity = 40; l.position.set(own ? me.x : b.x, 2.4, own ? me.z : b.z); }
     const ox = b.x, oz = b.z; if (own) { b.x = me.x; b.z = me.z; b.yaw = me.yaw; } else { if (Math.hypot(p.x - b.x, p.z - b.z) > 5) { b.x = p.x; b.z = p.z; } b.x += (p.x - b.x) * k; b.z += (p.z - b.z) * k; b.yaw = lerpA(b.yaw, p.yaw, k); }
     b.sp = b.sp * .8 + Math.hypot(b.x - ox, b.z - oz) / Math.max(dt, .001) * .2; b.root.visible = !own || third > .15; b.root.position.set(b.x, p.ri ? .42 : 0, b.z); b.bear.root.rotation.y = y.rotation.y = b.yaw; b.bear.root.visible = p.a; y.visible = !p.a; y.position.y = .15 + Math.sin(t * 2.2) * .12;
     if (own && !b.root.visible && !b.bear.acting) return; const h = items.get(p.held); b.bear.update(dt, { speed: b.sp, hold: !!h, heavy: h && ITEMS[h.kind].mass === 3, down: p.down, drunk: p.dr, pitch: p.pitch, talk: p.v, sneak: p.sn, t, seed: i }); if (own) return;
-    b.st += b.sp * dt; if (p.a && b.st > 1.8) { b.st = 0; if (!p.sn) snd.play('step', b, { vol: .4, range: 14 }); } const d = Math.hypot(b.x - me.x, b.z - me.z); if (d < 24) list.push([b.x, 2.4, b.z, m.name, p.v > .1 ? 'parla' : '', 1, K.COLORS[m.color]]);
+    b.st += b.sp * dt; if (p.a && b.st > 1.8) { b.st = 0; if (!p.sn) snd.play('step', b, { vol: .4, range: 14 }); } const d = Math.hypot(b.x - me.x, b.z - me.z); if (d < 24) list.push([b.x, 2.4, b.z, m.name, p.v > .1 ? 'parla' : '', 1, tint(m)]);
     const l = others[oi++]; if (l) { const [fx1, fz1] = fwd(b.yaw), c = Math.cos(p.pitch); l.intensity = p.a && !p.down ? 7 : 0; l.position.set(b.x + fx1 * .5, 1.85, b.z + fz1 * .5); l.target.position.set(b.x + fx1 * c * 6, 1.8 + Math.sin(p.pitch) * 6, b.z + fz1 * c * 6); }
   });
   for (let i = marks.length - 1; i >= 0; i--) { const m = marks[i]; m.t -= dt; m.p = (t * 1.2) % 1; if (m.t <= 0) marks.splice(i, 1); else if (live) list.push([m.x, .9, m.z, m.what || 'Qui', `${m.who}, ${Math.round(Math.hypot(m.x - me.x, m.z - me.z))} m`, 0, m.c]); }
@@ -347,6 +369,7 @@ function drawWorld(dt) {
     m.update(dt, s, t); const st = s.w ? 'colpo' : s.st ? 'stordito' : s.k === 'mastro' ? s.h && 'caccia' : s.k === 'gnomo' ? (s.seen ? 'fermo' : s.h && 'caccia') : s.k === 'buttafuori' ? (s.d ? 'festa' : s.h && 'caccia') : s.k === 'mimo' ? s.h && 'caccia' : s.c && 'ladro'; m.icon.visible = !!st && r.visible; if (st) { if (m.is !== st) { m.is = st; m.pop = .4; m.icon.material.map = iconTex(st); m.icon.material.needsUpdate = true; } m.pop = Math.max(0, m.pop - dt); const z = .46 + m.pop * 1.1 + (s.w ? Math.sin(t * 30) * .06 : 0); m.icon.scale.set(z, z, 1); m.icon.position.set(r.position.x, TALL[s.k] + Math.sin(t * 3) * .04, r.position.z); } else m.is = '';
   });
   { const i = snap && playing() ? snap.m.findIndex(m => m.b) : -1; bossFx.update(dt, t, i < 0 ? null : snap.m[i], mons[i]?.root, lv.colliders, fx, snd); }
+  ringFx.update(dt, t, playing() ? snap?.ri : 0, lv.arena, fx); if (role && !snap?.vo) sabo = Math.max(0, sabo - dt);
   surprise.update(dt, t, playing() ? snap?.fx : null, snd, fx); built.power(surprise.power); hemi.intensity = .95 * (.4 + .6 * surprise.power);
   // sei luci vere, assegnate alle lampade più vicine
   const near = built.lamps.map(l => [l, Math.hypot(l.x - cam.position.x, l.z - cam.position.z)]).filter(q => q[1] < 28).sort((a, b) => a[1] - b[1]).slice(0, 6).map(q => q[0]);
@@ -362,7 +385,7 @@ let heroB = null; function hero() { if (heroB) { heroB.root.removeFromParent(); 
 const cast = [{ fur: 'cenere', suit: 'azzurro', hat: 'tirolese', face: 'baffi', belly: 'enorme' }, { fur: 'miele', suit: 'vinaccia', hat: 'lana', face: 'nessuno', belly: 'tonda' }].map(l => { const b = makeBear(l); b.root.add(groundShadow(1.7)); scene.add(b.root); return b; });
 let idleT = 5; function demo() { setLevel(20 + (Math.random() * 900 | 0) * 3, 1, 1); puds.set([]); }
 function showroom(dt) {
-  const T = lv.truck, wide = innerWidth > innerHeight * 1.25, wear = ui.view === 'guardaroba', inn = !!meta; heroB.root.visible = !inn; cast.forEach((b, i) => { b.root.visible = !inn && !wear; b.root.position.set(T.x + [2.05, -1.75][i], 0, T.z - [3.1, 2.8][i]); b.root.rotation.y = [-.3, .35][i]; b.update(dt, { t: t + i * 2, seed: i, drunk: [55, 0][i], mug: !i }); });
+  const T = { x: lv.doorX, z: lv.truck.z }, wide = innerWidth > innerHeight * 1.25, wear = ui.view === 'guardaroba', inn = !!meta; heroB.root.visible = !inn; cast.forEach((b, i) => { b.root.visible = !inn && !wear; b.root.position.set(T.x + [2.05, -1.75][i], 0, T.z - [3.1, 2.8][i]); b.root.rotation.y = [-.3, .35][i]; b.update(dt, { t: t + i * 2, seed: i, drunk: [55, 0][i], mug: !i }); });
   if (!inn) { heroB.root.position.set(T.x, 0, T.z - 3.9); heroB.root.rotation.y = .1 + heroYaw; heroB.update(dt, { t }); if ((idleT -= dt) < 0) { idleT = 7 + Math.random() * 6; const l = [heroB, ...cast]; l[Math.random() * (wear ? 1 : 3) | 0].play(EMOTES[Math.random() * 4 | 0].id); } } if (!drag && !wear) heroYaw *= Math.exp(-dt * 1.5);
   camp += ((wear ? 1 : 0) - camp) * Math.min(1, dt * 4); const n = inn ? meta.players.length : 3, r = (4.75 - camp * .9) * (wide ? 1 : 1.55), a = Math.sin(t * .13) * .1 * (1 - camp), crowd = inn && n > 2 && !wear, sh = wide ? (inn && n > 1 && !wear ? 2.15 : 1.55) - camp * .45 : 0, cx = T.x + sh; // il pannello è a sinistra: la scena si sposta a destra
   cam.position.set(cx + Math.sin(a) * r, 1.6, T.z - 3.9 - Math.cos(a) * r); cam.lookAt(cx, wide ? 1.22 : -.75, T.z - 3.4); const fv = crowd ? 58 : 52 - camp * 6; if (Math.abs(cam.fov - fv) > .01) { cam.fov = fv; cam.updateProjectionMatrix(); }

@@ -1,6 +1,14 @@
 export const TICK = 1 / 20;
 export const MAX_PLAYERS = 4;
 export const NIGHT_TIME = 720;
+/** Modalità: `min` orsi per partire, `time` secondi di partita. Le notti vere sono solo la prima. */
+export const MODES = {
+  notte:     { name: 'Notte di trasloco', min: 1, time: NIGHT_TIME, desc: 'Tutti insieme: birra e bottino nel furgone, notte dopo notte.' },
+  traditore: { name: 'Orso traditore', min: 3, time: 480, desc: 'Uno di voi, in segreto, deve far fallire la notte. Due volte vi riunite e votate chi buttare fuori.' },
+  duello:    { name: 'Due furgoni', min: 2, time: 360, desc: 'Rossi contro Blu nello stesso locale. Riempite il vostro furgone e svuotate il loro.' },
+  rissa:     { name: 'Rissa da bar', min: 2, time: 150, desc: 'Panciate e bottiglie in un cerchio che si stringe. Vince l\'ultimo in piedi.' },
+};
+export const TEAMS = [['Rossi', '#ff6a4d'], ['Blu', '#5aa2ff']];
 export const S = 9;            // lato di una stanza
 export const COLS = 5, ROWS = 5;
 export const W = S * COLS, D = S * ROWS;

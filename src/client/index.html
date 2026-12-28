@@ -15,6 +15,7 @@
 <div id="hud" hidden>
   <section id="goal" aria-label="Obiettivo"><div id="glass"><i id="beer"></i></div>
     <div class="nums"><p><b id="litres"></b><span>di birra</span></p><p><b id="money"></b><span>d'incasso</span></p><div class="bar"><i id="moneybar"></i></div></div></section>
+  <section id="score" aria-label="Punteggio" hidden></section>
   <div id="clock"><b id="time"></b><span id="place"></span><p id="evt" hidden></p><div id="boss" hidden><b id="bossname"></b><div class="bar red"><i id="bosshp"></i></div></div></div>
   <aside id="nav"><canvas id="mini" data-key="Map" width="360" height="360" aria-label="Mappa"></canvas><p id="way"></p></aside>
   <ul id="crew"></ul>
@@ -26,13 +27,14 @@
     <div class="meter"><span>Sbornia</span><div class="bar"><i id="drunk"></i></div><em id="drunkword"></em></div>
     <div class="meter" id="noise"><span>Rumore</span><div class="bar steps"><i id="noisebar"></i></div><em id="noiseword"></em></div>
   </section>
-  <section id="skills"><div class="skill" id="sk-luce" data-key="Digit1"><i></i><kbd>1</kbd><b>Luce</b></div><div class="skill" id="sk-spingi" data-key="Digit2"><i></i><kbd>2</kbd><b>Spingi</b></div><div class="skill" id="sk-fiuta" data-key="KeyF"><i></i><kbd>F</kbd><b>Fiuta</b></div><div class="skill" id="mic" data-key="KeyM"><i></i><kbd>M</kbd><b>Micro</b></div><div class="skill tch" data-key="KeyC" data-hold><b>Piano</b></div><div class="skill tch" data-key="Digit4"><b>Balla</b></div><div class="skill tch" data-key="KeyV"><b>Segnala</b></div><div class="skill tch" id="t-H" data-key="KeyH"><b>Clacson</b></div></section>
+  <section id="skills"><div class="skill" id="sk-luce" data-key="Digit1"><i></i><kbd>1</kbd><b>Luce</b></div><div class="skill" id="sk-spingi" data-key="Digit2"><i></i><kbd>2</kbd><b>Spingi</b></div><div class="skill" id="sk-fiuta" data-key="KeyF"><i></i><kbd>F</kbd><b>Fiuta</b></div><div class="skill" id="mic" data-key="KeyM"><i></i><kbd>M</kbd><b>Micro</b></div><div class="skill" id="sk-sabo" data-key="KeyG" hidden><i></i><kbd>G</kbd><b>Sabota</b></div><div class="skill tch" data-key="KeyC" data-hold><b>Piano</b></div><div class="skill tch" data-key="Digit4"><b>Balla</b></div><div class="skill tch" data-key="KeyV"><b>Segnala</b></div><div class="skill tch" id="t-H" data-key="KeyH"><b>Clacson</b></div></section>
   <section id="acts" class="tch"><button id="t-Q" data-key="KeyQ">Bevi</button><button id="t-R" data-key="KeyR">Usa</button><button id="t-Clic" data-key="Fire">Panciata</button><button id="t-E" data-key="KeyE">Prendi</button></section>
   <button id="t-pause" class="tch" data-key="KeyP">Pausa</button>
   <div id="bigmap" data-key="Map" hidden><canvas id="big" width="1100" height="1300"></canvas></div>
 </div>
 <div id="ui"><header id="top"></header><main id="panel"></main><div id="dock"></div></div>
 <div id="turn"><p class="big">Gira il telefono</p><p>Si gioca in orizzontale.</p></div>
+<div id="vote" hidden></div>
 <div id="pause" hidden></div>
 <script type="module" src="main.js"></script>
 </body>

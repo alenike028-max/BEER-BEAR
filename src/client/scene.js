@@ -3,7 +3,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { Parts, dispose } from './parts.js';
 import { furnitureInto, makeTruck, neon } from './props.js';
 import { floorMat, wallMat, yardMat, label, fit, poster, blob } from './textures.js';
-import { S, W, D, WALL_H, DOOR_W, WALL_T, ROWS, COLS } from '../shared/constants.js';
+import { TEAMS, S, W, D, WALL_H, DOOR_W, WALL_T, ROWS, COLS } from '../shared/constants.js';
 import { mulberry } from '../shared/physics.js';
 
 const THEME = { bar: { lamp: '#ffb562', trim: '#4a2716', ceil: '#2b1c16', fog: '#1a1520' }, birreria: { lamp: '#ffc37a', trim: '#5a3018', ceil: '#2c211c', fog: '#1d1820' }, magazzino: { lamp: '#dff2e0', trim: '#394543', ceil: '#23292b', fog: '#141d26' },
@@ -29,7 +29,7 @@ export function buildLevel(lv) {
   const fl = {}; for (const r of lv.rooms) (fl[r.floor] ||= []).push(plane(r.c * S, r.c * S + S, r.r * S, r.r * S + S, 0, false)); for (const k in fl) mesh(mergeGeometries(fl[k]), floorMat(k, lv.venue));
   mesh(plane(0, W, 0, D, WALL_H, true), mine(new THREE.MeshStandardMaterial({ color: th.ceil, roughness: 1 }))); mesh(plane(-70, W + 70, D, D + 70, -.01, false, 5), yardMat());
   // ombra morbida ai piedi di muri e mobili: stacca le forme dal pavimento
-  const ao = []; for (const b of [...lv.walls, ...lv.furniture, ...lv.pillars]) ao.push(plane(b.x0 - .42, b.x1 + .42, b.z0 - .42, b.z1 + .42, .012, false, 0)); ao.push(plane(lv.truck.x - 2.6, lv.truck.x + 2.6, lv.truck.z - 3.4, lv.truck.z + 5.8, .012, false, 0));
+  const ao = []; for (const b of [...lv.walls, ...lv.furniture, ...lv.pillars]) ao.push(plane(b.x0 - .42, b.x1 + .42, b.z0 - .42, b.z1 + .42, .012, false, 0)); for (const T of lv.trucks) ao.push(plane(T.x - 2.6, T.x + 2.6, T.z - 3.4, T.z + 5.8, .012, false, 0));
   const am = mesh(mergeGeometries(ao), mine(new THREE.MeshBasicMaterial({ map: softRect(), color: '#000', transparent: true, opacity: .62, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1 }))); am.receiveShadow = false;
 
   // --- arredi e lampade, stanza per stanza
@@ -83,13 +83,12 @@ export function buildLevel(lv) {
   const sg = mesh(quad(8.4, 1.84, X, 4.6, D + .4, 0), add({ map: neon(lv.name.toUpperCase(), '#ffa12b', null), color: '#fff' })); own.push(sg.material.map); sg.material.color.setScalar(1.9); root.add(new Parts().rbox(8.8, 1.5, .1, .05, X, 4.6, D + .28, '#14101a', { m: 'gloss' }).group());
   const sky = mesh(new THREE.SphereGeometry(150, 24, 16), mine(new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, fog: false, vertexShader: 'varying vec3 v;void main(){v=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}', fragmentShader: 'varying vec3 v;float h(vec3 p){return fract(sin(dot(p,vec3(12.98,78.23,37.7)))*43758.5);}void main(){vec3 d=normalize(v);float y=max(d.y,0.);vec3 c=mix(vec3(.085,.075,.13),vec3(.008,.018,.06),smoothstep(0.,.5,y));vec3 g=floor(d*110.);float s=step(.9965,h(g))*smoothstep(.5,.0,length(fract(d*110.)-.5));c+=s*vec3(.9,.95,1.)*smoothstep(.05,.3,y);float m=dot(d,normalize(vec3(.42,.5,.9)));c+=vec3(1.5,1.3,.95)*smoothstep(.9975,.998,m)+vec3(.22,.2,.17)*pow(max(m,0.),60.);gl_FragColor=vec4(c,1.);}' }))); sky.position.set(X, 0, D); sky.receiveShadow = false;
   // --- furgone con zona di carico
-  const truck = makeTruck(); truck.root.position.set(lv.truck.x, 0, lv.truck.z); root.add(truck.root);
-  const beams = [-1, 1].map(s => { const c = new THREE.Mesh(new THREE.ConeGeometry(1.7, 7, 24, 1, true).translate(0, -3.5, 0).rotateX(-HX - .06), add({ map: label(4, 64, (x, w, h) => { const z = x.createLinearGradient(0, 0, 0, h); z.addColorStop(0, '#aaa'); z.addColorStop(.75, '#000'); x.fillStyle = z; x.fillRect(0, 0, w, h); }, 'beam'), color: '#ffe6b0', opacity: .16, side: THREE.DoubleSide })); c.position.set(s * 1.15, 1.02, 5); truck.root.add(c); return c; });
-  const z = lv.zone, zoneMat = add({ map: label(128, 192, (c, w, h) => { c.strokeStyle = '#fff'; c.lineWidth = 7; c.setLineDash([22, 12]); c.strokeRect(6, 6, w - 12, h - 12); c.setLineDash([]); c.lineWidth = 12; for (let i = 0; i < 3; i++) { c.beginPath(); c.moveTo(34, 66 + i * 34); c.lineTo(64, 42 + i * 34); c.lineTo(94, 66 + i * 34); c.stroke(); } }, 'zone'), color: '#5dffb0' }), zone = new THREE.Mesh(new THREE.PlaneGeometry(z.x1 - z.x0, z.z1 - z.z0).rotateX(-HX).rotateY(Math.PI), zoneMat); zone.position.set((z.x0 + z.x1) / 2, .16, (z.z0 + z.z1) / 2); root.add(zone);
-  let bounce = 0, bv = 0;
-  return { root, lamps, truck, color: new THREE.Color(th.lamp), fog: th.fog, room: (x, zz) => x > 0 && x < W && zz > 0 && zz < D ? room(Math.floor(x / S), Math.floor(zz / S)) : null, edge, other,
+  const trucks = lv.trucks.map((T, i) => { const o = makeTruck(i ? '#2358b0' : undefined); o.root.position.set(T.x, 0, T.z); root.add(o.root); o.b = o.v = 0; return o; });
+  const beams = trucks.flatMap(truck => [-1, 1].map(s => { const c = new THREE.Mesh(new THREE.ConeGeometry(1.7, 7, 24, 1, true).translate(0, -3.5, 0).rotateX(-HX - .06), add({ map: label(4, 64, (x, w, h) => { const z = x.createLinearGradient(0, 0, 0, h); z.addColorStop(0, '#aaa'); z.addColorStop(.75, '#000'); x.fillStyle = z; x.fillRect(0, 0, w, h); }, 'beam'), color: '#ffe6b0', opacity: .16, side: THREE.DoubleSide })); c.position.set(s * 1.15, 1.02, 5); truck.root.add(c); return c; }));
+  const zoneMats = lv.trucks.map(({ zone: z }, i) => { const zoneMat = add({ map: label(128, 192, (c, w, h) => { c.strokeStyle = '#fff'; c.lineWidth = 7; c.setLineDash([22, 12]); c.strokeRect(6, 6, w - 12, h - 12); c.setLineDash([]); c.lineWidth = 12; for (let i = 0; i < 3; i++) { c.beginPath(); c.moveTo(34, 66 + i * 34); c.lineTo(64, 42 + i * 34); c.lineTo(94, 66 + i * 34); c.stroke(); } }, 'zone'), color: lv.trucks.length > 1 ? TEAMS[i][1] : '#5dffb0' }), zone = new THREE.Mesh(new THREE.PlaneGeometry(z.x1 - z.x0, z.z1 - z.z0).rotateX(-HX).rotateY(Math.PI), zoneMat); zone.position.set((z.x0 + z.x1) / 2, .16, (z.z0 + z.z1) / 2); root.add(zone); return zoneMat; });
+  return { root, lamps, trucks, truck: trucks[0], color: new THREE.Color(th.lamp), fog: th.fog, room: (x, zz) => x > 0 && x < W && zz > 0 && zz < D ? room(Math.floor(x / S), Math.floor(zz / S)) : null, edge, other,
     power(k) { if (beam[0]) { beam[0].opacity = .085 * k; beam[1].opacity = .2 * k; } },
-    thump() { bv -= 1.3; },
-    update(dt, t, holding) { bv += (-bounce * 190 - bv * 7) * dt; bounce += bv * dt; truck.root.position.y = Math.max(-.14, bounce); truck.root.rotation.z = bounce * .12 + Math.sin(t * 38) * .0009; zoneMat.opacity = holding ? .55 + Math.sin(t * 5) * .3 : .14; for (const b of beams) b.material.opacity = .15 + Math.sin(t * 31) * .008; },
+    thump(i = 0) { (trucks[i] || trucks[0]).v -= 1.3; },
+    update(dt, t, holding) { for (const q of trucks) { q.v += (-q.b * 190 - q.v * 7) * dt; q.b += q.v * dt; q.root.position.y = Math.max(-.14, q.b); q.root.rotation.z = q.b * .12 + Math.sin(t * 38) * .0009; } for (const m of zoneMats) m.opacity = holding ? .55 + Math.sin(t * 5) * .3 : .14; for (const b of beams) b.material.opacity = .15 + Math.sin(t * 31) * .008; },
     dispose() { for (const m of own) m.dispose(); atlas.dispose(); dispose(root); root.removeFromParent(); } };
 }

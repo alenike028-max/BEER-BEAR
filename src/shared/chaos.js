@@ -2,6 +2,7 @@
 import * as K from './constants.js';
 import { segBlocked, moveCircle } from './physics.js';
 import * as Boss from './boss.js';
+import * as Modes from './modes.js';
 import { facing, nearCart } from './reach.js';
 
 const { ITEMS, fwd, D } = K;
@@ -61,7 +62,7 @@ export function spill(r, x, z, rad, t, foam = 0) { const q = { x: r2(x), z: r2(z
 export function boom(r, it) {
   const { x, z, kind } = it, R = K.BLAST[kind]; r.remove(it); r.ev('boom', { x: r2(x), z: r2(z), k: kind, r: R }); r.noise(x, z, 1);
   const from = (o) => { const dx = o.x - x, dz = o.z - z, d = Math.hypot(dx, dz) || .01; return d > R || segBlocked(x, z, o.x, o.z, r.cols, 1) ? null : { d, k: 1 - d / R * .6, dx: dx / d, dz: dz / d }; };
-  for (const p of r.players.values()) { const h = p.alive && from(p); if (!h) continue; p.ride = 0; r.shove(p, h.dx * 13 * h.k, h.dz * 13 * h.k); if (h.d < R * .5 && p.down <= 0) { p.hp = Math.max(5, p.hp - 8); r.fall(p, 1.5); } }
+  for (const p of r.players.values()) { const h = p.alive && from(p); if (!h) continue; p.ride = 0; r.shove(p, h.dx * 13 * h.k, h.dz * 13 * h.k); if (r.mode === 'rissa') Modes.knock(r, p, 34 * h.k, r.players.get(it.last), 'scoppio'); if (p.alive && h.d < R * .5 && p.down <= 0) { p.hp = Math.max(5, p.hp - 8); r.fall(p, 1.5); } }
   for (const m of [...r.monsters]) { const h = from(m); if (!h) continue; if (m.boss) { Boss.hit(r, m, { bottiglia: 26, cassa: 42, fusto: 70 }[kind] * (.6 + .4 * h.k), r.players.get(it.last)); continue; } m.stun = Math.max(m.stun, 2 + R * .5); m.wind = 0; m.path = null; moveCircle(m, h.dx * 1.6 * h.k, h.dz * 1.6 * h.k, .45, r.cols); if (m.carry) r.releaseCarry(m); if (m.type === 'mimo') cough(r, m); r.ev('mhit', { x: m.x, z: m.z, k: m.type }); }
   for (const o of [...r.items.values()]) { if (o.loaded || o.cart || o.by.length) continue; const h = from(o); if (!h) continue; const m = ITEMS[o.kind].mass; o.vx += h.dx * 9 * h.k / m; o.vz += h.dz * 9 * h.k / m; o.vy = 3 / m; r.damage(o, 5.5 * h.k); }
   for (let i = 0; i < Math.round(R - 1); i++) spill(r, x + (r.rnd() - .5) * R, z + (r.rnd() - .5) * R, .9, 25);
@@ -74,7 +75,7 @@ export function aboard(r, it) {
   it.x = c.x + fx * a; it.z = c.z + fz * a; it.y = y; it.yaw = c.yaw; it.vx = it.vz = it.vy = 0; if (c.dirty) it.dirty = true; return true;
 }
 export function stepCart(r, c, dt, impact) {
-  const z = r.level.zone; c.cd = Math.max(0, (c.cd || 0) - dt);
+  const z = r.level.trucks.map(t => t.zone).find(q => c.x > q.x0 && c.x < q.x1) || r.level.zone; c.cd = Math.max(0, (c.cd || 0) - dt);
   if (c.cargo.length && !c.cd && c.x > z.x0 && c.x < z.x1 && c.z > z.z0 - .4 && c.z < z.z1) { const g = r.items.get(c.cargo[0]); c.cargo.shift(); c.cd = .3; if (g) { g.cart = 0; g.last = c.last; g.fuse = 0; r.load(g); } }
   if (impact > 3.4 && !c.cd) {
     c.cd = .8; r.ev('clang', { x: r2(c.x), z: r2(c.z) }); r.noise(c.x, c.z, .7);
@@ -147,7 +148,7 @@ export function stepEvents(r, dt) {
   if ((e.n -= dt) > 0) return;
   if (e.k === 'karaoke') {
     e.n = 1; for (const m of r.monsters) if (m.type === 'mastro' && m.stun <= 0 && dist(m, e) < 26 && m.mode !== 'hunt') { m.mode = 'hunt'; m.heard = 6; m.goal = { x: e.x, z: e.z }; m.repath = 0; m.wait = 0; }
-    for (const p of r.players.values()) if (p.alive && dancing(r, p) && dist(p, e) < 4.5 && e.tip < 80) { e.tip += 5; r.money += 5; r.ev('tip', { x: r2(p.x), z: r2(p.z), v: 5 }); }
+    for (const p of r.players.values()) if (p.alive && dancing(r, p) && dist(p, e) < 4.5 && e.tip < 80) { e.tip += 5; r.money += 5; if (r.mode === 'duello') r.teams[p.team].m += 5; r.ev('tip', { x: r2(p.x), z: r2(p.z), v: 5 }); }
   } else if (e.k === 'tubo') { e.n = 1.1; const a = r.rnd() * 6.28, d = Math.sqrt(r.rnd()) * 3.8; spill(r, e.x + Math.cos(a) * d, e.z + Math.sin(a) * d, .85, 24.5); }
 }
 export function start(r, k) {

@@ -24,6 +24,16 @@ Apri `http://localhost:3000`, crea una squadra e passa il codice di 4 lettere ag
 Così funziona solo sul tuo computer. Per giocare da case diverse mettilo online.
 Per provare anche gli account senza installare un database: `DEV_DB=1 npm start` (i dati spariscono quando lo chiudi).
 
+### Modalità di squadra
+
+Il capo le sceglie in lobby. Non contano per la classifica.
+
+- **Orso traditore** (3 o 4 orsi): uno, in segreto, deve far fallire la notte. Con G fa sparire un pezzo dal furgone (ogni 60 secondi) o provoca un guaio. Due volte il gioco si ferma e si vota.
+- **Due furgoni** (2-4): Rossi contro Blu, un euro vale 1 punto e un litro 10. Si può rubare dal furgone avversario.
+- **Rissa da bar** (2-4): niente mostri, un cerchio che si stringe, vince l'ultimo in piedi.
+
+Le regole sono in `src/shared/modes.js`, la grafica in `src/client/versus.js`. Il ruolo del traditore viaggia solo verso di lui: nello stato comune non c'è. Lo conosce però il browser di chi crea la squadra, che fa girare la partita.
+
 ## Mettere online su Vercel
 
 1. Su [Vercel](https://vercel.com/new) accedi con GitHub e importa questo repository. Non serve cambiare nulla: `vercel.json` contiene già la configurazione.

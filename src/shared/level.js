@@ -74,9 +74,9 @@ export function quotas(night, players) {
   return { money: Math.round((900 + 280 * (n - 1)) * k / 10) * 10, litres: Math.round((70 + 20 * (n - 1)) * k) };
 }
 
-export function generateLevel(seed, night = 1, players = 1) {
+export function generateLevel(seed, night = 1, players = 1, mode = 'notte') {
   const rnd = mulberry(seed), pick = (a) => a[rnd() * a.length | 0];
-  const venue = venueOf(night), boss = bossOf(night);
+  const venue = mode === 'notte' ? venueOf(night) : Object.keys(VENUES)[mulberry(seed ^ 5)() * 6 | 0], boss = mode === 'notte' ? bossOf(night) : null, special = boss || mode === 'rissa';
   const name = pick(VENUES[venue].names);
   const fc = 1 + (rnd() * 3 | 0), doorX = (fc + .5) * S;
 
@@ -98,7 +98,7 @@ export function generateLevel(seed, night = 1, players = 1) {
   };
   hall(Math.min(fc, COLS - 2), ROWS - 2);
   const ac = rnd() * (COLS - 1) | 0, ar = rnd() * (ROWS - 3) | 0; hall(ac, ar);
-  const arena = boss ? { x0: ac * S, x1: (ac + 2) * S, z0: ar * S, z1: (ar + 2) * S, cx: (ac + 1) * S, cz: (ar + 1) * S } : null, inA = (c, r) => !!boss && c >= ac && c < ac + 2 && r >= ar && r < ar + 2;
+  const arena = special ? { x0: ac * S, x1: (ac + 2) * S, z0: ar * S, z1: (ar + 2) * S, cx: (ac + 1) * S, cz: (ar + 1) * S } : null, inA = (c, r) => !!special && c >= ac && c < ac + 2 && r >= ar && r < ar + 2;
   const ek = [...edges.keys()];
   for (let i = 0; i < 4; i++) edges.set(pick(ek), 'open');
 
@@ -137,7 +137,7 @@ export function generateLevel(seed, night = 1, players = 1) {
     const hallRoom = Object.values(side).includes('open');
     // stanze varie: il tipo meno usato finora, mai uguale alle vicine, niente water in mezzo ai saloni
     const near = [rooms[rooms.length - 1], rooms[rooms.length - COLS]].map(q => q?.name), uses = (q) => rooms.filter(o => o.name === q.name).length + (near.includes(q.name) ? 9 : 0) + rnd() * 1.4;
-    const type = inA(c, r) ? R(BOSSES[boss].sala, ROOMS[venue][0].wall, [], BOSSES[boss].floor) : r === ROWS - 1 && c === fc ? ROOMS[venue][0] : [...new Map(ROOMS[venue].map(q => [q.name, q])).values()].filter(q => !(hallRoom && q.wall.includes('wc'))).map(q => [uses(q), q]).sort((a, b) => a[0] - b[0])[0][1];
+    const type = inA(c, r) ? !boss ? R('Ring', ROOMS[venue][0].wall, []) : R(BOSSES[boss].sala, ROOMS[venue][0].wall, [], BOSSES[boss].floor) : r === ROWS - 1 && c === fc ? ROOMS[venue][0] : [...new Map(ROOMS[venue].map(q => [q.name, q])).values()].filter(q => !(hallRoom && q.wall.includes('wc'))).map(q => [uses(q), q]).sort((a, b) => a[0] - b[0])[0][1];
     rooms.push({ c, r, cx, cz, name: type.name, floor: type.floor || ({ magazzino: 'cemento', discoteca: 'pista' }[venue] || 'legno'), arena: inA(c, r), lit: rnd() < 0.78 || inA(c, r) || (r === ROWS - 1 && c === fc), flicker: rnd() < 0.25 && !inA(c, r) });
     for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
       if (rnd() < 0.12) continue;
@@ -161,16 +161,15 @@ export function generateLevel(seed, night = 1, players = 1) {
     const o = by(c2, r2); if (!o.out) { o.out = d; o.steps = r.steps + 1; line.push(o); }
   }
   for (const r of rooms) r.sides = { n: r.r ? edges.get(key(id(r.c, r.r - 1), id(r.c, r.r))) : 'wall', w: r.c ? edges.get(key(id(r.c - 1, r.r), id(r.c, r.r))) : 'wall' };
-  const mods = ['niente', 'blackout', 'felice', 'bagnato'], mod = night < 2 || boss ? 'niente' : mods[mulberry(seed ^ 77)() * 4 | 0];
+  const mods = ['niente', 'blackout', 'felice', 'bagnato'], mod = night < 2 || special ? 'niente' : mods[mulberry(seed ^ 77)() * 4 | 0];
   if (mod === 'blackout') for (const r of rooms) r.lit = r === front;
 
-  // --- cortile e furgone (cassone aperto verso il locale)
-  const tz = D + 9, truck = { x: doorX, z: tz, w: 3.4, d: 5.2 };
-  const zone = { x0: doorX - 1.6, x1: doorX + 1.6, z0: tz - 2.5, z1: tz + 2.4 };
-  const body = [
-    { x0: doorX - 1.9, x1: doorX - 1.7, z0: tz - 2.6, z1: tz + 2.6, h: 2.6 },
-    { x0: doorX + 1.7, x1: doorX + 1.9, z0: tz - 2.6, z1: tz + 2.6, h: 2.6 },
-    { x0: doorX - 1.9, x1: doorX + 1.9, z0: tz + 2.5, z1: tz + 4.9, h: 2.4 }];
+  // --- cortile e furgoni (cassone aperto verso il locale): due nella sfida Rossi contro Blu
+  const tz = D + 9, trucks = (mode === 'duello' ? [-4.6, 4.6] : [0]).map(o => ({ x: doorX + o, z: tz, w: 3.4, d: 5.2, zone: { x0: doorX + o - 1.6, x1: doorX + o + 1.6, z0: tz - 2.5, z1: tz + 2.4 } })), truck = trucks[0], zone = truck.zone;
+  const body = trucks.flatMap(({ x }) => [
+    { x0: x - 1.9, x1: x - 1.7, z0: tz - 2.6, z1: tz + 2.6, h: 2.6 },
+    { x0: x + 1.7, x1: x + 1.9, z0: tz - 2.6, z1: tz + 2.6, h: 2.6 },
+    { x0: x - 1.9, x1: x + 1.9, z0: tz + 2.5, z1: tz + 4.9, h: 2.4 }]);
   const yard = { x0: doorX - 11, x1: doorX + 11, z1: D + 17 };
   const fence = [
     { x0: yard.x0 - .3, x1: yard.x0, z0: D, z1: yard.z1, h: 2.2 }, { x0: yard.x1, x1: yard.x1 + .3, z0: D, z1: yard.z1, h: 2.2 },
@@ -192,13 +191,13 @@ export function generateLevel(seed, night = 1, players = 1) {
     }
     return null;
   };
-  let L = 0, M = 0; if (boss) for (const k of ['cassa', 'cassa', 'cassa', 'cassa', 'bottiglia', 'bottiglia', 'boccale']) for (let i = 0; i < 4 && !place(k, true); i++) ;
+  let L = 0, M = 0; if (special) for (const k of ['cassa', 'cassa', 'cassa', 'cassa', 'bottiglia', 'bottiglia', 'boccale', ...(boss ? [] : ['bottiglia', 'bottiglia', 'boccale', 'boccale', 'trofeo', 'liquore', 'cassa'])]) for (let i = 0; i < 4 && !place(k, true); i++) ;
   for (const k of ['fusto', 'cassa', 'cassa']) L += place(k)?.litres || 0;
   for (let g = 0; g < 200 && L < q.litres * 2.4; g++) L += place(pick(['fusto', 'fusto', 'cassa', 'cassa', 'cassa', 'bottiglia']))?.litres || 0;
   const loot = ['liquore', 'liquore', 'registratore', 'insegna', 'trofeo', 'gramofono', 'spillatore', 'flipper', 'alambicco'];
   for (let g = 0; g < 200 && M < q.money * 2.4; g++) M += place(pick(loot))?.value || 0;
   for (let i = 0; i < 10; i++) place(i % 2 ? 'boccale' : 'bottiglia');
 
-  return { seed, night, mod, venue, boss, arena, name, rooms, walls, pillars, furniture, doors, colliders, items, truck, zone, yard, fence, doorX, quota: q,
+  return { seed, night, mode, mod, venue, boss, arena, name, rooms, walls, pillars, furniture, doors, colliders, items, trucks, truck, zone, yard, fence, doorX, quota: q,
     spawn: [0, 1, 2, 3].map(i => ({ x: doorX + (i - 1.5) * 1.3, z: D + 2.6 })) };
 }

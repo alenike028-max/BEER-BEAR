@@ -5,15 +5,15 @@
 const $ = (id) => document.getElementById(id), clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 /** Nome di ogni tasto nei tre modi. */
 const LABEL = {
-  touch: { E: 'Prendi', Clic: 'Panciata', R: 'Usa', Q: 'Bevi', C: 'Piano', F: 'Fiuta', H: 'Clacson', V: 'Segnala', 1: 'Luce', 2: 'Spingi', 4: 'Balla', Tab: 'tocca la mappa' },
-  pad: { E: 'A', Clic: 'RT', R: 'X', Q: 'Y', C: 'B', F: 'croce su', H: 'R3', V: 'croce giù', 1: 'LB', 2: 'RB', 4: 'croce destra', Tab: 'Select' },
+  touch: { E: 'Prendi', Clic: 'Panciata', R: 'Usa', Q: 'Bevi', C: 'Piano', F: 'Fiuta', H: 'Clacson', G: 'Sabota', V: 'Segnala', 1: 'Luce', 2: 'Spingi', 4: 'Balla', Tab: 'tocca la mappa' },
+  pad: { E: 'A', Clic: 'RT', R: 'X', Q: 'Y', C: 'B', F: 'croce su', H: 'R3', G: 'L3', V: 'croce giù', 1: 'LB', 2: 'RB', 4: 'croce destra', Tab: 'Select' },
 };
 export const KEYS = {
-  mouse: [['W A S D', 'cammina'], ['Mouse', 'guarda attorno'], ['Shift', 'corri, ma fai rumore'], ['C', 'punta di zampe, in silenzio'], ['E', 'prendi o posa'], ['Clic', 'lancia; a zampe vuote, panciata'], ['Q', 'bevi: cura, ma ubriaca'], ['R', 'usa: spruzza, agita la birra, sali sul carrello'], ['F', 'fiuta la strada per il furgone'], ['Tab', 'mappa grande'], ['V', 'segnala un punto alla squadra'], ['1  2', 'magie: Luce e Spingi'], ['3 4 5 6', 'saluta, balla, brinda, tamburella'], ['M', 'microfono: più vicino sei, più ti sentono'], ['H', 'clacson: si parte, a quota raggiunta']],
-  touch: [['Pollice sinistro', 'cammina; spingi fino al bordo per correre'], ['Pollice destro', 'trascina per guardare attorno'], ['Tasti a destra', 'prendi, lancia, usa e bevi: il nome cambia con quello che hai davanti'], ['Piano', 'punta di zampe, in silenzio'], ['Luce, Spingi', 'magie'], ['Fiuta', 'mostra la strada per il furgone'], ['Balla', 'salva dal Buttafuori e dall\'onda del DJ'], ['Mappa', 'toccala per ingrandirla'], ['Clacson', 'si parte, a quota raggiunta']],
-  pad: [['Leva sinistra', 'cammina'], ['Leva destra', 'guarda attorno'], ['LT', 'corri, ma fai rumore'], ['B', 'tieni premuto: punta di zampe'], ['A', 'prendi o posa'], ['RT', 'lancia; a zampe vuote, panciata'], ['Y', 'bevi: cura, ma ubriaca'], ['X', 'usa: spruzza, agita la birra, sali sul carrello'], ['LB  RB', 'magie: Luce e Spingi'], ['Croce su', 'fiuta la strada per il furgone'], ['Croce giù', 'segnala un punto alla squadra'], ['Croce destra', 'balla'], ['Croce sinistra', 'saluta'], ['Select', 'mappa grande'], ['R3', 'clacson: si parte, a quota raggiunta'], ['Start', 'pausa']],
+  mouse: [['W A S D', 'cammina'], ['Mouse', 'guarda attorno'], ['Shift', 'corri, ma fai rumore'], ['C', 'punta di zampe, in silenzio'], ['E', 'prendi o posa'], ['Clic', 'lancia; a zampe vuote, panciata'], ['Q', 'bevi: cura, ma ubriaca'], ['R', 'usa: spruzza, agita la birra, sali sul carrello'], ['F', 'fiuta la strada per il furgone'], ['Tab', 'mappa grande'], ['V', 'segnala un punto alla squadra'], ['1  2', 'magie: Luce e Spingi'], ['3 4 5 6', 'saluta, balla, brinda, tamburella'], ['M', 'microfono: più vicino sei, più ti sentono'], ['H', 'clacson: si parte, a quota raggiunta'], ['G', 'sabota, solo se sei il traditore']],
+  touch: [['Pollice sinistro', 'cammina; spingi fino al bordo per correre'], ['Pollice destro', 'trascina per guardare attorno'], ['Tasti a destra', 'prendi, lancia, usa e bevi: il nome cambia con quello che hai davanti'], ['Piano', 'punta di zampe, in silenzio'], ['Luce, Spingi', 'magie'], ['Fiuta', 'mostra la strada per il furgone'], ['Balla', 'salva dal Buttafuori e dall\'onda del DJ'], ['Mappa', 'toccala per ingrandirla'], ['Clacson', 'si parte, a quota raggiunta'], ['Sabota', 'compare solo se sei il traditore']],
+  pad: [['Leva sinistra', 'cammina'], ['Leva destra', 'guarda attorno'], ['LT', 'corri, ma fai rumore'], ['B', 'tieni premuto: punta di zampe'], ['A', 'prendi o posa'], ['RT', 'lancia; a zampe vuote, panciata'], ['Y', 'bevi: cura, ma ubriaca'], ['X', 'usa: spruzza, agita la birra, sali sul carrello'], ['LB  RB', 'magie: Luce e Spingi'], ['Croce su', 'fiuta la strada per il furgone'], ['Croce giù', 'segnala un punto alla squadra'], ['Croce destra', 'balla'], ['Croce sinistra', 'saluta'], ['Select', 'mappa grande'], ['R3', 'clacson: si parte, a quota raggiunta'], ['L3', 'sabota, solo se sei il traditore'], ['Start', 'pausa']],
 };
-const PAD = { 0: 'KeyE', 1: 'KeyC', 2: 'KeyR', 3: 'KeyQ', 4: 'Digit1', 5: 'Digit2', 6: 'ShiftLeft', 7: 'Fire', 8: 'Tab', 9: 'KeyP', 11: 'KeyH', 12: 'KeyF', 13: 'KeyV', 14: 'Digit3', 15: 'Digit4' };
+const PAD = { 0: 'KeyE', 1: 'KeyC', 2: 'KeyR', 3: 'KeyQ', 4: 'Digit1', 5: 'Digit2', 6: 'ShiftLeft', 7: 'Fire', 8: 'Tab', 9: 'KeyP', 10: 'KeyG', 11: 'KeyH', 12: 'KeyF', 13: 'KeyV', 14: 'Digit3', 15: 'Digit4' };
 const REST = { E: '', Clic: 'Panciata', R: '', Q: '' };
 
 export class Input {
@@ -55,7 +55,7 @@ export class Input {
   /** Riscrive i tasti nominati in una frase, per esempio "Balla (4)". */
   hint(s) {
     const L = LABEL[this.mode]; if (!L) return s;
-    return s.replace(/([^\s<>"]{1,24}) \((E|Q|R|C|F|H|V|1|2|4|Tab|clic)\)/g, (_, w, k) => { const l = L[k === 'clic' ? 'Clic' : k]; return w.toLowerCase().endsWith(l.toLowerCase()) ? w : `${w} (${l})`; }).replace('Clicca per', `${this.mode === 'pad' ? 'Premi RT' : 'Tocca Panciata'} per`);
+    return s.replace(/([^\s<>"]{1,24}) \((E|Q|R|C|F|H|G|V|1|2|4|Tab|clic)\)/g, (_, w, k) => { const l = L[k === 'clic' ? 'Clic' : k]; return w.toLowerCase().endsWith(l.toLowerCase()) ? w : `${w} (${l})`; }).replace('Clicca per', `${this.mode === 'pad' ? 'Premi RT' : 'Tocca Panciata'} per`);
   }
   kbd(k) { return LABEL[this.mode]?.[k] || k; }
   /** Sul telefono i verbi del momento finiscono sui tasti grandi, non sotto il mirino. */
@@ -81,7 +81,7 @@ export class Input {
   freeze() { for (const i in PAD) if (this.was[i]) this.h.release(PAD[i]); this.move = { f: 0, s: 0 }; }
   /** Nei menu: croce o leva per spostarsi, A per scegliere, B per tornare. */
   menu(dt, down, y, x) {
-    const hit = (i) => down[i] && !this.was[i], root = this.h.playing() ? $('pause') : $('ui'), l = [...root.querySelectorAll('button:not(:disabled), input, select')].filter(e => e.offsetParent), cur = document.activeElement, i = l.indexOf(cur);
+    const hit = (i) => down[i] && !this.was[i], root = this.h.voting?.() ? $('vote') : this.h.playing() ? $('pause') : $('ui'), l = [...root.querySelectorAll('button:not(:disabled), input, select')].filter(e => e.offsetParent), cur = document.activeElement, i = l.indexOf(cur);
     if (!l.length) return; if (hit(0)) { if (i < 0) l.find(e => e.classList.contains('pour'))?.focus({ focusVisible: true }); else cur.click(); return; }
     if (hit(1)) return void this.h.back?.();
     const dy = down[13] || y > .5 ? 1 : down[12] || y < -.5 ? -1 : 0, dx = down[15] || x > .5 ? 1 : down[14] || x < -.5 ? -1 : 0; if (!dy && !dx) { this.navT = 0; return; } if ((this.navT -= dt) > 0) return; this.navT = this.navT < -.2 || !this.rep ? .38 : .16; this.rep = true; setTimeout(() => { this.rep = false; }, 600);

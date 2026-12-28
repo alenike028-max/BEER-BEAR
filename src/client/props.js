@@ -118,8 +118,8 @@ export function itemModel(kind, color = '#fff') {
 }
 
 // ------------------------------------------------------------------- furgone
-export function makeTruck() {
-  const root = new THREE.Group(), p = new Parts(), R = '#d23a22', C = '#f6e3b4', K = '#15171c';
+export function makeTruck(paint = '#d23a22') {
+  const root = new THREE.Group(), p = new Parts(), R = paint, C = '#f6e3b4', K = '#15171c';
   p.rbox(3.9, .16, 7.4, .04, 0, .3, 1.1, K); p.box(3.46, .06, 5, 0, .1, 0, '#6b4a2c'); for (let i = 0; i < 9; i++) p.box(3.4, .012, .04, 0, .136, -2.2 + i * .55, '#3a2616');
   for (const s of [-1, 1]) {
     p.rbox(.13, 2.45, 5.2, .04, s * 1.83, 1.55, 0, R, gl); p.box(.02, .34, 5.1, s * 1.9, .72, 0, C, gl); p.box(.02, .06, 5.1, s * 1.905, .95, 0, '#e2a11c', gl);
@@ -145,6 +145,6 @@ export function makeTruck() {
     const k = [l, lq, m, mq].join(); if (k === last) return; last = k; g.fillStyle = '#07120d'; g.fillRect(0, 0, 640, 260);
     [['BIRRA', l, lq, ' l', '#ffb52e'], ['INCASSO', m, mq, ' €', '#7dffb0']].forEach(([t, a, b, u, col], i) => { const y = 14 + i * 122; g.fillStyle = col; g.font = '600 38px "Barlow Condensed", sans-serif'; g.textAlign = 'left'; g.textBaseline = 'top'; g.fillText(t, 24, y); g.textAlign = 'right'; g.font = '600 54px "Barlow Condensed", sans-serif'; g.fillText(a >= b ? 'FATTO' : `${a} / ${b}${u}`, 616, y - 8); g.globalAlpha = .22; g.fillRect(24, y + 58, 592, 30); g.globalAlpha = 1; g.fillRect(24, y + 58, 592 * Math.min(1, a / b), 30); });
     g.fillStyle = 'rgba(0,0,0,.28)'; for (let y = 0; y < 260; y += 4) g.fillRect(0, y, 640, 1.5); tex.needsUpdate = true;
-  } };
+  }, score(name, n, col) { const k = name + n; if (k === last) return; last = k; g.fillStyle = '#07120d'; g.fillRect(0, 0, 640, 260); g.fillStyle = col; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = '600 56px "Barlow Condensed", sans-serif'; g.fillText(name, 320, 52); g.font = '130px "Bowlby One", Impact, sans-serif'; g.fillText(n, 320, 165); tex.needsUpdate = true; } };
 }
 export { neon };
