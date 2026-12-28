@@ -10,15 +10,16 @@ const HORN = {
   yodel: (s, b) => [[330, 0, .2], [523, .2, .16], [392, .36, .2], [659, .56, .16], [523, .72, .5]].forEach(([f, d, l]) => { s.tone(b, 'triangle', f * .97, f, l, .6, d); s.tone(b, 'sawtooth', f * .97, f, l, .12, d); }),
 };
 export class Sound {
-  constructor() { this.ctx = null; this.ear = { x: 0, z: 0, yaw: 0 }; this.muted = false; }
+  constructor() { this.ctx = null; this.ear = { x: 0, z: 0, yaw: 0 }; this.muted = false; this.vol = 1; }
   start() {
     if (this.ctx) return void this.ctx.resume();
     const C = window.AudioContext || window.webkitAudioContext; if (!C) return;
-    const c = this.ctx = new C(); this.out = c.createGain(); this.out.gain.value = .7; const k = c.createDynamicsCompressor(); this.out.connect(k).connect(c.destination);
+    const c = this.ctx = new C(); this.out = c.createGain(); this.out.gain.value = .7 * this.vol; const k = c.createDynamicsCompressor(); this.out.connect(k).connect(c.destination);
+    this.voce = c.createGain(); const kv = c.createDynamicsCompressor(); kv.threshold.value = -26; kv.ratio.value = 5; this.voce.connect(kv).connect(c.destination); // le voci hanno una strada loro: restano anche a volume zero
     this.buf = c.createBuffer(1, c.sampleRate * 2, c.sampleRate); const d = this.buf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
     const n = c.createBufferSource(), f = c.createBiquadFilter(); n.buffer = this.buf; n.loop = true; f.type = 'lowpass'; f.frequency.value = 130; this.amb = c.createGain(); this.amb.gain.value = 0; n.connect(f).connect(this.amb).connect(this.out); n.start();
   }
-  toggle() { this.muted = !this.muted; if (this.out) this.out.gain.value = this.muted ? 0 : .7; return this.muted; }
+  level(v) { this.vol = v; this.muted = v <= 0; if (this.out) this.out.gain.setTargetAtTime(.7 * v, this.ctx.currentTime, .03); }
   /** Volume e posizione stereo di un punto del mondo. */
   bus(vol, at, range = 22) {
     const g = this.ctx.createGain(); let v = vol, pan = 0;

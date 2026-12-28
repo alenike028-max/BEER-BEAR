@@ -24,7 +24,8 @@ import { Score, mood } from './score.js';
 import { Voice } from './voice.js';
 import { Chat } from './chat.js';
 import { MapView, pct, text } from './hud.js';
-import { UI, esc, foeHtml, keysHtml, FOES } from './ui.js';
+import { UI, esc, foeHtml, FOES } from './ui.js';
+import { Panels, ask, flash } from './panels.js';
 import { Input } from './input.js';
 import { RingFx, Vote, roleHtml } from './versus.js';
 import { Social } from './social.js';
@@ -38,11 +39,15 @@ const lerpA = (a, b, k) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * k,
 const opt = { q: QUALITY[store.get('q')] ? store.get('q') : matchMedia('(hover: none) and (pointer: coarse)').matches ? 'bassa' : 'media', sens: clamp(Number(store.get('sens')) || 1, .3, 2.5), calm: store.get('calm') ? store.get('calm') === '1' : matchMedia('(prefers-reduced-motion: reduce)').matches };
 
 // --------------------------------------------------------------- scena
-const { renderer, scene, cam, q: Q, post, render, resize } = makeGfx($('view'), opt.q);
+const { renderer, scene, cam, post, render, resize, set: setQ, soften } = makeGfx($('view'), opt.q);
 const hemi = new THREE.HemisphereLight('#a9bfe8', '#5a3d26', .95); scene.add(hemi);
 const spot = (int, shadow, size) => { const l = new THREE.SpotLight('#ffe9c4', int, 38, .62, .75, .8); l.castShadow = shadow; if (shadow) { l.shadow.mapSize.set(size, size); l.shadow.bias = -.0005; l.shadow.normalBias = .03; l.shadow.camera.near = .25; l.shadow.radius = 3; } scene.add(l, l.target); return l; };
-const torch = spot(12, true, Q.shadow), others = [spot(0), spot(0), spot(0)];
-const over = Q.lamp ? spot(0, true, 1024) : null; if (over) { over.angle = 1.15; over.penumbra = .9; over.distance = 12; }
+const torch = spot(12, true, 512), others = [spot(0), spot(0), spot(0)];
+// la lampada più vicina e la luna fanno ombra: danno peso a mobili, orsi e furgone
+const over = spot(0, true, 512); over.angle = 1.15; over.penumbra = .9; over.distance = 12; over.shadow.autoUpdate = false;
+const moon = new THREE.DirectionalLight('#9dbcff', 0); moon.castShadow = true; moon.shadow.autoUpdate = false; moon.shadow.bias = -.0006; moon.shadow.normalBias = .05; moon.shadow.radius = 4; Object.assign(moon.shadow.camera, { left: -15, right: 15, top: 15, bottom: -15, near: 1, far: 60 }); scene.add(moon, moon.target);
+function lights() { const Q = QUALITY[opt.q]; for (const [l, n] of [[torch, Q.shadow], [over, Q.lamp || 512], [moon, Q.moon || 512]]) if (l.shadow.mapSize.x !== n) { l.shadow.mapSize.set(n, n); l.shadow.map?.dispose(); l.shadow.map = null; l.shadow.needsUpdate = true; } over.castShadow = !!Q.lamp; moon.castShadow = !!Q.moon; }
+lights();
 const lamps = Array.from({ length: 6 }, () => { const l = new THREE.PointLight('#fff', 0, 13, 1); scene.add(l); return l; });
 const yardL = [-1, 1].map(() => { const l = new THREE.PointLight('#ffc678', 60, 24, 1.4); scene.add(l); return l; });
 const rim = new THREE.DirectionalLight('#6fa8ff', .55); rim.position.set(12, 20, 16); scene.add(rim);
@@ -70,11 +75,11 @@ let role = null, sabo = 0, saboMax = 1, relock = 0; const mode = () => meta?.mod
 const tune = new Score(snd, clamp(Number(store.get('mus') ?? .6), 0, 1));
 const keys = new Set(); let locked = false, free = false, paused = false;
 const mine = () => snap?.p.find(p => p.id === myId), playing = () => meta?.phase === 'playing', act = (m) => conn?.send(m);
-const voice = new Voice((w) => { if (playing()) act({ t: 'spell', id: w }); }, (tr) => chat.setTrack(tr)), chat = new Chat(snd, act); chat.on = store.get('voci') !== '0';
+const voice = new Voice((w) => { if (playing()) act({ t: 'spell', id: w }); }, (tr) => chat.setTrack(tr)), chat = new Chat(snd, act); chat.on = store.get('voci') !== '0'; { const n = (k, d, m) => clamp(Number(store.get(k) ?? d), 0, m); snd.level(n('vol', 1, 1)); chat.vol = n('vociv', 1, 2); voice.ptt = store.get('ptt') === '1'; voice.dev = store.get('dev') || ''; }
 
 function setLevel(seed, night, crew, how, quota) {
   built?.dispose(); lv = generateLevel(seed, night, crew, how); if (quota) lv.quota = quota; built = buildLevel(lv); scene.add(built.root); map.reset(lv); map.edge = built.edge; built.truck.screen(0, lv.quota.litres, 0, lv.quota.money);
-  yardL.forEach((l, i) => l.position.set(lv.doorX + (i ? 6.3 : -6.3), 4.2, D + 4)); lamps.forEach(l => { l.color.copy(built.color); l.intensity = 0; l.userData.r = null; }); if (over) over.color.copy(built.color); rim.target.position.set(lv.doorX, 0, D); scene.add(rim.target);
+  yardL.forEach((l, i) => l.position.set(lv.doorX + (i ? 6.3 : -6.3), 4.2, D + 4)); lamps.forEach(l => { l.color.copy(built.color); l.intensity = 0; l.userData.r = null; }); over.color.copy(built.color); moon.position.set(lv.doorX + 13, 17, D + 32); moon.target.position.set(lv.doorX, 0, D + 4); moon.shadow.needsUpdate = true; rim.target.position.set(lv.doorX, 0, D); scene.add(rim.target);
   for (const it of items.values()) it.obj.removeFromParent(); items.clear(); for (const m of mons) { m.root.removeFromParent(); m.icon.removeFromParent(); } mons = []; trail.length = 0; bossFx.clear(); patrons.seen.clear();
 }
 function myTruck() { const T = lv?.trucks[teamOf(myId)]; if (T) { lv.truck = T; lv.zone = T.zone; } } // nella sfida a squadre ognuno ha il suo
@@ -100,7 +105,7 @@ const START = { traditore: () => `Riempite il furgone: ${lv.quota.litres} litri 
 const vote = new Vote((id) => { act({ t: 'vota', id }); snd.play('tap'); });
 function ballot() { // il gioco si ferma: il mouse serve per votare, poi si riprende da dove si era
   const was = vote.open; vote.show(playing() ? snap?.vo : null, meta, myId, snap?.ou || [], colorOf, inp.mode === 'mouse'); if (was === vote.open) return;
-  if (vote.open) { keys.clear(); inp.reset(); bigMap = false; setPause(false); document.exitPointerLock?.(); } else if (playing() && inp.mode === 'mouse' && !free && !locked) { relock = performance.now(); try { $('view').requestPointerLock?.()?.catch?.(() => {}); } catch { /* si riprende con un clic */ } }
+  if (vote.open) { keys.clear(); inp.reset(); bigMap = false; setPause(false); unlock(); } else if (playing() && inp.mode === 'mouse' && !free && !locked) { relock = performance.now(); try { $('view').requestPointerLock?.()?.catch?.(() => {}); } catch { /* si riprende con un clic */ } }
 }
 /** Chi c'era stanotte, per farlo spuntare nella foto: prima il boss, poi mostri e clienti diversi tra loro. */
 const foes = () => [...new Set([lv.boss, ...mons.filter(Boolean).map(m => m.kind), ...patrons.seen].filter(Boolean))];
@@ -109,7 +114,7 @@ const jukebox = () => { const f = snap.fx; return f?.k === 'karaoke' && Math.hyp
 function phase(p, was) {
   $('hud').hidden = p !== 'playing'; if (p === 'playing') tune.start(lv.venue); else tune.menu(); ui.view = 'gioca'; ballot(); drawInvite(); social.ping(); if (p !== 'playing') role = null;
   if (p === 'playing') { photo.clear(); $('bigpic').close(); ui.picErr = ''; hud.c = null; me.stam = 1; me.pitch = 0; met.clear(); $('intro').hidden = true; introT = 0; document.documentElement.dataset.mode = mode(); if (role) { $('intro').innerHTML = `<div class="sign">${inp.hint(roleHtml(role))}</div>`; $('intro').hidden = false; introT = 12; snd.play('sting'); } if (!meta.guide) toast(START[mode()]?.() || `${lv.name}: ${lv.quota.litres} litri e ${lv.quota.money} € da portare al furgone.${lv.boss ? ` Prima però va battuto ${K.BOSSES[lv.boss].name}: è nella sala segnata in oro sulla mappa (Tab).` : ''}${lv.mod !== 'niente' ? ' ' + K.MODS[lv.mod].desc : ''}`, 8); lock(); }
-  else { document.exitPointerLock?.(); setPause(false); keys.clear(); inp.reset(); bigMap = false; if (was === 'playing') { snd.play(p === 'shop' || meta.result.winners?.includes(myId) ? 'win' : 'lose'); gained = 0; acc.won = []; if (meta.guide) return void store.set('guidato', 1); photo.book(meta, foes()); acc.result(meta.result, myId).then(async g => { gained = g; if (acc.won.length) snd.play('coin'); if (meta?.day) await ui.loadDay(); ui.draw(); }); } }
+  else { unlock(); setPause(false); keys.clear(); inp.reset(); bigMap = false; if (was === 'playing' && meta.result) { snd.play(p === 'shop' || meta.result.winners?.includes(myId) ? 'win' : 'lose'); gained = 0; acc.won = []; if (meta.guide) return void store.set('guidato', 1); photo.book(meta, foes()); acc.result(meta.result, myId).then(async g => { gained = g; if (acc.won.length) snd.play('coin'); if (meta?.day) await ui.loadDay(); ui.draw(); }); } }
 }
 
 // --------------------------------------------------------------- eventi
@@ -199,7 +204,7 @@ function hud() {
   { const e = snap.fx; $('evt').hidden = !e; if (e) text('evt', `${EVENTS[e.k].name}, ${e.t} s`); }
   { const b = theBoss(); $('boss').hidden = !b || !!b.b.z; if (b) { text('bossname', K.BOSSES[b.k].name + (b.st ? ', stordito' : '')); $('boss').className = b.st ? 'daze' : ''; pct($('bosshp'), b.b.h / 100); } }
   patrons.board($('orders'), snap.cl, s => built.room(s.x, s.z)?.name);
-  const crew = meta.players.length > 1 ? meta.players.filter(m => m.id !== myId).map(m => { const s = snap.p.find(x => x.id === m.id); return `<li class="${s?.a ? '' : 'dead'}"><i class="dot" style="background:${tint(m)}"></i>${esc(m.name)}${snap.ou?.includes(m.id) ? ', fuori' : ''}<span class="bar red"><i style="width:${Math.max(0, s?.hp || 0) / (1 + meta.up.pancia * .25)}%"></i></span></li>`; }).join('') : ''; if (crew !== hud.c) $('crew').innerHTML = hud.c = crew;
+  const crew = meta.players.length > 1 ? meta.players.filter(m => m.id !== myId).map(m => { const s = snap.p.find(x => x.id === m.id); return `<li data-who="${m.id}" class="${s?.a ? '' : 'dead'}"><i class="dot" style="background:${tint(m)}"></i>${esc(m.name)}${snap.ou?.includes(m.id) ? ', fuori' : ''}<span class="bar red"><i style="width:${Math.max(0, s?.hp || 0) / (1 + meta.up.pancia * .25)}%"></i></span></li>`; }).join('') : ''; if (crew !== hud.c) $('crew').innerHTML = hud.c = crew;
 }
 let scoreS = ''; function score(p) { // sfide tra orsi: il punteggio prende il posto delle quote
   const k = mode(), vs = k === 'duello' || k === 'rissa', up = snap.p.filter(o => o.a).length, h = snap.te ? snap.te.map((n, i) => `<p class="${i === teamOf(myId) ? 'us' : ''}" style="--c:${K.TEAMS[i][1]}"><b>${n}</b><span>${K.TEAMS[i][0]}</span></p>`).join('') : k === 'rissa' ? `<p class="us" style="--c:var(--beer)"><b>${up}</b><span>${up === 1 ? 'in piedi' : 'ancora in piedi'}</span></p>` : '';
@@ -241,8 +246,11 @@ let introT = 0; function introduce(dt) { // la prima volta che ne incontri uno, 
 }
 
 // --------------------------------------------------------------- menu
-const lesson = new Lesson(null), inp = lesson.inp = new Input({ press: (c) => press(c), release: (c) => release(c), playing, voting, paused: () => paused || voting(), sens: () => opt.sens, look: (dx, dy) => { me.yaw -= dx; me.pitch = clamp(me.pitch - dy, -1.45, 1.45); }, back: () => { if (paused) setPause(false); else if (ui.view !== 'gioca') ui.go('gioca'); }, changed: () => { prompt.s = null; if (inp.mode !== 'mouse') edge = 0; if (paused) drawPause(); else if (!playing() && ui.view === 'guida') ui.draw(); } });
+const lesson = new Lesson(null), inp = lesson.inp = new Input({ press: (c) => press(c), release: (c) => release(c), playing, voting, paused: () => paused || voting(), sens: () => opt.sens, look: (dx, dy) => { me.yaw -= dx; me.pitch = clamp(me.pitch - dy, -1.45, 1.45); }, back: () => back(), changed: () => { prompt.s = null; if (inp.mode !== 'mouse') edge = 0; if (paused) panels.draw(); else if (!playing() && ui.view === 'guida') ui.draw(); } });
 let camp = 0; const social = new Social({ where: () => ({ code: conn && !conn.solo ? meta?.code || null : null, playing: playing() }), changed: () => { drawInvite(); if (!playing() && ['amici', 'gioca'].includes(ui.view)) ui.draw(); else ui.dot(); }, invited: (i) => { snd.play('coin'); if (playing()) toast(`${i.name} ti invita in squadra. Trovi l'invito nel menu.`, 5); } });
+const framed = SOLO && window.self !== window.top; $('mic').hidden = framed; // nei riquadri incorporati il microfono è vietato
+const panels = new Panels({ opt, snd, tune, voice, chat, inp, framed, meta: () => meta, me: () => myId, nameOf: (id) => nameOf(id), colorOf: (id) => colorOf(id) });
+const settings = () => panels.settings(), refresh = () => { ui.draw(); if (paused) panels.draw(); };
 const ui = new UI({ social, hint: (s) => inp.hint(s), mode: () => inp.mode,
   click: () => { snd.start(); snd.play('tap'); }, state: () => meta && conn ? { ...meta, lv, me: myId, solo: meta.code === 'SOLO', p2p: acc.cfg.mode === 'p2p', gained, won: acc.won, photo: photo.job && { url: photo.url, can: photo.canShare, framed }, canOpen: 'open' in conn, open: conn.open } : null, invite: new URLSearchParams(location.search).get('squadra')?.replace(/[^a-z]/gi, '').slice(0, 4).toUpperCase() || '',
   async enter(kind, code) {
@@ -254,57 +262,89 @@ const ui = new UI({ social, hint: (s) => inp.hint(s), mode: () => inp.mode,
       else if (cfg.mode === 'ws') conn = connectServer(cfg, who, kind === 'join' ? code : '', onMsg, close);
       else if (kind === 'join') conn = await joinPeer(cfg, who, code, onMsg, close);
       else { conn = { send() {}, close() {} }; conn = await hostPeer(cfg, who, false, onMsg, close); }
-      tune.menu();
+      tune.menu(); ready();
     } catch (e) { conn = null; ui.err = e.message; }
   },
-  start: () => { lock(); act({ t: 'start' }); }, gamemode: (v) => act({ t: 'mode', v }), team: () => act({ t: 'team' }), ready: () => act({ t: 'ready' }), from: (n) => act({ t: 'from', n: +n }), emote: (id) => act({ t: 'emote', id }), buy: (id) => { act({ t: 'buy', id }); snd.play('coin'); }, open: () => { conn.open = !conn.open; ui.draw(); }, quit: () => quit(),
+  start: () => { lock(); act({ t: 'start' }); }, gamemode: (v) => act({ t: 'mode', v }), team: () => act({ t: 'team' }), ready: () => act({ t: 'ready' }), from: (n) => act({ t: 'from', n: +n }), emote: (id) => act({ t: 'emote', id }), buy: (id) => { act({ t: 'buy', id }); snd.play('coin'); }, open: () => { conn.open = !conn.open; ui.draw(); }, quit: () => leave(),
   next: (v) => { quit(); ui.act('enter', v, { dataset: {} }); },
-  joinFriend: async (code) => { social.dismiss(); if (conn) quit(); await ui.act('enter', 'join', { dataset: { code } }); }, signed: () => social.reset(),
+  joinFriend: async (code) => { social.dismiss(); if (conn) await leave(); if (conn) return; await ui.act('enter', 'join', { dataset: { code } }); }, signed: () => social.reset(),
   snap: () => { photo.again(); snd.play('tap'); }, share: () => photo.share(), copyPic: () => photo.copy(), savePic: () => photo.save(),
-  honk: (k) => snd.play('horn', null, { vol: .5, k }), dress: () => { dressMe(); hero(); act({ t: 'look', look: acc.look }); }, settings, set: (v) => setOpt(v), option: (k, v) => { if (k === 'sens') { opt.sens = +v; store.set('sens', v); } if (k === 'mus') { snd.start(); tune.setVol(+v); store.set('mus', v); } if (k === 'q' && v !== opt.q) { store.set('q', v); if (!conn) location.reload(); else ui.note = 'La nuova qualità vale dalla prossima apertura.'; refresh(); } },
+  honk: (k) => snd.play('horn', null, { vol: .5, k }), dress: () => { dressMe(); hero(); act({ t: 'look', look: acc.look }); }, settings, set: (v) => setOpt(v), option: slide, leave, bye, hum: () => { tune.menu(); }, voice: () => framed ? '' : panels.voice(), ear: (id) => panels.ear(id, myId), copyInvite, framed,
 });
-function settings() {
-  const sw = (id, on, a, b) => `<button data-do="set" data-v="${id}" aria-pressed="${on}">${on ? a : b}</button>`, line = (l, c) => `<div class="set"><span>${l}</span>${c}</div>`;
-  return line('Qualità grafica', `<select data-opt="q" aria-label="Qualità grafica">${Object.keys(QUALITY).map(k => `<option value="${k}" ${k === opt.q ? 'selected' : ''}>${k[0].toUpperCase() + k.slice(1)}</option>`).join('')}</select>`) + line('Velocità dello sguardo', `<input type="range" data-opt="sens" min=".3" max="2.5" step=".1" value="${opt.sens}" aria-label="Velocità dello sguardo">`) + line('Musica', `<input type="range" data-opt="mus" min="0" max="1" step=".05" value="${tune.vol}" aria-label="Volume della musica">`) + line('Suoni', sw('snd', !snd.muted, 'Accesi', 'Spenti')) + line('Sbandate da sbornia', sw('calm', !opt.calm, 'Intere', 'Ridotte'))
-    + (framed ? '' : line('Microfono: ti sentono amici e mostri', sw('mic', voice.on, 'Acceso', 'Spento')) + line('Voci degli amici', sw('voci', chat.on, 'Accese', 'Spente')) + (chat.on ? chat.ids.map(id => line(`${esc(nameOf(id))}${chat.state(id) ? `, ${chat.state(id)}` : ''}`, sw('zitto:' + id, !chat.muted.has(id), 'Si sente', 'Muto'))).join('') : '') + line('Magie a voce', sw('words', voice.words, 'Attive', 'Spente')) + '<p class="soft">La voce va diretta ai compagni di squadra e non viene registrata. Meglio con le cuffie. Per capire le parole LUCE e SPINGI il browser può usare un servizio esterno (Chrome usa Google).</p>') + (ui.note ? `<p class="err">${esc(ui.note)}</p>` : '');
+chat.changed = refresh; voice.lost = () => { toast('Il microfono si è scollegato.', 4); refresh(); };
+/** Microfono: la scelta si ricorda, così nella prossima squadra è già pronto. */
+async function mic() { panels.note = await voice.toggleMic(); if (!panels.note) store.set('micro', voice.on ? 1 : 0); snd.play(voice.on ? 'tick' : 'tap'); if (playing() && !paused) toast(panels.note || (voice.on ? voice.ptt ? 'Microfono acceso: tieni premuto T per parlare.' : 'Microfono acceso.' : 'Microfono spento.'), panels.note ? 5 : 2); refresh(); }
+/** Entrando in squadra il microfono si riaccende solo se l'ultima volta era acceso e il browser lo permette già. */
+async function ready() { if (framed || voice.on || store.get('micro') !== '1') return; try { if ((await navigator.permissions.query({ name: 'microphone' })).state === 'granted' && conn && !conn.solo && !voice.on) { await voice.toggleMic(); refresh(); } } catch { /* il browser non lo dice: si accende a mano */ } }
+async function setOpt(v) {
+  const [k, x] = v.split(/:(.*)/s); panels.note = '';
+  if (k === 'mic') return mic(); if (k === 'tab') panels.tab = x; if (k === 'q') quality(x); if (k === 'full') { if (document.fullscreenElement) await document.exitFullscreen(); else await wide(); }
+  if (k === 'calm') { opt.calm = !opt.calm; store.set('calm', opt.calm ? 1 : 0); } if (k === 'ptt') { voice.setPtt(!voice.ptt); store.set('ptt', voice.ptt ? 1 : 0); }
+  if (k === 'voci') { chat.toggle(); store.set('voci', chat.on ? 1 : 0); } if (k === 'zitto') chat.mute(x); if (k === 'words') panels.note = voice.toggleWords(); refresh();
 }
-const refresh = () => { ui.draw(); if (paused) drawPause(); };
-async function setOpt(v) { if (v === 'snd') snd.toggle(); if (v === 'calm') { opt.calm = !opt.calm; store.set('calm', opt.calm ? 1 : 0); } if (v === 'mic') ui.note = await voice.toggleMic(); if (v === 'voci') { chat.toggle(); store.set('voci', chat.on ? 1 : 0); } if (v.startsWith('zitto:')) chat.mute(v.slice(6)); if (v === 'words') ui.note = voice.toggleWords(); refresh(); }
-const framed = SOLO && window.self !== window.top; $('mic').hidden = framed; // nei riquadri incorporati il microfono è vietato
-function drawPause() { $('pause').innerHTML = `<div class="sign"><h2>Pausa</h2>${meta && meta.code !== 'SOLO' ? '<p class="soft">La squadra continua a giocare.</p>' : ''}<button class="pour" id="resume">Riprendi</button>${settings()}${meta?.guide ? '<button id="skip">Salta questo passo</button>' : ''}<h3>Comandi</h3>${keysHtml(inp.mode)}<button class="link" id="leave">${meta?.guide ? 'Esci dalla guida' : 'Esci dalla partita'}</button></div>`; }
-function setPause(v) { paused = v && playing() && !voting(); $('pause').hidden = !paused; if (conn?.solo) conn.paused = paused; if (paused) { keys.clear(); inp.reset(); drawPause(); } }
-$('pause').addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; if (b.id === 'resume' || b.id === 'skip') { if (b.id === 'skip') act({ t: 'salta' }); setPause(false); lock(); } else if (b.id === 'leave') quit(); else if (b.dataset.do === 'set') setOpt(b.dataset.v); });
-$('pause').addEventListener('input', (e) => { if (e.target.dataset.opt) ui.h.option(e.target.dataset.opt, e.target.value); });
+function slide(k, v) {
+  const n = +v; if (k === 'sens') { opt.sens = n; store.set('sens', v); } if (k === 'vol') { snd.start(); snd.level(n); store.set('vol', v); } if (k === 'mus') { snd.start(); tune.setVol(n); store.set('mus', v); } if (k === 'voci') { chat.vol = n; store.set('vociv', v); }
+  if (k === 'dev') { store.set('dev', v); voice.use(v).then(m => { panels.note = m; refresh(); }); } if (k.startsWith('pal:')) { const id = k.slice(4); chat.muted.delete(id); chat.gain.set(id, n); }
+}
+/** Cambio di qualità a gioco aperto: si rifanno luci, effetti e pelo. */
+function quality(q) { if (q === opt.q || !QUALITY[q]) return; opt.q = q; store.set('q', q); setQ(q); lights(); dressMe(); hero(); for (const b of bears.values()) b.root.removeFromParent(); bears.clear(); for (const m of mons) { m.root.removeFromParent(); m.icon.removeFromParent(); } mons = []; }
+const wide = () => document.documentElement.requestFullscreen?.({ navigationUI: 'hide' }).then(() => navigator.keyboard?.lock?.(['Escape'])).catch(() => { panels.note = 'Qui lo schermo intero non è permesso.'; }); document.addEventListener('fullscreenchange', refresh);
+let pauseT = 0; function setPause(v) { v = v && playing() && !voting(); if (v === paused) return; paused = v; pauseT = performance.now(); $('pause').hidden = !paused; if (conn?.solo) conn.paused = paused; if (paused) { keys.clear(); inp.reset(); voice.hold(false); unlock(); panels.open(); } }
+const resume = () => { setPause(false); lock(true); };
+$('pause').addEventListener('click', async (e) => {
+  if (e.target === $('pause')) return resume(); const b = e.target.closest('button'); if (!b) return; snd.play('tap'); if (b.dataset.do === 'set') return setOpt(b.dataset.v); const p = b.dataset.p;
+  if (p === 'resume') resume(); else if (p === 'skip') { act({ t: 'salta' }); resume(); } else if (p === 'leave') quit(); else if (p === 'lobby') act({ t: 'lobby' }); else if (p === 'invite') copyInvite(meta.code).then(ok => ok ? flash(b, 'Copiato') : (panels.note = invite(meta.code), panels.draw())); else if (p) panels.go(p);
+});
+function invite(c) { return `${location.origin}${location.pathname}?squadra=${c}`; }
+async function copyInvite(c) { try { await navigator.clipboard.writeText(invite(c)); return true; } catch { return false; } }
+$('pause').addEventListener('input', (e) => { const k = e.target.dataset.opt; if (k) { slide(k, e.target.value); const o = e.target.nextElementSibling; if (o?.tagName === 'OUTPUT') o.value = `${Math.round(e.target.value * 100)}%`; } });
+/** Uscita dalla lobby o dai risultati: si chiede conferma solo se c'è qualcuno da lasciare. */
+async function leave() { if (!conn) return; const n = meta?.players.length > 1, boss = meta?.host === myId; if (n && !await ask({ title: 'Lasciare la squadra?', text: boss ? 'Sei il capo: se esci, la squadra si scioglie per tutti.' : 'Gli altri restano. Puoi rientrare con lo stesso codice.', yes: 'Lascia' })) return; quit(); }
+/** Un sito non può chiudere da solo la scheda: si spegne tutto e lo si dice. */
+async function bye() { if (document.fullscreenElement) await document.exitFullscreen().catch(() => {}); window.close(); setTimeout(() => { tune.on = false; heroB?.play('ciao'); ui.go('addio'); }, 120); }
+addEventListener('beforeunload', (e) => { if (conn && (playing() ? !meta.guide : meta?.players.length > 1)) e.preventDefault(); });
 function drawInvite() { const i = social.list.invites[0], el = $('invite'); el.hidden = !i || playing(); if (!el.hidden) el.innerHTML = `<p><b>${esc(i.name)}</b> ti invita in squadra</p><div class="row"><button data-do="joinFriend" data-v="${esc(i.code)}" class="yes">Entra</button><button data-do="dismiss">Non ora</button></div>`; }
 $('invite').addEventListener('click', (e) => { const b = e.target.closest('[data-do]'); if (!b) return; if (b.dataset.do === 'dismiss') social.dismiss(); else ui.h.joinFriend(b.dataset.v); });
-function quit(msg = '') { chat.reset(); conn?.close(); conn = null; meta = snap = role = null; photo.clear(); paused = false; ballot(); ringFx.root.visible = false; $('pause').hidden = $('hud').hidden = true; for (const b of bears.values()) b.root.removeFromParent(); bears.clear(); $('tags').innerHTML = ''; social.ping(); ui.err = msg; ui.view = 'gioca'; document.exitPointerLock?.(); tune.menu(); demo(); ui.go('gioca'); ui.err = msg; ui.draw(); }
+/** ESC, o B sul controller: sempre un passo indietro. */
+function back() {
+  if (paused) { if (!panels.back()) resume(); return; } if (playing()) return setPause(true);
+  if (ui.view === 'addio') return ui.act('stay'); if (ui.view !== 'gioca') return ui.go('gioca'); if (conn && meta) leave();
+}
+function quit(msg = '') { $('ask').open && $('ask').close('no'); if (voice.on) voice.toggleMic(); chat.reset(); conn?.close(); conn = null; meta = snap = role = null; photo.clear(); paused = false; ballot(); ringFx.root.visible = false; $('pause').hidden = $('hud').hidden = true; for (const b of bears.values()) b.root.removeFromParent(); bears.clear(); $('tags').innerHTML = ''; social.ping(); ui.err = msg; ui.view = 'gioca'; unlock(); tune.menu(); demo(); ui.go('gioca'); ui.err = msg; ui.draw(); }
 
 // --------------------------------------------------------------- comandi
-function lock() { if (inp.mode === 'touch') return fullscreen(); if (locked || free || inp.mode === 'pad') return; try { const r = $('view').requestPointerLock?.(); if (r?.catch) r.catch(() => { free = true; }); else if (!$('view').requestPointerLock) free = true; } catch { free = true; } }
-document.addEventListener('pointerlockerror', () => { if (performance.now() - relock > 1500) free = true; }); // in alcuni riquadri il blocco del mouse è vietato
-document.addEventListener('pointerlockchange', () => { const was = locked; locked = document.pointerLockElement === $('view'); if (was && !locked && playing() && !voting()) setPause(true); });
+// Dopo ESC il browser rifiuta di riprendere il mouse per poco più di un secondo, e senza un clic lo rifiuta sempre: si aspetta e si riprova, senza arrendersi.
+let everLocked = false, escT = -9e9, relockT = 0, byMe = false;
+function unlock() { if (document.pointerLockElement) { byMe = true; document.exitPointerLock?.(); } }
+function lock(click = false) {
+  if (inp.mode === 'touch') return fullscreen(); if (locked || free || inp.mode === 'pad') return; clearTimeout(relockT); const left = 1300 - (performance.now() - escT); if (left > 0) { relockT = setTimeout(() => { if (playing() && !paused && !voting()) lock(click); }, left); return; }
+  const no = () => { if (click && !everLocked) free = true; }; try { const r = $('view').requestPointerLock?.(); if (r?.catch) r.catch(no); else if (!$('view').requestPointerLock) free = true; } catch { no(); } // in alcuni riquadri il blocco del mouse è vietato: lì si gioca a mouse libero
+}
+document.addEventListener('pointerlockchange', () => { const was = locked; locked = document.pointerLockElement === $('view'); if (locked) everLocked = true; if (was && !locked) { if (!byMe) escT = performance.now(); byMe = false; if (playing() && !voting()) setPause(true); } });
 let edge = 0, drag = 0, heroYaw = 0;
 addEventListener('mousemove', (e) => { if (!playing() || paused || voting() || inp.mode !== 'mouse' || (!locked && !free)) return; const s = .0023 * opt.sens; me.yaw -= clamp(e.movementX, -90, 90) * s; me.pitch = clamp(me.pitch - e.movementY * s, -1.45, 1.45); const f = e.clientX / innerWidth; edge = free ? (f < .1 ? 1 : f > .9 ? -1 : 0) : 0; });
 addEventListener('pointerdown', (e) => { if (!playing() && !e.target.closest('#panel,#top,#dock')) drag = 1; }); addEventListener('pointerup', () => { drag = 0; }); addEventListener('pointermove', (e) => { if (drag) heroYaw += e.movementX * .01; });
 addEventListener('mouseleave', () => { edge = 0; });
-addEventListener('mousedown', (e) => { if (!playing() || paused || voting() || inp.mode !== 'mouse' || e.target.closest('button')) return; if (!locked && !free) return lock(); if (e.button === 1) { e.preventDefault(); return ping(); } if (!e.button) fire(); });
+addEventListener('mousedown', (e) => { if (!playing() || paused || voting() || inp.mode !== 'mouse' || e.target.closest('button')) return; if (!locked && !free) return lock(true); if (e.button === 1) { e.preventDefault(); return ping(); } if (!e.button) fire(); });
 const fire = () => act({ t: mine()?.a ? 'throw' : 'boo' });
-addEventListener('blur', () => { keys.clear(); inp.reset(); }); document.addEventListener('visibilitychange', () => { if (document.hidden && inp.mode === 'touch' && playing() && !paused) setPause(true); }); addEventListener('contextmenu', (e) => { if (playing()) e.preventDefault(); });
+addEventListener('blur', () => { voice.hold(false); keys.clear(); inp.reset(); }); document.addEventListener('visibilitychange', () => { if (document.hidden && inp.mode === 'touch' && playing() && !paused) setPause(true); }); addEventListener('contextmenu', (e) => { if (playing()) e.preventDefault(); });
 const release = (c) => { keys.delete(c); if (c === 'Tab') bigMap = false; };
-addEventListener('keyup', (e) => release(e.code));
+addEventListener('keyup', (e) => { if (e.code === 'KeyT') voice.hold(false); release(e.code); });
 addEventListener('keydown', (e) => {
-  if (e.code === 'KeyM' && meta && !playing() && !framed && !e.repeat && !/INPUT|SELECT/.test(e.target.tagName)) return void setOpt('mic');
+  const typing = /^(text|password)$/.test(e.target.type); if (e.code === 'KeyT' && voice.ptt && !typing) voice.hold(true);
+  if (e.code === 'Escape' && !playing() && !e.repeat && !document.querySelector('dialog[open]')) return typing ? e.target.blur() : back();
+  if (e.code === 'KeyM' && meta && !playing() && !framed && !e.repeat && !typing) return void mic();
   if (!playing() || e.ctrlKey || e.metaKey || e.altKey) return;
-  if (e.code === 'Escape' && $('bigpic').open) return;
-  if (e.code === 'Escape' || e.code === 'KeyP') { if (!locked || e.code === 'KeyP') { setPause(!paused); if (paused) document.exitPointerLock?.(); } return; }
+  
+  if (e.code === 'Escape' || e.code === 'KeyP') { e.preventDefault(); if (e.repeat || performance.now() - pauseT < 250) return; if (e.code === 'KeyP' && paused) return resume(); if (voting()) return; return back(); }
   if (paused) return; if (/^Arrow|Space|Tab/.test(e.code)) e.preventDefault(); if (!e.repeat) press(e.code);
 });
 /** Un tasto premuto, da tastiera, schermo o controller. */
 function press(c) {
-  if (c === 'KeyP') { setPause(!paused); if (paused) document.exitPointerLock?.(); return; }
+  if (c === 'KeyP') return paused ? resume() : setPause(true);
   if (paused || !playing()) return; if (voting()) return vote.key(c); if (c === 'Map') { bigMap = !bigMap; return; } if (c === 'Fire') return fire(); keys.add(c); if (c === 'Tab') bigMap = true;
   const em = /^Digit([3-6])$/.exec(c), k = em ? { t: 'emote', id: EMOTES[em[1] - 3].id } : { KeyE: { t: 'grab' }, KeyQ: { t: 'drink' }, KeyR: { t: 'use' }, Digit1: { t: 'spell', id: 'luce' }, Digit2: { t: 'spell', id: 'spingi' }, KeyH: { t: 'horn' }, KeyG: role === 'traditore' ? { t: 'sabota' } : null }[c]; if (k) act(k);
-  if (c === 'KeyF') sniff(); if (c === 'KeyV') ping(); if (c === 'KeyM' && !framed) voice.toggleMic().then(m => { if (m) toast(m, 4); });
+  if (c === 'KeyF') sniff(); if (c === 'KeyV') ping(); if (c === 'KeyM' && !framed) mic();
 }
 function fullscreen() { const el = document.documentElement; if (SOLO || document.fullscreenElement || !el.requestFullscreen) return; el.requestFullscreen({ navigationUI: 'hide' }).then(() => screen.orientation?.lock?.('landscape')).catch(() => { /* iPhone: si gioca nella pagina */ }); }
 function ping() { if (target) return act({ t: 'ping', x: target.x, z: target.z, k: target.kind }); const [fx1, fz1] = fwd(me.yaw), far = me.pitch < -.06 ? Math.min(18, me.eye / Math.tan(-me.pitch)) : 18; let d = 1; while (d < far && seesMe(me.x + fx1 * (d + .5), me.z + fz1 * (d + .5))) d += .5; act({ t: 'ping', x: me.x + fx1 * d, z: me.z + fz1 * d }); }
@@ -331,7 +371,7 @@ function control(dt) {
   me.speed = Math.hypot(me.x - ox, me.z - oz) / Math.max(dt, .001); me.sneak = sneak; me.step += cart ? 0 : me.speed * dt; if ((it?.cargo || cart) && me.speed > 1 && Math.random() < dt * me.speed * 1.4) snd.play('ruota', null, { vol: .4 }); if (p.a && me.step > (run ? 2.3 : 1.7)) { me.step = 0; if (!sneak) { snd.play('step', null, { vol: run ? .5 : .28 }); loudness(run ? .6 : .26); if (run) fx.puff(me.x, .1, me.z, 1, '#b7a58a', { alpha: .18 }); } if (it && ITEMS[it.kind].mass === 3 && it.by.length < 2 && brewOf() !== 'gigante') snd.play('scrape', null, { vol: .5 }); }
   loudness(voice.vol * .95); me.noise = Math.max(0, me.noise - dt * .8); pct($('noisebar'), me.noise); const heard = snap.m.some(m => m.k === 'mastro' && m.h), loud = me.noise > .5; $('noise').className = loud || heard ? 'meter loud' : 'meter'; text('noiseword', heard ? 'il Mastro ti cerca' : loud ? 'troppo forte' : me.sneak ? 'in silenzio' : ''); pct($('stam'), me.stam);
 }
-let sendT = 0, heartT = 0, creakT = 9, mapT = 0, exT = 0;
+let shadeN = 0, sendT = 0, heartT = 0, creakT = 9, mapT = 0, exT = 0;
 function view(dt, p) {
   const dr = p.dr / 100, dk = opt.calm ? .3 : 1, k = Math.min(1, me.speed / 3) * (p.a ? 1 : 0), ph = me.step * 3.4;
   me.eye += ((p.down ? .35 : p.a ? (p.ri ? 1.75 : me.sneak ? 1.12 : 1.5) + (p.br === 'gigante' ? .6 : 0) : 1.9) - me.eye) * Math.min(1, dt * 8); me.roll += ((p.down ? 1.1 : Math.sin(t * 1.1) * .2 * dr * dk) - me.roll) * Math.min(1, dt * 6);
@@ -371,8 +411,8 @@ function drawCrew(dt) {
   (snap?.p || []).forEach((p) => {
     const m = meta?.players.find(q => q.id === p.id); if (!m) return; const b = bearFor(p, m), own = p.id === myId, i = meta.players.indexOf(m), y = b.ghost;
     if (!live) { // lobby: tutti in posa davanti al furgone
-      const [sx, sz, ry] = SPOT[i], T = { x: lv.doorX, z: lv.truck.z }, wear = ui.view === 'guardaroba'; b.root.visible = !ui.garage && (!wear || own); b.root.position.set(T.x + (wear ? 0 : sx), 0, T.z + (wear ? SPOT[0][1] : sz)); b.x = b.root.position.x; b.z = b.root.position.z; b.bear.root.scale.setScalar(1); b.bear.root.rotation.set(0, ry + (own ? heroYaw : 0), 0); b.bear.root.visible = true; y.visible = false; b.bear.update(dt, { t, seed: i * 2.1, mug: m.ready, drunk: 0 });
-      if (!wear && !solo()) list.push([b.x, 2.38, b.z, m.name, m.id === meta.host ? 'capo' : m.ready ? 'pronto' : 'si prepara', m.ready || m.id === meta.host, tint(m)]); return;
+      const [sx, sz, ry] = SPOT[i], T = { x: lv.doorX, z: lv.truck.z }, wear = ui.view === 'guardaroba'; b.root.visible = !ui.garage && (!wear || own); b.root.position.set(T.x + (wear ? 0 : sx), 0, T.z + (wear ? SPOT[0][1] : sz)); b.x = b.root.position.x; b.z = b.root.position.z; b.bear.root.scale.setScalar(1); b.bear.root.rotation.set(0, ry + (own ? heroYaw : 0), 0); b.bear.root.visible = true; y.visible = false; b.bear.update(dt, { t, seed: i * 2.1, mug: m.ready, drunk: 0, talk: own ? voice.vol : chat.talk(p.id) });
+      if (!wear && !solo()) list.push([b.x, 2.38, b.z, m.name, (own ? voice.vol : chat.talk(p.id)) > .06 ? 'parla' : m.id === meta.host ? 'capo' : m.ready ? 'pronto' : 'si prepara', m.ready || m.id === meta.host, tint(m)]); return;
     }
     if (p.g && glows[gi]) { const l = glows[gi++]; l.intensity = 40; l.position.set(own ? me.x : b.x, 2.4, own ? me.z : b.z); }
     const ox = b.x, oz = b.z; if (own) { b.x = me.x; b.z = me.z; b.yaw = me.yaw; } else { if (Math.hypot(p.x - b.x, p.z - b.z) > 5) { b.x = p.x; b.z = p.z; } b.x += (p.x - b.x) * k; b.z += (p.z - b.z) * k; b.yaw = lerpA(b.yaw, p.yaw, k); }
@@ -419,8 +459,9 @@ function drawWorld(dt) {
   const near = built.lamps.map(l => [l, Math.hypot(l.x - cam.position.x, l.z - cam.position.z)]).filter(q => q[1] < 28).sort((a, b) => a[1] - b[1]).slice(0, 6).map(q => q[0]);
   for (const l of lamps) if (l.userData.r && !near.includes(l.userData.r)) { l.intensity *= Math.exp(-dt * 7); if (l.intensity < .4) l.userData.r = null; }
   for (const r of near) if (!lamps.some(l => l.userData.r === r)) { const l = lamps.find(l => !l.userData.r); if (l) { l.userData.r = r; l.position.set(r.x, 2.25, r.z); l.intensity = 0; } }
-  for (const l of lamps) { const r = l.userData.r; if (r && near.includes(r)) { const fl = r.flicker && Math.sin(t * 13 + r.ph) + Math.sin(t * 7.3 + r.ph * 2) > 1.35 ? .25 : 1; l.intensity += (10.5 * fl * surprise.power - l.intensity) * Math.min(1, dt * 9); } }
-  if (over) { const r = near[0]; if (r) { over.position.set(r.x, 3.2, r.z); over.target.position.set(r.x, 0, r.z); over.intensity += (16 * surprise.power - over.intensity) * Math.min(1, dt * 4); } else over.intensity = 0; }
+  for (const l of lamps) { const r = l.userData.r; if (r && near.includes(r)) { const fl = r.flicker && Math.sin(t * 13 + r.ph) + Math.sin(t * 7.3 + r.ph * 2) > 1.35 ? .25 : 1; l.intensity += ((r === near[0] && QUALITY[opt.q].lamp ? 6 : 10.5) * fl * surprise.power - l.intensity) * Math.min(1, dt * 9); } }
+  shadeN++; { const r = QUALITY[opt.q].lamp ? near[0] : null; if (r) { over.position.set(r.x, 3.2, r.z); over.target.position.set(r.x, 0, r.z); over.intensity += (22 * surprise.power - over.intensity) * Math.min(1, dt * 4); over.shadow.needsUpdate = shadeN % 2 === 0; } else over.intensity = 0; }
+  { const out = clamp((cam.position.z - D + 3) / 4, 0, 1); moon.intensity = 1.5 * out; if (out > 0 && shadeN % 2) moon.shadow.needsUpdate = true; } // dentro il locale la luna non arriva
   if ((exT -= dt) <= 0) { exT = .14; const T = lv.truck; fx.puff(T.x + 1.75, .35, T.z + 5, 1, '#8f98a8', { size: .3, alpha: .3, up: .35, spread: .15, life: 1.8, grow: 2.4 }); if (snap?.ok && playing()) fx.puff(T.x + (Math.random() - .5) * 3, .2, T.z - 2.6, 1, '#7dffb0', { size: .25, alpha: .5, up: 1.2 }); }
   built.update(dt, t, !!mine()?.held);
 }
@@ -446,12 +487,12 @@ function showroom(dt) {
   torch.position.set(T.x + 3.4, 4.2, T.z - 9.5); torch.target.position.set(T.x, .9, T.z - 3.4); torch.intensity = 15; paws.visible = belly.visible = false; for (const k of ['drunk', 'hurt', 'ghost', 'sip', 'tin']) post[k].value = 0;
 }
 // se il PC fatica, la qualità scende da sola alla prossima apertura
-const perf = { t: 0, n: 0, done: false }; function watch(dt, raw) { if (perf.done || document.hidden || paused || raw > .5) return; perf.t += raw; perf.n++; if (perf.t > 12) { const fps = perf.n / perf.t; if (fps < 34) { renderer.setPixelRatio(renderer.getPixelRatio() * .8); if (opt.q !== 'bassa') { store.set('q', opt.q === 'alta' ? 'media' : 'bassa'); toast('Il gioco va a scatti: dalla prossima apertura uso una grafica più leggera.', 5); } } perf.done = true; } }
+const perf = { t: 0, n: 0, done: false }; function watch(dt, raw) { if (perf.done || document.hidden || paused || raw > .5) return; perf.t += raw; perf.n++; if (perf.t > 12) { const fps = perf.n / perf.t; if (fps < 34) { if (opt.q !== 'bassa') { quality(opt.q === 'alta' ? 'media' : 'bassa'); toast('Il gioco andava a scatti: ho scelto una grafica più leggera. Si cambia nelle Opzioni.', 5); } else soften(); } perf.done = true; } }
 
 let prev = performance.now();
 function frame(now) {
   requestAnimationFrame(frame); const raw = (now - prev) / 1000, dt = Math.min(.05, raw); prev = now; if (!paused || !conn?.solo) t += dt; if (!lv) return;
-  inp.poll(dt); if (toastT > 0 && (toastT -= dt) <= 0) $('toast').classList.remove('on'); voice.update(); pct2('mic', voice.vol); $('mic').classList.toggle('on', voice.on);
+  inp.poll(dt); if (toastT > 0 && (toastT -= dt) <= 0) $('toast').classList.remove('on'); voice.update(); pct2('mic', voice.vol); $('mic').classList.toggle('on', voice.on); panels.meters(raw); $('grab').hidden = !playing() || paused || voting() || inp.mode !== 'mouse' || locked || free;
   chat.update((id) => { const o = playing() && snap?.p.find(p => p.id === id); return o ? { x: o.x, z: o.z, wall: !seesMe(o.x, o.z), drunk: o.dr / 100, ghost: !o.a } : null; }); if (snd.amb) snd.amb.gain.value += ((playing() ? .5 : .1) - snd.amb.gain.value) * .02; post.t.value = t; makeGhost.t.value = t;
   tune.update(raw, playing() && snap && !(paused && conn?.solo) ? mood(snap, { id: myId, x: me.x, z: me.z }, { mode: mode(), guide: meta.guide, jukebox: jukebox(), arena: inArena(), talk: Math.max(0, ...snap.p.filter(p => p.id !== myId).map(p => p.v)) * 2 }) : null);
   const p = mine(), live = playing() && p; if (live) { heroB.root.visible = false; cast.forEach(b => { b.root.visible = false; }); } else { setTarget(null); glint.visible = false; }

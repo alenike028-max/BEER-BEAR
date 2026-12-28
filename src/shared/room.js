@@ -113,6 +113,9 @@ export class Room {
       case 'mode':
         if (id !== this.host || playing || this.day || this.lesson || this.phase === 'shop' || !Object.hasOwn(K.MODES, m.v) || m.v === this.mode) return;
         this.mode = m.v; this.from = 1; this.phase = 'lobby'; this.result = null; this.resetRun(); this.newLevel(); this.all(this.levelMsg()); return this.meta();
+      case 'lobby': // il capo riporta tutti alla lobby senza sciogliere la squadra
+        if (id !== this.host || !playing || this.day || this.lesson) return;
+        this.phase = 'lobby'; this.result = null; this.resetRun(); this.newLevel(); this.all(this.levelMsg()); return this.meta();
       case 'team': if (playing || this.mode !== 'duello' || [...this.players.values()].filter(o => o.team !== p.team).length > 2) return; p.team = 1 - p.team; return this.meta();
       case 'vota': return playing && Modes.ballot(this, p, m.id ?? null);
       case 'sabota': return playing && Modes.sabotage(this, p);

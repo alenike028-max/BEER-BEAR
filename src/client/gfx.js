@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { Pass, FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
@@ -8,9 +9,9 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { furQuality } from './parts.js';
 
 const FINAL = {
-  uniforms: { tDiffuse: { value: null }, t: { value: 0 }, drunk: { value: 0 }, hurt: { value: 0 }, ghost: { value: 0 }, sip: { value: 0 }, asp: { value: 1.7 }, tin: { value: 0 }, tint: { value: new THREE.Color('#000') } },
+  uniforms: { tDiffuse: { value: null }, t: { value: 0 }, drunk: { value: 0 }, hurt: { value: 0 }, ghost: { value: 0 }, sip: { value: 0 }, asp: { value: 1.7 }, px: { value: new THREE.Vector2() }, crisp: { value: .3 }, tin: { value: 0 }, tint: { value: new THREE.Color('#000') } },
   vertexShader: 'varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
-  fragmentShader: `varying vec2 vUv;uniform sampler2D tDiffuse;uniform float t,drunk,hurt,ghost,sip,asp,tin;uniform vec3 tint;
+  fragmentShader: `varying vec2 vUv;uniform sampler2D tDiffuse;uniform float t,drunk,hurt,ghost,sip,asp,tin;uniform vec3 tint;uniform vec2 px;uniform float crisp;
   float h(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
   vec3 S(vec2 u,vec2 c){return vec3(texture2D(tDiffuse,u+c).r,texture2D(tDiffuse,u).g,texture2D(tDiffuse,u-c).b);}
   void main(){
@@ -20,6 +21,8 @@ const FINAL = {
     vec2 c=q*r2*(.004+drunk*.03+hurt*.03);
     float dbl=smoothstep(.25,.75,drunk);vec2 d=dbl*.022*vec2(sin(t*.9),cos(t*.7)*.5);
     vec3 a=S(u,c);if(dbl>.01)a=mix(a,(S(u+d,c)+S(u-d,c))*.5,dbl);
+    // contorni più nitidi: si toglie la media dei vicini
+    if(crisp>.01&&dbl<.01){vec3 m=(texture2D(tDiffuse,u+vec2(px.x,0.)).rgb+texture2D(tDiffuse,u-vec2(px.x,0.)).rgb+texture2D(tDiffuse,u+vec2(0.,px.y)).rgb+texture2D(tDiffuse,u-vec2(0.,px.y)).rgb)*.25;a=max(a+clamp((a-m)*crisp,-.09,.09),0.);}
     // birra che sale davanti agli occhi a ogni sorso
     if(sip>.001){float top=sip*1.15-.12+sin(u.x*9.+t*5.)*.012+sin(u.x*21.-t*7.)*.006,k=smoothstep(top,top-.01,vUv.y),f=smoothstep(top+.0,top-.012,vUv.y)*smoothstep(top-.1,top-.05,vUv.y);
       vec2 g=vec2(vUv.x*asp*16.,vUv.y*16.-t*4.),i=floor(g);float b=smoothstep(.3,.22,length(fract(g)-.5+(h(i)-.5)*.4))*step(.78,h(i+3.));
@@ -34,20 +37,50 @@ const FINAL = {
     a+=(h(vUv*917.+fract(t))-.5)*.026;
     gl_FragColor=vec4(a,1.);}`,
 };
-export const QUALITY = { bassa: { pr: 1, shells: 6, bloom: false, aa: 0, shadow: 512, lamp: false }, media: { pr: 1.25, shells: 10, bloom: true, aa: 2, shadow: 1024, lamp: false }, alta: { pr: 1.75, shells: 15, bloom: true, aa: 4, shadow: 2048, lamp: true } };
+export const QUALITY = { bassa: { pr: 1, shells: 6, bloom: false, aa: 0, shadow: 512, lamp: 0, moon: 0, ao: 0 }, media: { pr: 1.25, shells: 10, bloom: true, aa: 2, shadow: 1024, lamp: 512, moon: 1024, ao: 8 }, alta: { pr: 1.75, shells: 15, bloom: true, aa: 4, shadow: 2048, lamp: 1024, moon: 2048, ao: 14 } };
+
+const VS = 'varying vec2 vUv;void main(){vUv=uv;gl_Position=vec4(position.xy,0.,1.);}';
+const full = (fragmentShader, uniforms, defines = {}) => new THREE.ShaderMaterial({ vertexShader: VS, fragmentShader, uniforms, defines, depthTest: false, depthWrite: false });
+/** Disegna la scena e scurisce gli angoli dove la luce fatica ad arrivare (occlusione ambientale a mezza risoluzione). */
+class ScenePass extends Pass {
+  constructor(scene, cam, q) {
+    super(); this.needsSwap = false; this.scene = scene; this.cam = cam; this.rt = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: q.aa, depthTexture: new THREE.DepthTexture(4, 4, THREE.UnsignedIntType) });
+    const half = () => new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, depthBuffer: false }); this.a = half(); this.b = half(); this.u = { d: { value: this.rt.depthTexture }, k: { value: new THREE.Vector4() }, px: { value: new THREE.Vector2() } };
+    this.ao = full(`varying vec2 vUv;uniform sampler2D d;uniform vec4 k;uniform vec2 px;
+      float Z(vec2 u){return k.z*k.w/(k.w-texture2D(d,u).r*(k.w-k.z));}
+      vec3 V(vec2 u){float z=Z(u);return vec3((u*2.-1.)*k.xy*z,-z);}
+      void main(){vec3 p=V(vUv);float z=-p.z;if(z>34.){gl_FragColor=vec4(1.,z,0.,1.);return;}
+        vec3 r=V(vUv+vec2(px.x,0.))-p,l=p-V(vUv-vec2(px.x,0.)),t=V(vUv+vec2(0.,px.y))-p,b=p-V(vUv-vec2(0.,px.y));
+        vec3 n=normalize(cross(abs(r.z)<abs(l.z)?r:l,abs(t.z)<abs(b.z)?t:b));
+        float ph=fract(52.9829*fract(dot(floor(gl_FragCoord.xy),vec2(.06711,.00584))))*6.2832,R=.7,s=0.,rad=min(R/(k.y*z)*.5,.16);
+        for(int i=0;i<N;i++){float f=(float(i)+.5)/float(N),a=ph+float(i)*2.39996;vec2 o=vec2(cos(a)*k.y/k.x,sin(a))*sqrt(f)*rad;vec3 v=V(vUv+o)-p;float L=length(v);s+=max(0.,dot(n,v)/(L+.0001)-.12)*smoothstep(R*1.5,R*.3,L);}
+        gl_FragColor=vec4(max(0.,1.-s/float(N)*2.1),z,0.,1.);}`, this.u, { N: q.ao });
+    this.blur = full(`varying vec2 vUv;uniform sampler2D s;uniform vec2 px;void main(){vec2 c=texture2D(s,vUv).rg;float a=0.,w=0.;for(int x=-2;x<2;x++)for(int y=-2;y<2;y++){vec2 v=texture2D(s,vUv+(vec2(x,y)+.5)*px).rg;float q=max(.001,1.-abs(v.g-c.g)/(.04*c.g+.03));a+=v.r*q;w+=q;}gl_FragColor=vec4(a/w,c.g,0.,1.);}`, { s: { value: this.a.texture }, px: this.u.px });
+    this.mix = full(`varying vec2 vUv;uniform sampler2D c,s;void main(){vec4 a=texture2D(c,vUv);vec2 o=texture2D(s,vUv).rg;float l=dot(a.rgb,vec3(.3,.59,.11));float k=(1.-smoothstep(.7,1.6,l))*(1.-smoothstep(16.,32.,o.g));gl_FragColor=vec4(a.rgb*mix(vec3(1.),pow(vec3(o.r),vec3(1.25,1.4,1.5)),k),1.);}`, { c: { value: this.rt.texture }, s: { value: this.b.texture } });
+    this.fsq = new FullScreenQuad(this.ao);
+  }
+  setSize(w, h) { this.rt.setSize(w, h); const a = Math.max(1, w >> 1), b = Math.max(1, h >> 1); this.a.setSize(a, b); this.b.setSize(a, b); this.u.px.value.set(1 / a, 1 / b); }
+  render(r, _, out) {
+    const c = this.cam, y = Math.tan(c.fov * Math.PI / 360); this.u.k.value.set(y * c.aspect, y, c.near, c.far); r.setRenderTarget(this.rt); r.clear(); r.render(this.scene, c);
+    for (const [m, t] of [[this.ao, this.a], [this.blur, this.b], [this.mix, out]]) { this.fsq.material = m; r.setRenderTarget(t); this.fsq.render(r); }
+  }
+  dispose() { this.rt.depthTexture.dispose(); this.rt.dispose(); this.a.dispose(); this.b.dispose(); this.ao.dispose(); this.blur.dispose(); this.mix.dispose(); this.fsq.dispose(); }
+}
 
 export function makeGfx(canvas, quality) {
-  const q = QUALITY[quality], renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
+  let q = QUALITY[quality], scale = 1; const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.08;
-  furQuality.shells = q.shells;
   const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(74, 1, .05, 220); scene.fog = new THREE.Fog('#14203a', 14, 66); scene.background = new THREE.Color('#0b1428'); scene.add(cam);
   const pm = new THREE.PMREMGenerator(renderer); scene.environment = pm.fromScene(new RoomEnvironment(), .04).texture; scene.environmentIntensity = .22; pm.dispose();
-  const comp = new EffectComposer(renderer, new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: q.aa })); comp.addPass(new RenderPass(scene, cam));
-  let bloom = null; if (q.bloom) comp.addPass(bloom = new UnrealBloomPass(new THREE.Vector2(4, 4), .26, .5, 1.35)); comp.addPass(new OutputPass());
-  const fin = new ShaderPass(FINAL); comp.addPass(fin);
-  const resize = () => { const w = innerWidth, h = innerHeight; renderer.setPixelRatio(Math.min(devicePixelRatio, q.pr)); renderer.setSize(w, h, false); comp.setPixelRatio(renderer.getPixelRatio()); comp.setSize(w, h); cam.aspect = w / h; cam.updateProjectionMatrix(); fin.uniforms.asp.value = w / h; };
-  addEventListener('resize', resize); resize();
-  return { renderer, scene, cam, q, post: fin.uniforms, render: () => comp.render(), resize };
+  let comp = null; const fin = new ShaderPass(FINAL);
+  const resize = () => { const w = innerWidth, h = innerHeight; renderer.setPixelRatio(Math.min(devicePixelRatio, q.pr) * scale); renderer.setSize(w, h, false); comp.setPixelRatio(renderer.getPixelRatio()); comp.setSize(w, h); cam.aspect = w / h; cam.updateProjectionMatrix(); fin.uniforms.asp.value = w / h; const p = renderer.getPixelRatio(); fin.uniforms.px.value.set(1 / (w * p), 1 / (h * p)); };
+  const build = () => {
+    furQuality.shells = q.shells; if (comp) { for (const p of comp.passes) if (p !== fin) p.dispose?.(); comp.dispose(); }
+    comp = new EffectComposer(renderer, new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: q.ao ? 0 : q.aa })); comp.addPass(q.ao ? new ScenePass(scene, cam, q) : new RenderPass(scene, cam));
+    if (q.bloom) comp.addPass(new UnrealBloomPass(new THREE.Vector2(4, 4), .3, .55, 1.3)); comp.addPass(new OutputPass()); comp.addPass(fin); resize();
+  };
+  addEventListener('resize', resize); build();
+  return { renderer, scene, cam, post: fin.uniforms, render: () => comp.render(), resize, set(name) { q = QUALITY[name]; scale = 1; build(); }, soften() { scale = .8; resize(); } };
 }
 /** Ritratti dei mostri per le schede: un piccolo render a parte, una volta sola. */
 export function portraits(make, kinds) {
