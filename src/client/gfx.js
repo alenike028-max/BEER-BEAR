@@ -38,7 +38,7 @@ const FINAL = {
     a+=(h(vUv*917.+fract(t))-.5)*(.032-.02*smoothstep(.0,.6,l));
     gl_FragColor=vec4(a,1.);}`,
 };
-export const QUALITY = { bassa: { pr: 1, shells: 6, bloom: false, aa: 0, shadow: 512, lamp: 0, moon: 0, ao: 0 }, media: { pr: 1.25, shells: 10, bloom: true, aa: 2, shadow: 1024, lamp: 512, moon: 1024, ao: 8 }, alta: { pr: 1.75, shells: 15, bloom: true, aa: 4, shadow: 2048, lamp: 1024, moon: 2048, ao: 14 } };
+export const QUALITY = { bassa: { pr: 1, lights: 3, shells: 6, bloom: false, aa: 0, shadow: 512, lamp: 0, moon: 0, ao: 0 }, media: { pr: 1.25, lights: 4, shells: 10, bloom: true, aa: 2, shadow: 1024, lamp: 512, moon: 1024, ao: 8 }, alta: { pr: 1.75, lights: 6, shells: 15, bloom: true, aa: 4, shadow: 2048, lamp: 1024, moon: 2048, ao: 14 } };
 
 const VS = 'varying vec2 vUv;void main(){vUv=uv;gl_Position=vec4(position.xy,0.,1.);}';
 const full = (fragmentShader, uniforms, defines = {}) => new THREE.ShaderMaterial({ vertexShader: VS, fragmentShader, uniforms, defines, depthTest: false, depthWrite: false });
@@ -81,7 +81,7 @@ export function makeGfx(canvas, quality) {
     if (q.bloom) comp.addPass(new UnrealBloomPass(new THREE.Vector2(4, 4), .3, .55, 1.3)); comp.addPass(new OutputPass()); comp.addPass(fin); resize();
   };
   addEventListener('resize', resize); build();
-  return { renderer, scene, cam, post: fin.uniforms, render: () => comp.render(), resize, set(name) { q = QUALITY[name]; scale = 1; build(); }, soften() { scale = .8; resize(); } };
+  return { renderer, scene, cam, post: fin.uniforms, render: () => comp.render(), resize, set(name) { q = QUALITY[name]; scale = 1; build(); }, get scale() { return scale; }, setScale(k) { if (Math.abs(k - scale) < .01) return; scale = k; resize(); } };
 }
 const idle = () => new Promise(r => setTimeout(() => (window.requestIdleCallback || setTimeout)(r, window.requestIdleCallback ? { timeout: 1500 } : 60), 250));
 /** Ritratti dei mostri per le schede: uno alla volta, nei momenti liberi, così il menu non si blocca. */

@@ -44,7 +44,7 @@ const lerpA = (a, b, k) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * k,
 const opt = { q: QUALITY[store.get('q')] ? store.get('q') : matchMedia('(hover: none) and (pointer: coarse)').matches ? 'bassa' : 'media', sens: clamp(Number(store.get('sens')) || 1, .3, 2.5), calm: store.get('calm') ? store.get('calm') === '1' : matchMedia('(prefers-reduced-motion: reduce)').matches };
 
 // --------------------------------------------------------------- scena
-const { renderer, scene, cam, post, render, resize, set: setQ, soften } = makeGfx($('view'), opt.q);
+const gfx = makeGfx($('view'), opt.q), { renderer, scene, cam, post, render, resize, set: setQ } = gfx;
 const hemi = new THREE.HemisphereLight('#76899a', '#1c1814', .24); scene.add(hemi);
 const spot = (int, shadow, size) => { const l = new THREE.SpotLight('#fff1da', int, 34, .56, .6, 1.05); l.castShadow = shadow; if (shadow) { l.shadow.mapSize.set(size, size); l.shadow.bias = -.0005; l.shadow.normalBias = .03; l.shadow.camera.near = .25; l.shadow.radius = 3; } scene.add(l, l.target); return l; };
 /** Il fascio di una torcia vera: centro caldo, anelli e bordo irregolare. */
@@ -53,11 +53,12 @@ const torch = spot(12, true, 512), others = [spot(0), spot(0), spot(0)];
 // la lampada più vicina e la luna fanno ombra: danno peso a mobili, orsi e furgone
 const over = spot(0, true, 512); over.angle = 1.15; over.penumbra = .9; over.distance = 12; over.shadow.autoUpdate = false;
 const moon = new THREE.DirectionalLight('#9dbcff', 0); moon.castShadow = true; moon.shadow.autoUpdate = false; moon.shadow.bias = -.0006; moon.shadow.normalBias = .05; moon.shadow.radius = 4; Object.assign(moon.shadow.camera, { left: -15, right: 15, top: 15, bottom: -15, near: 1, far: 60 }); scene.add(moon, moon.target);
-function lights() { const Q = QUALITY[opt.q]; for (const [l, n] of [[torch, Q.shadow], [over, Q.lamp || 512], [moon, Q.moon || 512]]) if (l.shadow.mapSize.x !== n) { l.shadow.mapSize.set(n, n); l.shadow.map?.dispose(); l.shadow.map = null; l.shadow.needsUpdate = true; } over.castShadow = !!Q.lamp; moon.castShadow = !!Q.moon; }
-lights(); torch.map = cookie;
+function lights() { const Q = QUALITY[opt.q]; for (const [l, n] of [[torch, Q.shadow], [over, Q.lamp || 512], [moon, Q.moon || 512]]) if (l.shadow.mapSize.x !== n) { l.shadow.mapSize.set(n, n); l.shadow.map?.dispose(); l.shadow.map = null; l.shadow.needsUpdate = true; } over.visible = !!Q.lamp; rim.visible = opt.q !== 'bassa'; lamps.forEach((l, i) => { l.visible = i < Q.lights; if (!l.visible) { l.intensity = 0; l.userData.r = null; } }); over.castShadow = !!Q.lamp; moon.castShadow = !!Q.moon; }
+torch.map = cookie;
 const lamps = Array.from({ length: 6 }, () => { const l = new THREE.PointLight('#fff', 0, 13, 1); scene.add(l); return l; });
 const yardL = [-1, 1].map(() => { const l = new THREE.PointLight('#ffb266', 26, 22, 1.5); scene.add(l); return l; });
 const rim = new THREE.DirectionalLight('#7f97a8', .1); rim.position.set(12, 20, 16); scene.add(rim);
+lights();
 const glows = [0, 1].map(() => { const l = new THREE.PointLight('#fff4c8', 0, 20, 1); scene.add(l); return l; });
 const fx = new Fx(scene), snd = new Sound(), puds = new Puddles(scene), map = new MapView(), surprise = new Surprise(scene), bossFx = new BossFx(scene), ringFx = new RingFx(scene), patrons = new Patrons(scene), photo = new Photo({ renderer, scene, torch, resize, done: () => ui.draw() });
 // luccichio sugli oggetti da prendere: ambra la birra, verde acqua i valori
@@ -439,7 +440,7 @@ function drawCrew(dt) {
       const [sx, sz, ry] = SPOT[i], T = { x: lv.doorX, z: lv.truck.z }, wear = ui.view === 'guardaroba'; b.root.visible = !ui.garage && (!wear || own); b.root.position.set(T.x + (wear ? 0 : sx), 0, T.z + (wear ? SPOT[0][1] : sz)); b.x = b.root.position.x; b.z = b.root.position.z; b.bear.root.scale.setScalar(1); b.bear.root.rotation.set(0, ry + (own ? heroYaw : 0), 0); b.bear.root.visible = true; y.visible = false; b.bear.update(dt, { t, seed: i * 2.1, mug: m.ready, drunk: 0, talk: own ? voice.vol : chat.talk(p.id) });
       if (!wear && !solo()) list.push([b.x, 2.38, b.z, m.name, (own ? voice.vol : chat.talk(p.id)) > .06 ? 'parla' : m.id === meta.host ? 'capo' : m.ready ? 'pronto' : 'si prepara', m.ready || m.id === meta.host, tint(m)]); return;
     }
-    if (p.g && glows[gi]) { const l = glows[gi++]; l.intensity = 40; l.position.set(own ? me.x : b.x, 2.4, own ? me.z : b.z); }
+    if (p.g && glows[gi]) { const l = glows[gi++]; l.intensity = 40; l.color.set('#fff4c8'); l.position.set(own ? me.x : b.x, 2.4, own ? me.z : b.z); }
     const ox = b.x, oz = b.z; if (own) { b.x = me.x; b.z = me.z; b.yaw = me.yaw; } else { if (Math.hypot(p.x - b.x, p.z - b.z) > 5) { b.x = p.x; b.z = p.z; } b.x += (p.x - b.x) * k; b.z += (p.z - b.z) * k; b.yaw = lerpA(b.yaw, p.yaw, k); }
     b.sp = b.sp * .8 + Math.hypot(b.x - ox, b.z - oz) / Math.max(dt, .001) * .2; b.root.visible = !own || third > .15; b.lift = (b.lift || 0) + ((p.gr?.[2] || 0) - (b.lift || 0)) * k; { const h = p.gr && holder(p); if (h) b.yaw = Math.atan2(-(h.x - b.x), -(h.z - b.z)) + (p.gr[0] === 'porta' ? Math.PI : 0); } b.root.position.set(b.x, p.ri ? .42 : b.lift, b.z); b.bear.root.rotation.y = y.rotation.y = b.yaw; b.bear.root.scale.addScalar(((p.a && p.br === 'gigante' ? 1.32 : 1) - b.bear.root.scale.x) * Math.min(1, dt * 6)); b.bear.root.visible = p.a; y.visible = !p.a; y.position.y = .15 + Math.sin(t * 2.2) * .12;
     if (own && !b.root.visible && !b.bear.acting) return; const h = items.get(p.held); b.bear.update(dt, { speed: b.sp, hold: !!h, heavy: h && ITEMS[h.kind].mass === 3, down: p.down, grip: p.gr?.[0], drunk: p.dr, pitch: p.pitch, talk: p.v, sneak: p.sn, t, seed: i }); if (own) return;
@@ -457,6 +458,20 @@ const holder = (p) => { const i = p.gr?.[1] ?? -1; return i < 0 ? null : i >= 10
 /** Che cosa sta facendo il mostro più vicino, in due parole. */
 function menace() { const gr = mine()?.gr; if (gr && HELP[gr[0]]) return `${HELP[gr[0]]}. ${inp.mode === 'touch' ? 'Tocca Panciata a ripetizione!' : inp.mode === 'pad' ? 'Premi RT a ripetizione!' : 'Clicca a ripetizione!'}`; let best = null, bd = 17; for (const m of snap.m) { if (m.b || m.f) continue; const d = Math.hypot(m.x - me.x, m.z - me.z), v = m.w ? 'Sta per colpire' : m.st ? '' : m.h && m.k === 'gnomo' && m.seen ? 'Non smettere di guardarlo' : m.h ? 'Ti ha trovato' : m.c ? 'Ti sta derubando' : ''; if (v && d < bd) { bd = d; best = v; } } return best || ''; }
 const xray = new XRay(), GLINT = Object.fromEntries(Object.entries(BREWS).map(([k, w]) => [k, new THREE.Color(w.color).toArray()]));
+/** Prima di disegnare: via le stanze dietro i muri, e chi ci sta dentro. Con i Raggi X restano oggetti e mostri. */
+const tiny = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType });
+let warm = null, warmed = 0; // a ogni locale nuovo: un'immagine con tutto acceso, così nessuna stanza dà uno scatto la prima volta che la si vede
+function cull(live) {
+  const w = live ? 2 : 1; if (warm !== built || w > warmed) { // due volte: appena c'è il locale, e quando ci sono anche mostri, clienti e oggetti
+    warm = built; warmed = w; built.look(0, 0, 0, true); const cut = [], off = []; scene.traverse(o => { if (o.isLight) return; if (o.frustumCulled) { o.frustumCulled = false; cut.push(o); } if (!o.visible) { o.visible = true; off.push(o); } });
+    renderer.setRenderTarget(tiny); renderer.render(scene, cam); renderer.setRenderTarget(null); cut.forEach(o => { o.frustumCulled = true; }); off.forEach(o => { o.visible = false; });
+  }
+  built.look(cam.position.x, cam.position.z, cam.position.z > D ? 40 : 31); if (!live || brewOf() === 'raggi') return;
+  const v = cam.getWorldDirection(lookV), far = (o) => { const x = o.position.x, z = o.position.z, dx = x - cam.position.x, dz = z - cam.position.z; return !built.sees(x, z) || dx * dx + dz * dz > 25 && dx * v.x + dz * v.z < -3; };
+  for (const it of items.values()) if (it.obj.visible && !it.by.includes(myId) && far(it.obj)) it.obj.visible = it.sh.visible = false;
+  for (const m of mons) if (m && far(m.root)) m.root.visible = false; for (const g of patrons.map.values()) g.root.visible = !far(g.root); for (const [id, b] of bears) if (id !== myId && far(b.root)) b.root.visible = false;
+}
+const lookV = new THREE.Vector3();
 function seeThrough() { // solo chi è vicino e coperto da un muro
   if (!playing() || brewOf() !== 'raggi') return xray.show([]); const near = (o, d) => Math.hypot(o.position.x - me.x, o.position.z - me.z) < d && !seesMe(o.position.x, o.position.z);
   xray.show([...mons.filter(m => m && near(m.root, 34)).map(m => [m.root, '#ff4a36']), ...[...patrons.map.values()].filter(g => near(g.root, 34)).map(g => [g.root, '#8fe8ff']), ...[...bears].filter(([id, b]) => id !== myId && b.bear.root.visible && near(b.root, 40)).map(([, b]) => [b.bear.root, '#4dffa6']), ...[...items.values()].filter(i => !i.loaded && !i.cart && !i.by.includes(myId) && near(i.obj, 22)).map(i => [i.obj, BREWS[i.kind]?.color || (i.litres ? '#ffb52e' : '#35e0ff')])]);
@@ -481,11 +496,12 @@ function drawWorld(dt) {
   { const i = snap && playing() ? snap.m.findIndex(m => m.b) : -1; bossFx.update(dt, t, i < 0 ? null : snap.m[i], mons[i]?.root, lv.colliders, fx, snd); }
   patrons.update(dt, t, playing() ? snap?.cl : null, cam, fx);
   ringFx.update(dt, t, playing() ? snap?.ri : 0, lv.arena, fx); if (role && !snap?.vo) sabo = Math.max(0, sabo - dt);
-  surprise.update(dt, t, playing() ? snap?.fx : null, snd, fx); built.power(surprise.power); { const o = clamp((cam.position.z - D + 1) / 5, 0, 1); hemi.intensity = (.34 + o * .36) * (.5 + .5 * surprise.power); scene.fog.near = 2 + o * 8; scene.fog.far = 27 + o * 55; }
+  surprise.update(dt, t, playing() ? snap?.fx : null, snd, fx, glows[1]); built.power(surprise.power); { const o = clamp((cam.position.z - D + 1) / 5, 0, 1); hemi.intensity = (.34 + o * .36) * (.5 + .5 * surprise.power); scene.fog.near = 2 + o * 8; scene.fog.far = 27 + o * 55; }
   // sei luci vere, assegnate alle lampade più vicine
-  const near = built.lamps.map(l => [l, Math.hypot(l.x - cam.position.x, l.z - cam.position.z)]).filter(q => q[1] < 28).sort((a, b) => a[1] - b[1]).slice(0, 6).map(q => q[0]);
+  others.forEach((l, i) => { l.visible = i < (meta?.players.length || 1) - 1; }); const pool = lamps.filter(l => l.visible);
+  const near = built.lamps.filter(l => built.lit(l.r)).map(l => [l, Math.hypot(l.x - cam.position.x, l.z - cam.position.z)]).filter(q => q[1] < 28).sort((a, b) => a[1] - b[1]).slice(0, pool.length).map(q => q[0]);
   for (const l of lamps) if (l.userData.r && !near.includes(l.userData.r)) { l.intensity *= Math.exp(-dt * 7); if (l.intensity < .4) l.userData.r = null; }
-  for (const r of near) if (!lamps.some(l => l.userData.r === r)) { const l = lamps.find(l => !l.userData.r); if (l) { l.userData.r = r; l.position.set(r.x, 2.25, r.z); l.intensity = 0; } }
+  for (const r of near) if (!pool.some(l => l.userData.r === r)) { const l = pool.find(l => !l.userData.r); if (l) { l.userData.r = r; l.position.set(r.x, 2.25, r.z); l.intensity = 0; } }
   for (const l of lamps) { const r = l.userData.r; if (r && near.includes(r)) { const fl = r.flicker && Math.sin(t * 13 + r.ph) + Math.sin(t * 7.3 + r.ph * 2) > 1.35 ? .25 : 1; l.intensity += ((r === near[0] && QUALITY[opt.q].lamp ? 2 : 4.6) * fl * surprise.power - l.intensity) * Math.min(1, dt * 9); } }
   shadeN++; { const r = QUALITY[opt.q].lamp ? near[0] : null; if (r) { over.position.set(r.x, 3.2, r.z); over.target.position.set(r.x, 0, r.z); over.intensity += (11 * (Math.sin(t * 17 + r.ph) + Math.sin(t * 6.1 + r.ph * 3) > 1.72 ? .15 : 1) * surprise.power - over.intensity) * Math.min(1, dt * 4); over.shadow.needsUpdate = shadeN % 2 === 0; } else over.intensity = 0; }
   { const out = clamp((cam.position.z - D + 3) / 4, 0, 1); moon.intensity = .85 * out; if (out > 0 && shadeN % 2) moon.shadow.needsUpdate = true; } // dentro il locale la luna non arriva
@@ -516,7 +532,15 @@ function showroom(dt) {
   torch.position.set(T.x + 3.4, 4.2, T.z - 9.5); torch.target.position.set(T.x, .9, T.z - 3.4); torch.intensity = 30; paws.visible = belly.visible = false; for (const k of ['drunk', 'hurt', 'ghost', 'sip', 'tin', 'dark']) post[k].value = 0;
 }
 // se il PC fatica, la qualità scende da sola alla prossima apertura
-const perf = { t: 0, n: 0, done: false }; function watch(dt, raw) { if (perf.done || document.hidden || paused || raw > .5) return; perf.t += raw; perf.n++; if (perf.t > 12) { const fps = perf.n / perf.t; if (fps < 34) { if (opt.q !== 'bassa') { quality(opt.q === 'alta' ? 'media' : 'bassa'); toast('Il gioco andava a scatti: ho scelto una grafica più leggera. Si cambia nelle Opzioni.', 5); } else soften(); } perf.done = true; } }
+/** Tiene il gioco fluido: prima abbassa la risoluzione a piccoli passi, poi la qualità. Quando c'è margine, la rialza. */
+const perf = { t: 0, n: 0, ok: 0, low: 0, up: 1 };
+function watch(raw) {
+  if (document.hidden || paused || raw > .5) return; perf.t += raw; perf.n++; if (perf.t < 2.5) return; const fps = perf.n / perf.t, k = gfx.scale; perf.t = perf.n = 0;
+  if (fps < 44) {
+    perf.ok = 0; if (k > .62) { gfx.setScale(Math.max(.6, k - (fps < 28 ? .2 : .1))); perf.up = Math.min(8, perf.up * 2); }
+    else if (fps < 32 && ++perf.low > 2 && opt.q !== 'bassa') { perf.low = 0; quality(opt.q === 'alta' ? 'media' : 'bassa'); toast('Il gioco andava a scatti: ho scelto una grafica più leggera. Si cambia nelle Opzioni.', 5); }
+  } else { perf.low = 0; if (fps > 56 && k < 1 && ++perf.ok >= 4 * perf.up) { perf.ok = 0; gfx.setScale(Math.min(1, k + .1)); } }
+}
 
 let prev = performance.now();
 function frame(now) {
@@ -525,9 +549,9 @@ function frame(now) {
   chat.update((id) => { const o = playing() && snap?.p.find(p => p.id === id); return o ? { x: o.x, z: o.z, wall: !seesMe(o.x, o.z), drunk: o.dr / 100, ghost: !o.a } : null; }); if (snd.amb) { snd.amb.gain.value += ((playing() ? .5 : .1) - snd.amb.gain.value) * .02; const r = playing() && built?.room(me.x, me.z); snd.where(!r, r ? 1.15 : .8, meta?.players.some(q => q.id !== myId && chat.talk(q.id) > .12)); } post.t.value = t; makeGhost.t.value = t;
   tune.update(raw, playing() && snap && !(paused && conn?.solo) ? mood(snap, { id: myId, x: me.x, z: me.z }, { mode: mode(), guide: meta.guide, jukebox: jukebox(), arena: inArena(), talk: Math.max(0, ...snap.p.filter(p => p.id !== myId).map(p => p.v)) * 2 }) : null);
   const p = mine(), live = playing() && p; if (live) { heroB.root.visible = false; cast.forEach(b => { b.root.visible = false; }); } else { setTarget(null); glint.visible = false; }
-  if (live) { glint.visible = true; watch(dt, raw); control(dt); if ((sendT -= dt) <= 0) { sendT = .045; act({ t: 'in', x: me.x, z: me.z, yaw: me.yaw, pitch: me.pitch, sneak: me.sneak, vol: voice.vol }); } view(dt, p); prompt(p); introduce(dt); } else showroom(dt);
-  dressTrucks(); drawCrew(dt); drawWorld(dt); if (photo.due && !live) { try { photo.shoot({ lv, low: opt.q === 'bassa', hide: [heroB.root, ...cast.map(b => b.root), ...[...bears.values()].map(b => b.root), ...mons.filter(Boolean).map(m => m.root), paws, belly, glint] }); } catch (e) { console.warn(e); photo.clear(); ui.draw(); } }
-  seeThrough(); puds.update(dt); fx.update(dt, t, cam.position); render();
+  if (live) { glint.visible = true; watch(raw); control(dt); if ((sendT -= dt) <= 0) { sendT = .045; act({ t: 'in', x: me.x, z: me.z, yaw: me.yaw, pitch: me.pitch, sneak: me.sneak, vol: voice.vol }); } view(dt, p); prompt(p); introduce(dt); } else showroom(dt);
+  dressTrucks(); drawCrew(dt); drawWorld(dt); if (photo.due && !live) { try { built.look(lv.doorX, D + 4, 40); photo.shoot({ lv, low: opt.q === 'bassa', hide: [heroB.root, ...cast.map(b => b.root), ...[...bears.values()].map(b => b.root), ...mons.filter(Boolean).map(m => m.root), paws, belly, glint] }); } catch (e) { console.warn(e); photo.clear(); ui.draw(); } }
+  seeThrough(); cull(live); puds.update(dt); fx.update(dt, t, cam.position); render();
 }
 async function boot() {
   try { await Promise.all([document.fonts.load('700 20px "Grenze Gotisch"'), document.fonts.load('600 20px "Barlow Condensed"')]); } catch { /* si usa il carattere di riserva */ }

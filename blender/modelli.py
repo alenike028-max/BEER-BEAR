@@ -39,7 +39,7 @@ def finish(name, obs, tris, tex, floor=True):
 def load(src):
     old = set(bpy.data.objects); bpy.ops.import_scene.gltf(filepath=f'{SRC}/ph/{src}/{src}.gltf'); new = [o for o in bpy.data.objects if o not in old]; return [o for o in new if o.type == 'MESH']
 for k, (src, tris, tex) in M.items(): finish(k, load(src), tris, tex, floor=k != 'lampada')
-for i, o in enumerate(sorted(load('wine_bottles_01'), key=lambda o: o.matrix_world.translation.x)): finish(f'bottiglia{i}', [o], 1100, 256)
+for i, o in enumerate(sorted(load('wine_bottles_01'), key=lambda o: o.matrix_world.translation.x)): finish(f'bottiglia{i}', [o], 420, 256)
 
 # ------------------------------------------------ modellati qui, con materiali fotografati
 def mat(name, tx, tint=(1, 1, 1), size=512, rough=None):

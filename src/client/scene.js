@@ -1,3 +1,4 @@
+import { sight, inSight } from './sight.js';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { Parts, dispose } from './parts.js';
@@ -35,7 +36,7 @@ export function buildLevel(lv) {
   const am = mesh(mergeGeometries(ao), mine(new THREE.MeshBasicMaterial({ map: softRect(), color: '#000', transparent: true, opacity: .8, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1 }))); am.receiveShadow = false;
 
   // --- arredi e lampade, stanza per stanza
-  const lamps = [], shafts = [], pools = [];
+  const lamps = [], shafts = [], pools = [], inside = new Map();
   for (const r of lv.rooms) {
     const p = new Parts(); for (const f of lv.furniture) if (Math.floor(f.x / S) === r.c && Math.floor(f.z / S) === r.r) furnitureInto(p.at(f.x, f.z, f.rot * HX), f.kind, rnd);
     p.at(r.cx, r.cz); const on = r.lit;
@@ -48,7 +49,7 @@ export function buildLevel(lv) {
       else if (lv.venue === 'castello') { p.tor(.62, .05, 0, 2.55, 0, '#4d2d18', { rx: HX }); p.tor(.1, .03, 0, 2.95, 0, '#4a5059', { m: 'shiny' }); for (let i = 0; i < 6; i++) { const a = i * 1.047, x = Math.cos(a) * .62, z = Math.sin(a) * .62; p.cyl(.035, .035, .16, x, 2.66, z, '#f4ead0'); p.sph(.045, x, 2.79, z, on ? '#ffcf6a' : '#3a332c', { m: on ? 'glow' : 'matte', sy: 1.8 }, 10); if (i % 2) p.cap(.01, .7, x * .5, 2.75, z * .5, '#4a5059', { m: 'shiny', rz: Math.cos(a) * 1, rx: -Math.sin(a) * 1 }); } }
       else if (has('lampada') && lv.venue !== 'nave') { p.put('lampada', 0, 3.58, 0, { s: .88 }); p.sph(.1, 0, 2.42, 0, on ? th.lamp : '#3a332c', { m: on ? 'glow' : 'matte' }, 14); } else p.lat([[.05, .28], [.09, .24], [.12, .18], [.42, .02], [.44, 0]], 0, 2.42, 0, lv.venue === 'bar' ? '#1c6b45' : '#c9783a', { m: lv.venue === 'bar' ? 'gloss' : 'shiny' }, 30); if (['bar', 'birreria', 'nave'].includes(lv.venue)) p.lat([[.42, .015], [.1, .17]], 0, 2.42, 0, on ? '#ffd9a0' : '#5b4c3c', { m: on ? 'lamp' : 'matte' }, 30); if (['bar', 'birreria', 'nave'].includes(lv.venue)) p.sph(.1, 0, 2.47, 0, on ? '#fff0c8' : '#4a3c30', { m: on ? 'glow' : 'matte' }, 14); }
     for (const s of [-1, 1]) { p.box(S - .4, .045, .03, 0, 3.36, s * (S / 2 - .19), r.tint); p.box(.03, .045, S - .4, s * (S / 2 - .19), 3.36, 0, r.tint); }
-    root.add(p.group()); if (!on) continue; lamps.push({ x: r.cx, z: r.cz, flicker: r.flicker || rnd() < .3, ph: rnd() * 9 });
+    const grp = p.group(); root.add(grp); inside.set(r, grp); if (!on) continue; lamps.push({ r, x: r.cx, z: r.cz, flicker: r.flicker || rnd() < .3, ph: rnd() * 9 });
     const c = new THREE.CylinderGeometry(.4, 2.5, 2.45, 28, 1, true); c.translate(r.cx, 1.22, r.cz); shafts.push(c); pools.push(plane(r.cx - 4.2, r.cx + 4.2, r.cz - 4.2, r.cz + 4.2, .016, false, 0));
   }
   const beam = []; const add = (o) => mine(new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, color: th.lamp, ...o }));
@@ -89,14 +90,19 @@ export function buildLevel(lv) {
   const wet = []; for (let i = 0; i < 11; i++) { const w = new THREE.CircleGeometry(.5 + rnd() * .9, 26), P = w.attributes.position; for (let j = 1; j < P.count; j++) { const a = (j - 1) / 26 * 6.2832, k = 1 + Math.sin(a * 3 + i) * .12 + Math.sin(a * 2 + i * 2) * .1; P.setXY(j, P.getX(j) * k * 1.5, P.getY(j) * k); } w.rotateX(-HX).rotateY(rnd() * 3).translate(X - 10 + rnd() * 20, .004, D + 1.5 + rnd() * 12); wet.push(w); }
   mesh(mergeGeometries(wet), mine(new THREE.MeshStandardMaterial({ color: '#12161c', roughness: .34, metalness: .1, envMapIntensity: 1.6, polygonOffset: true, polygonOffsetFactor: -2 })));
   mesh(mergeGeometries([-1, 1].map(s => new THREE.CylinderGeometry(.3, 2.7, 4.3, 28, 1, true).translate(X + s * 6.3, 2.2, D + 4))), add({ map: label(4, 128, (x, w, h) => { const z = x.createLinearGradient(0, 0, 0, h); z.addColorStop(0, '#fff'); z.addColorStop(1, '#000'); x.fillStyle = z; x.fillRect(0, 0, w, h); }, 'shaft'), color: '#ffb266', opacity: .06, side: THREE.DoubleSide })).receiveShadow = false;
-  root.add(y.group()); mesh(mergeGeometries([boxUV(0, X - g - .16, 0, WALL_H, D + .15, D + .2), boxUV(X + g + .16, W, 0, WALL_H, D + .15, D + .2), boxUV(X - g - .2, X + g + .2, 2.7, WALL_H, D + .15, D + .2), boxUV(0, W, WALL_H, WALL_H + 2, D - .3, D + .2)]), wallMat(lv.venue === 'bar' ? 'birreria' : lv.venue)); // facciata
+  const outside = [y.group()]; root.add(outside[0]); mesh(mergeGeometries([boxUV(0, X - g - .16, 0, WALL_H, D + .15, D + .2), boxUV(X + g + .16, W, 0, WALL_H, D + .15, D + .2), boxUV(X - g - .2, X + g + .2, 2.7, WALL_H, D + .15, D + .2), boxUV(0, W, WALL_H, WALL_H + 2, D - .3, D + .2)]), wallMat(lv.venue === 'bar' ? 'birreria' : lv.venue)); // facciata
   const sg = mesh(quad(8.4, 1.84, X, 4.6, D + .4, 0), add({ map: neon(lv.name, '#c8702a', null), color: '#fff' })); own.push(sg.material.map); sg.material.color.setScalar(.95); root.add(new Parts().rbox(8.8, 1.5, .1, .05, X, 4.6, D + .28, '#14101a', { m: 'gloss' }).group());
   const sky = mesh(new THREE.SphereGeometry(150, 24, 16), mine(new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, fog: false, vertexShader: 'varying vec3 v;void main(){v=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}', fragmentShader: 'varying vec3 v;float h(vec3 p){return fract(sin(dot(p,vec3(12.98,78.23,37.7)))*43758.5);}void main(){vec3 d=normalize(v);float y=max(d.y,0.);vec3 c=mix(vec3(.022,.026,.03),vec3(.003,.005,.01),smoothstep(0.,.5,y));vec3 g=floor(d*110.);float s=step(.9965,h(g))*smoothstep(.5,.0,length(fract(d*110.)-.5));c+=s*vec3(.3,.32,.35)*smoothstep(.05,.3,y);float m=dot(d,normalize(vec3(.42,.5,.9)));c+=vec3(.62,.6,.52)*smoothstep(.9982,.9986,m)+vec3(.09,.1,.11)*pow(max(m,0.),26.);gl_FragColor=vec4(c,1.);}' }))); sky.position.set(X, 0, D); sky.receiveShadow = false;
   // --- furgone con zona di carico
-  const trucks = lv.trucks.map((T, i) => { const o = makeTruck(); o.root.position.set(T.x, 0, T.z); root.add(o.root); o.b = o.v = 0; return o; });
+  const trucks = lv.trucks.map((T, i) => { const o = makeTruck(); o.root.position.set(T.x, 0, T.z); root.add(o.root); outside.push(o.root); o.b = o.v = 0; return o; });
   const beams = trucks.flatMap(truck => [-1, 1].map(s => { const c = new THREE.Mesh(new THREE.ConeGeometry(1.7, 7, 24, 1, true).translate(0, -3.5, 0).rotateX(-HX - .06), add({ map: label(4, 64, (x, w, h) => { const z = x.createLinearGradient(0, 0, 0, h); z.addColorStop(0, '#aaa'); z.addColorStop(.75, '#000'); x.fillStyle = z; x.fillRect(0, 0, w, h); }, 'beam'), color: '#ffd9a0', opacity: .1, side: THREE.DoubleSide })); c.position.set(s * 1.15, 1.02, 5); truck.root.add(c); return c; }));
   const zoneMats = lv.trucks.map(({ zone: z }, i) => { const zoneMat = add({ map: label(128, 192, (c, w, h) => { c.strokeStyle = '#fff'; c.lineWidth = 7; c.setLineDash([22, 12]); c.strokeRect(6, 6, w - 12, h - 12); c.setLineDash([]); c.lineWidth = 12; for (let i = 0; i < 3; i++) { c.beginPath(); c.moveTo(34, 66 + i * 34); c.lineTo(64, 42 + i * 34); c.lineTo(94, 66 + i * 34); c.stroke(); } }, 'zone'), color: lv.trucks.length > 1 ? TEAMS[i][1] : '#8fae8a' }), zone = new THREE.Mesh(new THREE.PlaneGeometry(z.x1 - z.x0, z.z1 - z.z0).rotateX(-HX).rotateY(Math.PI), zoneMat); zone.position.set((z.x0 + z.x1) / 2, .16, (z.z0 + z.z1) / 2); root.add(zone); return zoneMat; });
-  return { root, lamps, trucks, truck: trucks[0], color: new THREE.Color(th.lamp), fog: th.fog, room: (x, zz) => x > 0 && x < W && zz > 0 && zz < D ? room(Math.floor(x / S), Math.floor(zz / S)) : null, edge, other,
+  let seen = null;
+  return { root, lamps, trucks,
+    /** Accende solo le stanze che si vedono da (x, z). */
+    look(x, z, far, all) { seen = all ? null : sight(lv, edge, x, z, far); for (const [r, g] of inside) g.visible = !seen || seen.has(r); const o = inSight(lv, seen, lv.doorX, D + 6, 0); for (const g of outside) g.visible = o; },
+    sees: (x, z, pad) => inSight(lv, seen, x, z, pad), lit: (r) => !seen || seen.has(r),
+    truck: trucks[0], color: new THREE.Color(th.lamp), fog: th.fog, room: (x, zz) => x > 0 && x < W && zz > 0 && zz < D ? room(Math.floor(x / S), Math.floor(zz / S)) : null, edge, other,
     power(k) { if (beam[0]) { beam[0].opacity = .035 * k; beam[1].opacity = .07 * k; } },
     thump(i = 0) { (trucks[i] || trucks[0]).v -= 1.3; },
     update(dt, t, holding) { if (hatch && lv.secret.open && hatch.userData.a < 1) { const a = hatch.userData.a = Math.min(1, hatch.userData.a + dt * 1.1); hatch.rotation.y = lv.secret.rot * HX + (1 - (1 - a) ** 3) * 1.62; } for (const q of trucks) { q.v += (-q.b * 190 - q.v * 7) * dt; q.b += q.v * dt; q.root.position.y = Math.max(-.14, q.b); q.root.rotation.z = q.b * .12 + Math.sin(t * 38) * .0009; } for (const m of zoneMats) m.opacity = holding ? .35 + Math.sin(t * 3) * .12 : .08; for (const b of beams) b.material.opacity = .09 + Math.sin(t * 31) * .008; },

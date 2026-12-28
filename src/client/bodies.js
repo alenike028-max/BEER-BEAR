@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import FILE from 'corpi';
 import MATS from 'materiali';
-import { MATC, furMat, furQuality } from './parts.js';
+import { MATC, furMat, furQuality, shellsOf } from './parts.js';
 import { fetchBytes } from './models.js';
 
 /** Corpi interi, pesati sugli snodi (vedi blender/corpi.py). */
@@ -26,6 +26,12 @@ export const ready = (async () => {
 })().catch((e) => { console.warn('corpi', e.message); return false; });
 
 const stuff = (m, color = '#fff') => { if (!WEAVE[m]) return MATC[m]; const id = m + color; if (!mats.has(id)) { const [t, rough, n] = WEAVE[m]; mats.set(id, new THREE.MeshStandardMaterial({ map: tx(t + '_d', true), normalMap: tx(t + '_n'), roughnessMap: tx(t + '_a'), roughness: rough, normalScale: new THREE.Vector2(n, n), vertexColors: true, color, side: THREE.DoubleSide, envMapIntensity: .7 })); } return mats.get(id); };
+/** Lo stesso manto con meno gusci: da lontano la differenza non si vede. */
+const furs = new Map();
+function coats(geo, n) {
+  let L = furs.get(geo); if (L?.n === n) return L; L = [n, Math.max(4, Math.round(n * .6)), Math.max(3, Math.round(n * .35))].map(k => { const g = new THREE.InstancedBufferGeometry(); for (const a in geo.attributes) g.setAttribute(a, geo.attributes[a]); g.setIndex(geo.index); g.instanceCount = k; shellsOf(g, k); g.userData.keep = true; return g; });
+  L.n = n; furs.set(geo, L); return L;
+}
 const caster = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false }), I = new THREE.Matrix4(), hues = new Map();
 /** Ricolora i vertici una volta per ogni aspetto (pelliccia chiara sulla pancia, scura sotto le zampe). */
 function dyed(geo, key, fn) {
@@ -38,7 +44,7 @@ export function wearBody(parent, name, J, { mat = {}, dye, key = '', len = .05, 
   const add = (geo, m) => { const s = new THREE.SkinnedMesh(geo, m); s.bind(skel, I); s.frustumCulled = false; s.receiveShadow = true; parent.add(s); return s; };
   for (const p of b.prims) {
     if (skip.includes(p.m)) continue; let geo = p.geo; if (dye?.[p.m]) geo = dyed(geo, key + p.m, dye[p.m]);
-    if (p.m === 'fur' && !mat.fur) { const n = furQuality.shells, g = new THREE.InstancedBufferGeometry(); furMat.n.value = Math.max(1, n - 1); for (const k in geo.attributes) g.setAttribute(k, geo.attributes[k]); g.setIndex(geo.index); g.instanceCount = n; g.userData.keep = true; const f = add(g, furMat(len, dens, true)); f.userData.x = 1; const s = add(geo, caster); s.castShadow = true; s.receiveShadow = false; s.userData.x = 1; continue; }
+    if (p.m === 'fur' && !mat.fur) { const L = coats(geo, furQuality.shells), f = add(L[0], furMat(len, dens, true)); f.userData.x = 1; f.onBeforeRender = (r, s, cam) => { const e = f.matrixWorld.elements, c = cam.matrixWorld.elements, d = Math.hypot(e[12] - c[12], e[13] - c[13], e[14] - c[14]); f.geometry = L[d < 5.5 ? 0 : d < 10 ? 1 : 2]; }; const s = add(geo, caster); s.castShadow = true; s.receiveShadow = false; s.userData.x = 1; continue; }
     const s = add(geo, mat[p.m] || stuff(p.m, color[p.m])); s.castShadow = p.m !== 'eye'; s.userData.x = 1; (out[p.m] ||= []).push(s);
   }
   return out;

@@ -59,20 +59,20 @@ export class Parts {
     q.setAttribute('color', new THREE.BufferAttribute(a, 3)); (this.l[m] ||= []).push(q); return this;
   }
   box(w, h, d, x, y, z, c, t) { return this.add(geo(`b${w},${h},${d}`, () => new THREE.BoxGeometry(w, h, d)), c, x, y, z, t); }
-  rbox(w, h, d, r, x, y, z, c, t) { return this.add(geo(`r${w},${h},${d},${r}`, () => new RoundedBoxGeometry(w, h, d, 3, r)), c, x, y, z, t); }
+  rbox(w, h, d, r, x, y, z, c, t) { return this.add(geo(`r${w},${h},${d},${r}`, () => new RoundedBoxGeometry(w, h, d, r < .035 ? 1 : r < .07 ? 2 : 3, r)), c, x, y, z, t); }
   cyl(a, b, h, x, y, z, c, t, n = 20) { return this.add(geo(`c${a},${b},${h},${n}`, () => new THREE.CylinderGeometry(a, b, h, n)), c, x, y, z, t); }
-  sph(r, x, y, z, c, t, n = 22) { return this.add(geo(`s${r},${n}`, () => new THREE.SphereGeometry(r, n, Math.ceil(n * .7))), c, x, y, z, t); }
-  tor(r, w, x, y, z, c, t, arc = 6.2832) { return this.add(geo(`t${r},${w},${arc}`, () => new THREE.TorusGeometry(r, w, 10, 26, arc)), c, x, y, z, t); }
-  cap(r, h, x, y, z, c, t) { return this.add(geo(`k${r},${h}`, () => new THREE.CapsuleGeometry(r, h, 6, 16)), c, x, y, z, t); }
+  sph(r, x, y, z, c, t, n = 22) { n = Math.min(n, r < .035 ? 8 : r < .08 ? 12 : r < .16 ? 18 : 99); return this.add(geo(`s${r},${n}`, () => new THREE.SphereGeometry(r, n, Math.ceil(n * .7))), c, x, y, z, t); }
+  tor(r, w, x, y, z, c, t, arc = 6.2832) { return this.add(geo(`t${r},${w},${arc}`, () => new THREE.TorusGeometry(r, w, w < .02 ? 6 : 10, r < .12 ? 16 : 26, arc)), c, x, y, z, t); }
+  cap(r, h, x, y, z, c, t) { return this.add(geo(`k${r},${h}`, () => new THREE.CapsuleGeometry(r, h, r < .05 ? 2 : r < .1 ? 4 : 6, r < .05 ? 8 : r < .1 ? 12 : 16)), c, x, y, z, t); }
   /** Solido di rotazione da coppie [raggio, altezza]. */
-  lat(pts, x, y, z, c, t, n = 24, from = 0, len = 6.2832) { return this.add(geo(`l${pts.flat()},${n},${from},${len}`, () => new THREE.LatheGeometry(pts.map(p => new THREE.Vector2(p[0], p[1])), n, from, len)), c, x, y, z, t); }
+  lat(pts, x, y, z, c, t, n = 24, from = 0, len = 6.2832) { if (Math.max(...pts.map(p => p[0])) < .1) n = Math.min(n, 14); return this.add(geo(`l${pts.flat()},${n},${from},${len}`, () => new THREE.LatheGeometry(pts.map(p => new THREE.Vector2(p[0], p[1])), n, from, len)), c, x, y, z, t); }
   /** Un modello vero, appoggiato in (x, y, z): s scala tutto, sx/sy/sz un asse alla volta. */
   put(name, x, y, z, { ry = 0, rx = 0, rz = 0, s = 1, sx = 1, sy = 1, sz = 1 } = {}) { o.position.set(x, y, z); o.rotation.set(rx, ry, rz); o.scale.set(s * sx, s * sy, s * sz); o.updateMatrix(); const M = o.matrix.clone().premultiply(this.base); (this.models.get(name) || this.models.set(name, []).get(name)).push(M); return this; }
   merged(k) { const l = this.l[k]; return l && (l.length > 1 ? mergeGeometries(l) : l[0]); }
   group(shadow = true) {
     const g = new THREE.Group();
     for (const k in this.l) { const m = new THREE.Mesh(this.merged(k), this.mats[k]), lit = k !== 'glow' && k !== 'lamp'; m.castShadow = shadow && lit && k !== 'glass'; m.receiveShadow = lit; if (k === 'glass') m.renderOrder = 2; g.add(m); }
-    for (const [name, M] of this.models) for (const { geo, mat } of model(name)) { let m; if (M.length === 1) { m = new THREE.Mesh(geo, mat); m.applyMatrix4(M[0]); } else { m = new THREE.InstancedMesh(geo, mat, M.length); M.forEach((q, i) => m.setMatrixAt(i, q)); m.computeBoundingSphere(); } m.castShadow = shadow; m.receiveShadow = true; g.add(m); }
+    for (const [name, M] of this.models) for (const { geo, mat } of model(name)) { let m; if (M.length === 1) { m = new THREE.Mesh(geo, mat); m.applyMatrix4(M[0]); } else { m = new THREE.InstancedMesh(geo, mat, M.length); M.forEach((q, i) => m.setMatrixAt(i, q)); m.computeBoundingSphere(); } m.castShadow = shadow && (geo.boundingSphere || (geo.computeBoundingSphere(), geo.boundingSphere)).radius > .24; m.receiveShadow = true; g.add(m); }
     return g;
   }
 }
@@ -83,11 +83,10 @@ export const furQuality = { shells: 14 };
 const furMats = new Map(), I4 = new THREE.Matrix4();
 export function furMat(len, dens, vary = false) { // vary: la lunghezza la decide uv.x (muso corto, criniera lunga)
   const k = `${len},${dens},${vary}`; if (furMats.has(k)) return furMats.get(k);
-  const m = std({ roughness: 0.95, envMapIntensity: 0.4 });
+  const m = new THREE.MeshLambertMaterial({ vertexColors: true }); // opaco: la luce completa costerebbe il doppio e non si noterebbe
   m.onBeforeCompile = (s) => {
-    s.uniforms.uN = furMat.n;
-    s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nvarying vec3 vOp;varying float vH;uniform float uN;${vary ? 'varying float vL;' : ''}`)
-      .replace('#include <begin_vertex>', `#include <begin_vertex>\n${vary ? 'vL=uv.x;' : ''}vOp=position;vH=1.-float(gl_InstanceID)/uN;/* dal guscio esterno: quelli coperti non si calcolano */transformed+=normalize(objectNormal+vec3(0.,-.95*vH,.2*vH)+(vec3(sin(position.y*31.),0.,sin(position.x*37.+position.y*11.)))*.34*vH)*${len.toFixed(4)}*vH${vary ? '*uv.x' : ''};`);
+    s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nvarying vec3 vOp;varying float vH;attribute float aN;${vary ? 'varying float vL;' : ''}`)
+      .replace('#include <begin_vertex>', `#include <begin_vertex>\n${vary ? 'vL=uv.x;' : ''}vOp=position;vH=1.-float(gl_InstanceID)/aN;/* dal guscio esterno: quelli coperti non si calcolano */transformed+=normalize(objectNormal+vec3(0.,-.95*vH,.2*vH)+(vec3(sin(position.y*31.),0.,sin(position.x*37.+position.y*11.)))*.34*vH)*${len.toFixed(4)}*vH${vary ? '*uv.x' : ''};`);
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vOp;varying float vH;${vary ? 'varying float vL;' : ''}${NOISE}`)
       .replace('#include <color_fragment>', `#include <color_fragment>
         vec3 g=vOp*${dens.toFixed(1)}${vary ? '*(vL<.3?2.6:vL<.62?1.6:1.)' : ''};vec3 c=floor(g),f=fract(g)-.5;float r=h31(c);
@@ -96,11 +95,12 @@ export function furMat(len, dens, vary = false) { // vary: la lunghezza la decid
   };
   m.customProgramCacheKey = () => 'fur' + k; furMats.set(k, m); return m;
 }
-furMat.n = { value: 14 };
+/** Dice al materiale quanti gusci ha questa forma. */
+export const shellsOf = (g, n) => g.setAttribute('aN', new THREE.InstancedBufferAttribute(new Float32Array([Math.max(1, n - 1)]), 1, false, 1e4));
 /** Trasforma le forme raccolte in `p` (materiale matte) in un manto di pelo. */
 export function fur(p, len = 0.045, dens = 62) {
-  const n = furQuality.shells; furMat.n.value = Math.max(1, n - 1);
-  const m = new THREE.InstancedMesh(p.merged('matte'), furMat(len * 1.25, dens * 1.35), n); for (let i = 0; i < n; i++) m.setMatrixAt(i, I4);
+  const n = furQuality.shells, geo = p.merged('matte'); shellsOf(geo, n);
+  const m = new THREE.InstancedMesh(geo, furMat(len * 1.25, dens * 1.35), n); for (let i = 0; i < n; i++) m.setMatrixAt(i, I4);
   m.castShadow = m.receiveShadow = true; m.frustumCulled = false; m.userData.fur = n; return m;
 }
 /** Contorno luminoso per l'oggetto puntato. */
