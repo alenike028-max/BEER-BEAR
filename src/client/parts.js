@@ -87,7 +87,7 @@ export function furMat(len, dens, vary = false) { // vary: la lunghezza la decid
   m.onBeforeCompile = (s) => {
     s.uniforms.uN = furMat.n;
     s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nvarying vec3 vOp;varying float vH;uniform float uN;${vary ? 'varying float vL;' : ''}`)
-      .replace('#include <begin_vertex>', `#include <begin_vertex>\n${vary ? 'vL=uv.x;' : ''}vOp=position;vH=float(gl_InstanceID)/uN;transformed+=normalize(objectNormal+vec3(0.,-.95*vH,.2*vH)+(vec3(sin(position.y*31.),0.,sin(position.x*37.+position.y*11.)))*.34*vH)*${len.toFixed(4)}*vH${vary ? '*uv.x' : ''};`);
+      .replace('#include <begin_vertex>', `#include <begin_vertex>\n${vary ? 'vL=uv.x;' : ''}vOp=position;vH=1.-float(gl_InstanceID)/uN;/* dal guscio esterno: quelli coperti non si calcolano */transformed+=normalize(objectNormal+vec3(0.,-.95*vH,.2*vH)+(vec3(sin(position.y*31.),0.,sin(position.x*37.+position.y*11.)))*.34*vH)*${len.toFixed(4)}*vH${vary ? '*uv.x' : ''};`);
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vOp;varying float vH;${vary ? 'varying float vL;' : ''}${NOISE}`)
       .replace('#include <color_fragment>', `#include <color_fragment>
         vec3 g=vOp*${dens.toFixed(1)}${vary ? '*(vL<.3?2.6:vL<.62?1.6:1.)' : ''};vec3 c=floor(g),f=fract(g)-.5;float r=h31(c);

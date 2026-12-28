@@ -38,7 +38,7 @@ export function wearBody(parent, name, J, { mat = {}, dye, key = '', len = .05, 
   const add = (geo, m) => { const s = new THREE.SkinnedMesh(geo, m); s.bind(skel, I); s.frustumCulled = false; s.receiveShadow = true; parent.add(s); return s; };
   for (const p of b.prims) {
     if (skip.includes(p.m)) continue; let geo = p.geo; if (dye?.[p.m]) geo = dyed(geo, key + p.m, dye[p.m]);
-    if (p.m === 'fur' && !mat.fur) { const n = furQuality.shells, g = new THREE.InstancedBufferGeometry(); furMat.n.value = Math.max(1, n - 1); for (const k in geo.attributes) g.setAttribute(k, geo.attributes[k]); g.setIndex(geo.index); g.instanceCount = n; g.userData.keep = true; add(g, furMat(len, dens, true)).userData.x = 1; const s = add(geo, caster); s.castShadow = true; s.receiveShadow = false; s.userData.x = 1; continue; }
+    if (p.m === 'fur' && !mat.fur) { const n = furQuality.shells, g = new THREE.InstancedBufferGeometry(); furMat.n.value = Math.max(1, n - 1); for (const k in geo.attributes) g.setAttribute(k, geo.attributes[k]); g.setIndex(geo.index); g.instanceCount = n; g.userData.keep = true; const f = add(g, furMat(len, dens, true)); f.userData.x = 1; const s = add(geo, caster); s.castShadow = true; s.receiveShadow = false; s.userData.x = 1; continue; }
     const s = add(geo, mat[p.m] || stuff(p.m, color[p.m])); s.castShadow = p.m !== 'eye'; s.userData.x = 1; (out[p.m] ||= []).push(s);
   }
   return out;

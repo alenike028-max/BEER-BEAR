@@ -105,3 +105,11 @@ Il microfono funziona solo su `localhost` o su `https`. La voce di prossimità v
 - `src/api/` e `api/`: account, classifica e squadre su Postgres (funzione Vercel).
 - `src/server/`: stanze e connessioni. `src/client/`: grafica, suoni, comandi.
 - `npm test` esegue i test.
+
+## Modelli e materiali
+
+Arredi, oggetti, muri, pavimenti e tessuti vengono da [Poly Haven](https://polyhaven.com) (CC0). I corpi umani di mostri, boss e clienti partono da [MakeHuman](https://github.com/makehumancommunity/makehuman) (dati CC0). Orso, procione e testa di cinghiale sono scolpiti qui.
+
+- `blender/modelli.py` e `blender/comprimi.mjs`: arredi e oggetti in `src/assets/modelli.glb`.
+- `blender/materiali.py`: superfici in `src/assets/mat`.
+- `blender/corpi.py`: corpi con pesi sugli snodi in `src/assets/corpi.bin`. `src/client/bodies.js` li mette addosso agli snodi, `src/client/brutes.js` muove i mostri. Se i file non arrivano, il gioco usa le forme di riserva.

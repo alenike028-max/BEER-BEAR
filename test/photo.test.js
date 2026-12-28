@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { build } from 'esbuild';
 import { Room } from '../src/shared/room.js';
-const out = await build({ entryPoints: ['src/client/photo.js'], bundle: true, write: false, format: 'esm', define: { SOLO: 'false' }, logLevel: 'silent' });
+const out = await build({ entryPoints: ['src/client/photo.js'], bundle: true, write: false, format: 'esm', define: { SOLO: 'false' }, logLevel: 'silent', plugins: [{ name: 'vuoti', setup(b) { b.onResolve({ filter: /^(modelli|materiali|corpi)$/ }, a => ({ path: a.path, namespace: 'vuoto' })); b.onLoad({ filter: /.*/, namespace: 'vuoto' }, () => ({ contents: 'export default ``' })); } }] });
 const { caption, cast } = await import('data:text/javascript;base64,' + Buffer.from(out.outputFiles[0].text).toString('base64'));
 const P = ['a', 'b', 'c', 'd'].map(id => ({ id, name: id.toUpperCase(), look: {} })), N = { win: true, night: 3, venue: 'Bar X', money: 900, litres: 80, awards: [] };
 

@@ -218,6 +218,13 @@ def carve(fn, lo, hi, h):
     e = .004; n = np.stack([fn(v + np.eye(3)[i] * e) - fn(v - np.eye(3)[i] * e) for i in range(3)], 1); n /= np.maximum(np.linalg.norm(n, axis=1), 1e-9)[:, None]
     if ((np.cross(v[t[:, 1]] - v[t[:, 0]], v[t[:, 2]] - v[t[:, 0]])) * n[t[:, 0]]).sum() < 0: t = t[:, ::-1]
     return v, t, n
+TH = .95  # le braccia si scolpiscono aperte e poi si richiudono: così le mani non si attaccano alla pancia
+def spin(p, piv, s, an): c, q = np.cos(an * s), np.sin(an * s); d = p - piv; o = d.copy(); o[:, 0] = d[:, 0] * c - d[:, 1] * q; o[:, 1] = d[:, 0] * q + d[:, 1] * c; return o + piv
+def opened(prims, joints): return [(b, (lambda f, P_, s: lambda p: f(spin(p, P_, s, -TH)))(f, np.array(joints['a' + b[1]], float), -1 if b[1] == 'L' else 1)) if b[0] in 'af' and len(b) == 2 else (b, f) for b, f in prims]
+def closed(a, w, names, joints):
+    o = a.copy()
+    for c, s in (('L', -1), ('R', 1)): k = (w[:, names.index('a' + c)] + w[:, names.index('f' + c)])[:, None]; o += k * (spin(a, np.array(joints['a' + c], float), s, -TH) - a)
+    return o
 def bones(prims, names, p, k=.045):
     w = np.zeros((len(p), len(names)))
     for b, f in prims: i = names.index(b); w[:, i] = np.maximum(w[:, i], np.exp(-np.maximum(f(p) + .02, -.12) / k))
@@ -227,11 +234,11 @@ two = lambda f: [q for s, c in ((-1, 'L'), (1, 'R')) for q in f(s, c)]
 trunk = [('torso', ell((0, .74, -.04), (.58, .47, .57))), ('torso', ell((0, 1.1, .02), (.47, .40, .41), rx=-.1)), ('torso', ell((0, 1.36, .03), (.36, .2, .28)))]
 headp = [('head', cone((0, 1.42, .03), (0, 1.62, 0), .27, .25)), ('head', ell((0, 1.72, .02), (.315, .275, .3))), ('head', ell((0, 1.80, -.12), (.2, .13, .17))), ('head', cone((0, 1.655, -.2), (0, 1.62, -.43), .15, .095)), ('head', cone((0, 1.72, -.2), (0, 1.668, -.43), .1, .066)), ('head', ell((0, 1.545, -.27), (.105, .05, .15), rx=.1))] + two(lambda s, c: [('head', ell((s * .19, 1.6, -.1), (.13, .15, .16))), ('head', ell((s * .24, 1.965, .05), (.085, .095, .05), ry=s * -.3))])
 limbs = two(lambda s, c: [('a' + c, cone((s * .37, 1.31, .01), (s * .45, 1.0, .01), .185, .145)), ('f' + c, cone((s * .45, 1.0, .01), (s * .45, .77, -.03), .145, .115)), ('f' + c, ell((s * .45, .69, -.05), (.125, .125, .15))), *[('f' + c, ell((s * .45 + i * .065, .61, -.11), (.036, .06, .05))) for i in (-1, 0, 1)], ('l' + c, cone((s * .24, .46, 0), (s * .25, .24, 0), .235, .17)), ('t' + c, cone((s * .25, .2, .03), (s * .25, .11, .02), .15, .13)), ('t' + c, ell((s * .255, .09, -.13), (.15, .09, .24))), *[('t' + c, ell((s * .255 + i * .085, .075, -.33), (.05, .05, .055))) for i in (-1, 0, 1)]])
-bear = trunk + headp + limbs + [('torso', ell((0, .72, .56), (.09, .08, .08)))]
+limbs = opened(limbs, BJ); bear = trunk + headp + limbs + [('torso', ell((0, .72, .56), (.09, .08, .08)))]
 def bearf(p, k=.09):  # le braccia restano staccate dalla pancia
     core = field(trunk + headp + [q for q in limbs if q[0][0] in 'lt'], p, k); arm = field([q for q in limbs if q[0][0] in 'af'], p, .05); kk = np.clip((p[:, 1] - 1.0) * .35, .004, .09); d = smin(core, arm, kk); tail = bear[-1][1](p); return np.maximum(smin(d, tail, .05), -p[:, 1])
 names = list(BJ); chars['orso'] = dict(joints=names, piv=[np.array(BJ[k], float) for k in names], prims=[]); print('orso')
-a, t, n = carve(bearf, (-.75, -.03, -.75), (.75, 2.12, .72), .027); w = bones(bear, names, a)
+a, t, n = carve(bearf, (-1.2, -.03, -.75), (1.2, 2.12, .72), .032); w = bones(bear, names, a); a = closed(a, w, names, BJ); n = normals(a, t)
 cr = np.clip(1 - np.abs(np.arctan2(a[:, 0], -a[:, 2])) / .62, 0, 1) * (a[:, 1] > .75) * (a[:, 1] < 1.48); muz = np.clip((-a[:, 2] - .24) * 7, 0, 1) * np.clip((1.74 - a[:, 1]) * 12, 0, 1) * (a[:, 1] > 1.45); pad = np.clip((.1 - a[:, 1]) * 9, 0, 1)
 dress = bearf(a) ; under = (a[:, 1] < .84) & (a[:, 1] > .27) & (w[:, [names.index(x) for x in ('aL', 'fL', 'aR', 'fR')]].sum(1) < .3)
 col = np.stack([np.maximum(cr ** .6, muz), pad, .75 + .25 * np.clip(1 - cavity(a, t, n, 6) * 20, 0, 1.2)], 1); keep = ~under; tt = t[keep[t].any(1)]; b = compact(a, tt, n, w, col); q = b[0]; hd = np.clip((q[:, 1] - 1.5) * 8, 0, 1); ey = np.minimum(*[np.linalg.norm(q - [s * .114, 1.765, -.27], axis=1) for s in (-1, 1)]); mz = np.clip((-q[:, 2] - .2) * 6, 0, 1) * hd
@@ -239,7 +246,7 @@ fl = 1 - .45 * hd - .33 * mz; fl *= np.clip((ey - .035) * 9, .06, 1); fl *= np.c
 def overall(p):  # salopette: un guscio attorno al corpo, con pettorina e bretelle
     d = field(trunk + [q for q in limbs if q[0][0] == 'l'], p, .08) - .036 - folds(p, .7); x, y, z = p.T; an = np.arctan2(x, -z); fr = np.abs(an)
     low_ = np.maximum(y - .93 - .02 * np.cos(an * 2), .22 - y); bib = np.maximum(np.maximum(fr * .5 - .27, y - 1.24), .8 - y); st = np.where(z < 0, np.abs(x - np.sign(x) * (.21 + (y - 1.2) * -.1)), np.abs(x - np.sign(x) * (.05 + (y - .9) * .32))) - .043; st = np.maximum(st, .85 - y); reg = np.minimum(np.minimum(low_, bib), st); inn = d + .03; return np.maximum(np.maximum(d, -inn), reg * .7)
-a, t, n = carve(overall, (-.72, .18, -.75), (.72, 1.62, .72), .0235); LL = lap(len(a), t)
+a, t, n = carve(overall, (-.72, .18, -.75), (.72, 1.62, .72), .029); LL = lap(len(a), t)
 for _ in range(3): a = a * .5 + (LL @ a) * .5
 n = normals(a, t); lw = [q for q in trunk + limbs if q[0][0] in 'tl' and len(q[0]) != 2 or q[0][0] == 'l']; w = bones(lw, names, a, .05); an = np.arctan2(a[:, 0], -a[:, 2]); hem = np.exp(-((a[:, 1] - .93) / .012) ** 2) * .4
 prim('orso', 'denim', a, t, np.repeat((np.clip(1 - cavity(a, t, n, 4) * 28, .45, 1.2) * (.75 + .4 * noise(a, 6, 21)) * (1 - hem))[:, None], 3, 1), w, np.stack([an * .5, a[:, 1]], 1) * 2.6, n)
@@ -255,8 +262,9 @@ chars['buttafuori']['head'] = [0., float(y - P[1]), 0.]
 RJ = {'body': (0, 0, 0), 'spine': (0, .55, .05), 'head': (0, .99, -.01), 'aL': (-.2, .8, 0), 'fL': (-.23, .58, -.02), 'aR': (.2, .8, 0), 'fR': (.23, .58, -.02), 'lL': (-.15, .32, .1), 'lR': (.15, .32, .1)}
 rac = [('spine', ell((0, .42, .08), (.25, .25, .24))), ('spine', ell((0, .64, .05), (.2, .24, .19), rx=.15)), ('spine', ell((0, .83, .02), (.15, .13, .14))), ('head', ell((0, 1.05, -.02), (.2, .155, .165))), ('head', cone((0, 1.01, -.13), (0, .985, -.3), .085, .034)), ('head', ell((0, 1.1, -.08), (.12, .08, .1)))] + two(lambda s, c: [('head', ell((s * .14, 1.01, -.04), (.09, .09, .1))), ('head', ell((s * .145, 1.21, .02), (.05, .075, .028), rz=s * -.3)), ('a' + c, cone((s * .15, .82, 0), (s * .23, .58, -.02), .075, .052)), ('f' + c, cone((s * .23, .58, -.02), (s * .23, .38, -.08), .05, .034)), ('f' + c, ell((s * .23, .33, -.1), (.042, .05, .03))), *[('f' + c, cone((s * .23 + i * .022, .31, -.11), (s * .23 + i * .035, .235, -.14), .014, .009)) for i in (-1.5, -.5, .5, 1.5)], ('l' + c, cone((s * .16, .33, .09), (s * .18, .12, .1), .125, .06)), ('l' + c, ell((s * .18, .04, .0), (.06, .04, .15)))])
 rn = list(RJ); chars['procione'] = dict(joints=rn, piv=[np.array(RJ[k], float) for k in rn], prims=[]); print('procione')
+rac = opened(rac, RJ)
 def racf(p): core = field([q for q in rac if q[0][0] not in 'af'], p, .05); ar = field([q for q in rac if q[0][0] in 'af'], p, .025); return smin(core, ar, np.clip((p[:, 1] - .62) * .3, .003, .05))
-a, t, n = carve(racf, (-.42, -.02, -.4), (.42, 1.34, .4), .0165); w = bones(rac, rn, a, .03); x, y, z = a.T; ax_ = np.abs(x); G_, K_, W_ = np.array([.105, .098, .088]), np.array([.014, .012, .012]), np.array([.36, .33, .27]); c = np.tile(G_, (len(a), 1)) * (.6 + .8 * noise(a, 12, 41))[:, None]
+a, t, n = carve(racf, (-.85, -.02, -.4), (.85, 1.34, .4), .0165); w = bones(rac, rn, a, .03); a = closed(a, w, rn, RJ); n = normals(a, t); x, y, z = a.T; ax_ = np.abs(x); G_, K_, W_ = np.array([.105, .098, .088]), np.array([.014, .012, .012]), np.array([.36, .33, .27]); c = np.tile(G_, (len(a), 1)) * (.6 + .8 * noise(a, 12, 41))[:, None]
 def paint(m, q): global c; m = np.clip(m, 0, 1)[:, None]; c = c * (1 - m) + q * m
 paint(((z < -.1) & (y > .5) & (y < .8) & (ax_ < .12)) * .7, W_); fc = (y > .9) & (z < -.05); paint(fc * np.clip((1.02 - y) * 20, 0, 1), W_); paint(fc * np.exp(-((y - 1.055 + ax_ * .25) / .03) ** 2) * (ax_ > .022) * 1.3, K_); paint(fc * np.exp(-((y - 1.115 + ax_ * .2) / .016) ** 2) * 1., W_); paint((z < -.24) * (y > 1.0) * .9, K_); paint((y > 1.24) * .8, W_); hx = w[:, [rn.index('fL'), rn.index('fR')]].sum(1); paint(hx * np.clip((.5 - y) * 9, 0, 1), K_); paint((y < .12) * .9, K_)
 ey = np.minimum(*[np.linalg.norm(a - [s * .082, 1.062, -.17], axis=1) for s in (-1, 1)]); fl = np.where(y > .92, .6, 1) * np.clip((ey - .02) * 14, .05, 1) * (1 - .7 * np.clip(hx * (.5 - y) * 8, 0, 1)) * np.where(z < -.2, .4, 1); prim('procione', 'fur', a, t, c, w, np.stack([fl, fl], 1), n=n)
