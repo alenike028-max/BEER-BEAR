@@ -5,16 +5,19 @@ import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
 import { Room } from '../shared/room.js';
 import { TICK } from '../shared/constants.js';
+import { serve } from '../api/handler.js';
 
 const DIST = fileURLToPath(new URL('../../dist/web', import.meta.url));
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.woff2': 'font/woff2' };
 const ABC = 'BCDFGHLMNPRSTVZ', MAX_ROOMS = 60;
 
-export function createServer() {
+/** p2p: come su Vercel, le partite girano tra i browser e qui restano solo pagine e API. */
+export function createServer({ p2p = process.env.P2P === '1' } = {}) {
   const rooms = new Map(); let nextId = 1;
   const server = http.createServer(async (req, res) => {
     try {
       const url = decodeURIComponent(new URL(req.url, 'http://x').pathname);
+      if (url.startsWith('/api/')) return serve(req, res, url.slice(5), !p2p);
       if (url === '/salute') return res.end('ok');
       const file = normalize(join(DIST, url === '/' ? 'index.html' : url));
       if (!file.startsWith(DIST + sep)) throw 0;
@@ -46,7 +49,7 @@ export function createServer() {
       }
       const e = rooms.get(code); if (!e) return send({ t: 'err', msg: 'Nessuna stanza con questo codice.' });
       if (e.sockets.size >= 4) return send({ t: 'err', msg: 'La squadra è già al completo (4 orsi).' });
-      entry = e; e.sockets.set(id, ws); send({ t: 'you', id }); e.room.join(id, m.name);
+      entry = e; e.sockets.set(id, ws); send({ t: 'you', id }); e.room.join(id, m.name, m.look);
     });
     ws.on('close', () => {
       if (!entry) return; entry.sockets.delete(id); entry.room.leave(id);

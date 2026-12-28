@@ -102,3 +102,12 @@ test('10 minuti di gioco caotico con 4 orsi senza errori', () => {
   }
   console.log('ms medi/tick', ((performance.now() - t0) / 12000).toFixed(3), 'max', max.toFixed(1));
 });
+test('il colpo del mastro si schiva allontanandosi durante il caricamento', () => {
+  const { r, p, m } = arena('mastro'); m.z = p.z - 1.2; run(r, .1); assert.ok(m.wind > 0); assert.equal(p.hp, 100); p.z += 3; p.x += 1; run(r, 1); assert.equal(p.hp, 100);
+  const b = arena('mastro'); b.m.z = b.p.z - 1.2; run(b.r, 1); assert.ok(b.p.hp < 100);
+});
+test('premi, aspetto ed emote', () => {
+  const { r, p, sent } = setup(2); assert.ok(p.look.fur); r.kill(p); r.players.get('p1').st.sorsi = 4; r.time = .01; r.msg('p1', { t: 'emote', id: 'balla' }); r.msg('p1', { t: 'emote', id: 'boh' }); run(r, .1);
+  assert.equal(sent.filter(([i, m]) => i === 'p0' && m.ev?.some(e => e.e === 'emote')).length, 1); assert.equal(r.result.awards.find(a => a.title === 'Spugna ufficiale').name, 'Orso1');
+  r.msg('p1', { t: 'look', look: { fur: 'x', hat: 'corona' } }); assert.equal(r.players.get('p1').look.hat, 'corona');
+});

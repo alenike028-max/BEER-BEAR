@@ -9,34 +9,34 @@ export const FURN = {
   pallet: [1.4, 1.4, 0.6], cucina: [2.0, 0.75, 0.95], frigo: [0.95, 0.8, 2.1], wc: [0.6, 0.75, 0.9],
   scrivania: [1.7, 0.8, 0.8], divano: [2.1, 0.95, 0.85], jukebox: [1.0, 0.7, 1.7], slot: [0.8, 0.7, 1.8],
 };
-const R = (name, wall, mid) => ({ name, wall, mid });
+const R = (name, wall, mid, floor = 0) => ({ name, wall, mid, floor });
 const ROOMS = {
   bar: [
     R('Sala', ['divano', 'jukebox', 'tavolo', 'slot'], ['tavolo', 'tavolo']),
-    R('Bancone', ['bottigliera', 'bottigliera', 'frigo'], ['bancone']),
-    R('Biliardo', ['divano', 'slot', 'jukebox'], ['biliardo']),
-    R('Cucina', ['cucina', 'frigo', 'cucina'], ['tavolo']),
-    R('Cantina', ['botte', 'casse', 'bottigliera'], ['pallet', 'pallet']),
-    R('Sala giochi', ['slot', 'slot', 'jukebox'], ['slot', 'slot']),
-    R('Bagno', ['wc', 'wc'], []),
+    R('Bancone', ['bottigliera', 'bottigliera', 'frigo'], ['bancone'], 'legno'),
+    R('Biliardo', ['divano', 'slot', 'jukebox'], ['biliardo'], 'moquette'),
+    R('Cucina', ['cucina', 'frigo', 'cucina'], ['tavolo'], 'piastrelle'),
+    R('Cantina', ['botte', 'casse', 'bottigliera'], ['pallet', 'pallet'], 'pietra'),
+    R('Sala giochi', ['slot', 'slot', 'jukebox'], ['slot', 'slot'], 'moquette'),
+    R('Bagno', ['wc', 'wc'], [], 'piastrelle'),
   ],
   birreria: [
-    R('Sala dei tini', ['tino', 'tino', 'botte'], ['tino', 'tino']),
-    R('Barricaia', ['botte', 'botte', 'botte'], ['botte', 'botte']),
-    R('Salone', ['divano', 'bottigliera'], ['tavolo', 'tavolo']),
-    R('Imbottigliamento', ['casse', 'pallet', 'scaffale'], ['bancone']),
-    R('Mescita', ['bottigliera', 'frigo'], ['bancone']),
-    R('Ufficio', ['scrivania', 'scaffale', 'divano'], []),
-    R('Dispensa del malto', ['pallet', 'casse', 'scaffale'], ['pallet']),
+    R('Sala dei tini', ['tino', 'tino', 'botte'], ['tino', 'tino'], 'piastrelle'),
+    R('Barricaia', ['botte', 'botte', 'botte'], ['botte', 'botte'], 'pietra'),
+    R('Salone', ['divano', 'bottigliera'], ['tavolo', 'tavolo'], 'legno'),
+    R('Imbottigliamento', ['casse', 'pallet', 'scaffale'], ['bancone'], 'cemento'),
+    R('Mescita', ['bottigliera', 'frigo'], ['bancone'], 'legno'),
+    R('Ufficio', ['scrivania', 'scaffale', 'divano'], [], 'moquette'),
+    R('Dispensa del malto', ['pallet', 'casse', 'scaffale'], ['pallet'], 'cemento'),
   ],
   magazzino: [
     R('Corsia', ['scaffale', 'scaffale', 'casse'], ['scaffale']),
     R('Corsia', ['scaffale', 'scaffale', 'pallet'], ['casse', 'casse']),
-    R('Deposito botti', ['botte', 'botte', 'pallet'], ['botte', 'botte']),
-    R('Zona pallet', ['pallet', 'casse', 'pallet'], ['pallet', 'pallet']),
-    R('Cella frigo', ['frigo', 'frigo', 'frigo'], ['casse']),
-    R('Ufficio', ['scrivania', 'scaffale', 'divano'], []),
-    R('Spogliatoio', ['frigo', 'divano', 'wc'], ['tavolo']),
+    R('Deposito botti', ['botte', 'botte', 'pallet'], ['botte', 'botte'], 'pietra'),
+    R('Zona pallet', ['pallet', 'casse', 'pallet'], ['pallet', 'pallet'], 'cemento'),
+    R('Cella frigo', ['frigo', 'frigo', 'frigo'], ['casse'], 'piastrelle'),
+    R('Ufficio', ['scrivania', 'scaffale', 'divano'], [], 'moquette'),
+    R('Spogliatoio', ['frigo', 'divano', 'wc'], ['tavolo'], 'piastrelle'),
   ],
 };
 
@@ -108,7 +108,7 @@ export function generateLevel(seed, night = 1, players = 1) {
     const hallRoom = Object.values(side).includes('open');
     let type = r === ROWS - 1 && c === fc ? ROOMS[venue][0] : pick(ROOMS[venue]);
     while (hallRoom && type.wall.includes('wc')) type = pick(ROOMS[venue]); // niente water in mezzo ai saloni
-    rooms.push({ c, r, cx, cz, name: type.name, lit: rnd() < 0.5 || (r === ROWS - 1 && c === fc), flicker: rnd() < 0.4 });
+    rooms.push({ c, r, cx, cz, name: type.name, floor: type.floor || (venue === 'magazzino' ? 'cemento' : 'legno'), lit: rnd() < 0.78 || (r === ROWS - 1 && c === fc), flicker: rnd() < 0.25 });
     for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
       if (rnd() < 0.12) continue;
       const kind = pick(type.wall), [w, d] = FURN[kind], a = sz < 0 ? 'n' : 's', b = sx < 0 ? 'w' : 'e';
@@ -121,6 +121,18 @@ export function generateLevel(seed, night = 1, players = 1) {
     else if (hallRoom && type.mid[0] === 'tavolo') for (const x of [-1.9, 1.9]) for (const z of [-1.9, 1.9]) put('tavolo', cx + x, cz + z, 0);
     else type.mid.forEach((k, i) => put(k, cx + (i ? 1.5 : -1.5), cz, FURN[k][0] > FURN[k][1] ? 1 : 0));
   }
+
+  // nomi unici, così ci si orienta ("Cantina 2")
+  const count = {}; for (const r of rooms) { const n = count[r.name] = (count[r.name] || 0) + 1; r.base = r.name; if (n > 1) r.name += ' ' + n; }
+  // da ogni stanza, il lato che porta fuori per la via più breve
+  const by = (c, r) => rooms[r * COLS + c], front = by(fc, ROWS - 1), line = [front]; front.out = 's'; front.steps = 0;
+  for (const r of line) for (const [c2, r2, d] of [[r.c + 1, r.r, 'w'], [r.c - 1, r.r, 'e'], [r.c, r.r + 1, 'n'], [r.c, r.r - 1, 's']]) {
+    if (c2 < 0 || r2 < 0 || c2 >= COLS || r2 >= ROWS || edges.get(key(id(r.c, r.r), id(c2, r2))) === 'wall') continue;
+    const o = by(c2, r2); if (!o.out) { o.out = d; o.steps = r.steps + 1; line.push(o); }
+  }
+  for (const r of rooms) r.sides = { n: r.r ? edges.get(key(id(r.c, r.r - 1), id(r.c, r.r))) : 'wall', w: r.c ? edges.get(key(id(r.c - 1, r.r), id(r.c, r.r))) : 'wall' };
+  const mods = ['niente', 'blackout', 'felice', 'bagnato'], mod = night < 2 ? 'niente' : mods[mulberry(seed ^ 77)() * 4 | 0];
+  if (mod === 'blackout') for (const r of rooms) r.lit = r === front;
 
   // --- cortile e furgone (cassone aperto verso il locale)
   const tz = D + 9, truck = { x: doorX, z: tz, w: 3.4, d: 5.2 };
@@ -157,6 +169,6 @@ export function generateLevel(seed, night = 1, players = 1) {
   for (let g = 0; g < 200 && M < q.money * 2.4; g++) M += place(pick(loot))?.value || 0;
   for (let i = 0; i < 10; i++) place(i % 2 ? 'boccale' : 'bottiglia');
 
-  return { seed, night, venue, name, rooms, walls, pillars, furniture, doors, colliders, items, truck, zone, yard, fence, doorX, quota: q,
+  return { seed, night, mod, venue, name, rooms, walls, pillars, furniture, doors, colliders, items, truck, zone, yard, fence, doorX, quota: q,
     spawn: [0, 1, 2, 3].map(i => ({ x: doorX + (i - 1.5) * 1.3, z: D + 2.6 })) };
 }

@@ -1,5 +1,6 @@
 import * as K from './constants.js';
 import { moveCircle, segBlocked, mulberry } from './physics.js';
+import { cleanLook, EMOTES } from './looks.js';
 import { reach } from './reach.js';
 import { generateLevel } from './level.js';
 import { Nav } from './nav.js';
@@ -17,7 +18,7 @@ const inHouse = (p) => p.z < D - 0.2 && p.x > 0 && p.x < W;
 export class Room {
   constructor(code, send, seed = Date.now()) {
     this.code = code; this.send = send; this.rnd = mulberry(seed);
-    this.players = new Map(); this.phase = 'lobby'; this.host = null; this.events = [];
+    this.players = new Map(); this.phase = 'lobby'; this.now = 0; this.host = null; this.events = [];
     this.resetRun(); this.newLevel();
   }
   resetRun() { this.night = 1; this.coins = 0; this.up = Object.fromEntries(Object.keys(K.UPGRADES).map(k => [k, 0])); }
@@ -31,12 +32,13 @@ export class Room {
     this.level = generateLevel(this.seed, this.night, this.crew);
     this.cols = this.level.colliders; this.nav = new Nav(this.cols, { x: this.level.doorX, z: D - 1 });
     this.nextItem = 1; this.items = new Map(); this.puddles = []; this.loaded = 0;
+    this.mod = this.level.mod; if (this.mod === 'bagnato') for (const r of this.level.rooms) if (this.rnd() < 0.8) this.puddles.push({ x: r2(r.cx + (this.rnd() - .5) * 6), z: r2(r.cz + (this.rnd() - .5) * 6), r: 1, t: 1e6 });
     this.time = K.NIGHT_TIME; this.t = 0; this.money = 0; this.litres = 0; this.spare = this.crew === 1 ? 1 : 0;
     for (const it of this.level.items) this.addItem(it.kind, it.x, it.z);
     const far = [...this.level.rooms].sort((a, b) => Math.hypot(b.cx - this.level.doorX, b.cz - D) - Math.hypot(a.cx - this.level.doorX, a.cz - D));
     const at = (i) => this.nav.pos(this.nav.cell({ x: far[i].cx + 2.6, z: far[i].cz + 2.6 }));
     this.den = at(3);
-    const base = { yaw: 0, stun: 0, path: null, repath: 0, mode: 'wander', cd: 0 };
+    const base = { yaw: 0, stun: 0, path: null, repath: 0, mode: 'wander', cd: 0, wind: 0 };
     this.monsters = [
       { ...base, type: 'mastro', ...at(0), heard: 0, wait: 0 },
       { ...base, type: 'gnomo', ...at(5), seen: false },
@@ -52,15 +54,16 @@ export class Room {
   spawn(p, i = 0) {
     const s = this.level.spawn[i % 4];
     Object.assign(p, { x: s.x, z: s.z, yaw: 0, pitch: 0, hp: this.maxHp(), alive: true, held: 0, drunk: 0, down: 0, sneak: false, vol: 0,
-      cds: { luce: 0, spingi: 0, bump: 0, boo: 0, drink: 0 }, glow: 0, budget: 2, stepN: 0, hic: 5, fall: 8, moved: 0, hurtCd: 0 });
+      cds: { luce: 0, spingi: 0, bump: 0, boo: 0, drink: 0 }, glow: 0, budget: 2, stepN: 0, hic: 5, fall: 8, moved: 0, ready: false, hurtCd: 0 });
     this.send(p.id, { t: 'tp', x: p.x, z: p.z, yaw: 0 });
   }
 
   // ---------------------------------------------------------------- entrate e uscite
-  join(id, name) {
+  join(id, name, look) {
     if (this.players.size >= K.MAX_PLAYERS) return false;
     const used = [...this.players.values()].map(p => p.color);
     const p = { id, name: String(name || '').replace(/[<>&"'\p{C}]/gu, '').trim().slice(0, 14) || 'Orso', color: [0, 1, 2, 3].find(c => !used.includes(c)) };
+    p.look = cleanLook(look, 99, p.color); p.st = this.stats();
     this.players.set(id, p); if (!this.host) this.host = id;
     if (this.phase !== 'playing') this.newLevel(); else this.spawn(p, p.color);
     if (this.phase === 'playing') this.send(id, this.levelMsg()); else this.all(this.levelMsg());
@@ -73,10 +76,11 @@ export class Room {
     if (this.host === id) this.host = this.players.keys().next().value ?? null;
     this.meta();
   }
+  stats() { return { carichi: 0, sorsi: 0, rotti: 0, cadute: 0, botte: 0, panciate: 0 }; }
   levelMsg() { return { t: 'level', seed: this.seed, night: this.night, crew: this.crew, items: [...this.items.values()].map(i => this.packItem(i)), puddles: this.puddles }; }
   meta() {
     this.all({ t: 'meta', code: this.code, phase: this.phase, host: this.host, night: this.night, coins: this.coins, up: this.up, result: this.result || null,
-      players: [...this.players.values()].map(p => ({ id: p.id, name: p.name, color: p.color })) });
+      players: [...this.players.values()].map(p => ({ id: p.id, name: p.name, color: p.color, look: p.look, ready: p.ready })) });
   }
 
   // ---------------------------------------------------------------- messaggi
@@ -88,7 +92,16 @@ export class Room {
       case 'start':
         if (id !== this.host || playing) return;
         if (this.phase === 'over') this.resetRun();
-        this.result = null; if (this.phase !== 'lobby' || this.crew !== this.players.size) this.newLevel(); this.phase = 'playing'; this.all(this.levelMsg()); this.meta(); return;
+        this.result = null; if (this.phase !== 'lobby' || this.crew !== this.players.size) this.newLevel(); this.phase = 'playing'; for (const o of this.players.values()) { o.st = this.stats(); o.ready = false; } this.all(this.levelMsg()); this.meta(); return;
+      case 'ready': if (playing) return; p.ready = !p.ready; return this.meta();
+      case 'look': if (playing) return; p.look = cleanLook(m.look, 99, p.color); return this.meta();
+      case 'emote':
+        if (!EMOTES.some(e => e.id === m.id) || this.now < (p.emT || 0) || (playing && !act)) return;
+        p.emT = this.now + 1.5; this.ev('emote', { x: p.x, z: p.z, id: p.id, n: m.id }); if (playing) this.noise(p.x, p.z, 0.4); return;
+      case 'ping': {
+        const x = num(m.x, -15, W + 15), z = num(m.z, -5, D + 20); if (!playing || x === null || z === null || this.now < (p.piT || 0)) return;
+        p.piT = this.now + 0.6; this.ev('ping', { x: r2(x), z: r2(z), id: p.id, k: Object.hasOwn(ITEMS, m.k) ? m.k : undefined }); return;
+      }
       case 'buy': {
         if (this.phase !== 'shop' || !Object.hasOwn(this.up, m.id) || this.up[m.id] >= K.UP_MAX) return;
         const c = K.upgradeCost(m.id, this.up[m.id]); if (c > this.coins) return;
@@ -121,7 +134,7 @@ export class Room {
     if (p.held) { const o = this.drop(p); if (o) { o.soft = true; o.vx *= .3; o.vz *= .3; } return; } // posato con cura
     const it = this.reach(p, i => i.by.length < (ITEMS[i.kind].mass === 3 ? 2 : 1)); if (!it) return;
     for (const m of this.monsters) if (m.carry === it.id) { m.carry = 0; m.mode = 'flee'; m.path = null; }
-    it.soft = false; it.by.push(p.id); p.held = it.id; it.dirty = true; this.ev('grab', { x: it.x, z: it.z, k: it.kind });
+    it.soft = false; it.last = p.id; it.by.push(p.id); p.held = it.id; it.dirty = true; this.ev('grab', { x: it.x, z: it.z, k: it.kind });
   }
   drop(p) {
     const it = this.items.get(p.held); p.held = 0; if (!it) return null;
@@ -131,10 +144,10 @@ export class Room {
     const it = this.drop(p); if (!it || it.by.length) return;
     const v = [0, 9, 6.5, 2.5][ITEMS[it.kind].mass], [fx, fz] = fwd(p.yaw);
     it.vx = fx * v; it.vz = fz * v; it.vy = ITEMS[it.kind].mass === 3 ? 0 : 1.5 + Math.max(-1, p.pitch) * 4;
-    this.ev('throw', { x: p.x, z: p.z });
+    this.ev('throw', { x: p.x, z: p.z, id: p.id });
   }
   bump(p) {
-    if (p.cds.bump > 0) return; p.cds.bump = 0.9;
+    if (p.cds.bump > 0) return; p.cds.bump = 0.9; p.st.panciate++;
     this.ev('bump', { x: p.x, z: p.z, id: p.id }); this.noise(p.x, p.z, 0.3);
     this.push(p, 2.1, 6 + p.drunk * 0.04, 0.35, 1.2);
   }
@@ -171,7 +184,7 @@ export class Room {
     const ok = (i) => K.drinkable(i.kind) && i.hp > 0 && i.by.every(b => b === p.id);
     const held = this.items.get(p.held), it = held ? (ok(held) ? held : null) : this.reach(p, ok);
     if (!it) return;
-    p.cds.drink = 1.1;
+    p.cds.drink = 1.1; p.st.sorsi++;
     const strong = ITEMS[it.kind].strong;
     p.drunk = Math.min(100, p.drunk + (strong ? 40 : 17) * (1 - this.up.fegato * 0.13));
     p.hp = Math.min(this.maxHp(), p.hp + (strong ? 40 : 15));
@@ -197,11 +210,11 @@ export class Room {
     it.hitCd = 0.5;
     const loss = Math.min(1, (speed - 2.2) * d.frag * (1 - this.up.imbottitura * 0.15));
     it.hp -= loss; it.dirty = true; this.noise(it.x, it.z, Math.min(1, 0.3 + speed / 12));
-    const broke = it.hp <= 0.08;
+    const broke = it.hp <= 0.08; if (broke) { const w = this.players.get(it.last); if (w) w.st.rotti++; }
     this.ev(broke ? 'break' : 'crash', { x: r2(it.x), z: r2(it.z), k: it.kind, v: Math.round(d.value * loss) });
     if (d.litres) {
       this.puddles.push({ x: r2(it.x), z: r2(it.z), r: r2(0.5 + Math.min(1, d.litres / 30)), t: 25 });
-      if (this.puddles.length > 14) this.puddles.shift(); this.pd = true;
+      if (this.puddles.length > 40) this.puddles.shift(); this.pd = true;
     }
     if (broke) return this.remove(it);
     it.value = Math.min(it.value, d.value * it.hp); it.litres = Math.min(it.litres, d.litres * it.hp);
@@ -217,7 +230,7 @@ export class Room {
     }
   }
   fall(p, secs) {
-    p.down = secs; this.ev('fall', { x: p.x, z: p.z, id: p.id, s: secs }); this.noise(p.x, p.z, 0.6);
+    p.st.cadute++; p.down = secs; this.ev('fall', { x: p.x, z: p.z, id: p.id, s: secs }); this.noise(p.x, p.z, 0.6);
     const it = this.drop(p); if (!it) return;
     const [fx, fz] = fwd(p.yaw), m = ITEMS[it.kind].mass;
     it.vx = fx * 5 / m; it.vz = fz * 5 / m; it.vy = 2 / m;
@@ -225,7 +238,7 @@ export class Room {
   }
   hurt(p, dmg, by) {
     if (p.hurtCd > 0 || !p.alive) return false;
-    p.hurtCd = 1.2; p.hp -= dmg; this.ev('hurt', { x: p.x, z: p.z, id: p.id, k: by }); this.drop(p);
+    p.hurtCd = 1.2; p.hp -= dmg; p.st.botte++; this.ev('hurt', { x: p.x, z: p.z, id: p.id, k: by }); this.drop(p);
     if (p.hp <= 0) this.kill(p); return true;
   }
   kill(p) {
@@ -236,6 +249,7 @@ export class Room {
 
   // ---------------------------------------------------------------- simulazione
   tick(dt = K.TICK) {
+    this.now += dt;
     if (this.phase === 'playing') this.step(dt);
     else for (const p of this.players.values()) { p.budget = Math.min(3, p.budget + 8 * dt); p.moved = 0; }
     this.all(this.snapshot()); this.events = []; this.gone = null; this.pd = false;
@@ -254,9 +268,16 @@ export class Room {
   finish(win, why = '') {
     const q = this.level.quota;
     const gain = win ? 40 + Math.round((this.money - q.money) * 0.25 + (this.litres - q.litres) * 1.5 + q.money * 0.15) : 0;
-    this.result = { win, why, night: this.night, money: Math.round(this.money), litres: Math.round(this.litres), quota: q, gain, venue: this.level.name };
+    this.result = { win, why, night: this.night, money: Math.round(this.money), litres: Math.round(this.litres), quota: q, gain, venue: this.level.name, awards: this.awards() };
     this.coins += gain; this.phase = win ? 'shop' : 'over'; if (win) this.night++;
     this.meta();
+  }
+  awards() {
+    const l = [...this.players.values()], out = [];
+    for (const [k, t, u] of [['carichi', 'Facchino della notte', 'carichi'], ['sorsi', 'Spugna ufficiale', 'sorsi'], ['rotti', 'Mani di burro', 'pezzi distrutti'], ['cadute', 'Re del ribaltone', 'cadute'], ['botte', 'Preferito dai mostri', 'botte prese'], ['panciate', 'Panza d\'acciaio', 'panciate']]) {
+      const b = l.reduce((a, p) => p.st[k] > a.st[k] ? p : a, l[0]); if (b?.st[k] > 0) out.push({ id: b.id, name: b.name, title: t, n: b.st[k], unit: u });
+    }
+    return out.slice(0, 4);
   }
   stepPlayer(p, dt) {
     for (const k in p.cds) p.cds[k] = Math.max(0, p.cds[k] - dt);
@@ -274,7 +295,7 @@ export class Room {
     if (p.drunk >= 99) { p.drunk = 70; return this.fall(p, 4.5); }
     if (p.drunk > 55 && (p.hic -= dt) <= 0) { p.hic = 4 + this.rnd() * 5; this.ev('hic', { x: p.x, z: p.z, id: p.id }); this.noise(p.x, p.z, 0.5); }
     if (p.drunk > 75 && (p.fall -= dt * (p.speed > 4.6 ? 2 : p.speed > 1 ? 1 : 0.2)) <= 0) { p.fall = 6 + this.rnd() * 8; return this.fall(p, 1.8); }
-    if (p.speed > 4.6 && this.puddles.some(q => q.t < 24 && Math.hypot(q.x - p.x, q.z - p.z) < q.r)) this.fall(p, 1.3);
+    if (p.speed > 4.6 && this.puddles.some(q => (q.t < 24 || q.t > 100) && Math.hypot(q.x - p.x, q.z - p.z) < q.r)) this.fall(p, 1.3);
   }
   stepItem(it, dt) {
     const d = ITEMS[it.kind]; it.hitCd = Math.max(0, it.hitCd - dt);
@@ -328,8 +349,8 @@ export class Room {
     const i = this.loaded++, z = this.level.zone;
     it.loaded = true; it.dirty = true; it.yaw = 0; it.vx = it.vz = 0;
     it.x = z.x0 + 0.5 + (i % 4) * 0.72; it.z = z.z1 - 0.4 - (Math.floor(i / 4) % 4) * 0.85; it.y = Math.floor(i / 16) * 0.75;
-    this.money += it.value; this.litres += it.litres;
-    this.ev('load', { x: it.x, z: it.z, k: it.kind, v: Math.round(it.value), l: Math.round(it.litres) });
+    const lt = it.litres * (this.mod === 'felice' ? 1.5 : 1); this.money += it.value; this.litres += lt; const w = this.players.get(it.last); if (w) w.st.carichi++;
+    this.ev('load', { x: it.x, z: it.z, k: it.kind, v: Math.round(it.value), l: Math.round(lt) });
   }
 
   // ---------------------------------------------------------------- mostri
@@ -360,10 +381,15 @@ export class Room {
     if (this.t < 15) return;
     const hard = Math.min(1.25, 0.86 + this.night * 0.04 + (this.crew - 1) * 0.04);
     if (m.type === 'mastro') {
-      const p = this.prey(m, 1.5);
-      if (p && m.cd <= 0 && (!p.sneak || dist(p, m) < 1) && !segBlocked(m.x, m.z, p.x, p.z, this.cols)) {
-        if (this.hurt(p, Math.min(45, 27 + this.night * 3), 'mastro')) { m.cd = 2; const d = dist(p, m) || 1; this.shove(p, (p.x - m.x) / d * 8, (p.z - m.z) / d * 8); m.stun = 1; }
+      const p = this.prey(m, 1.7);
+      if (m.wind > 0) { // martello alzato: c'è il tempo di scansarsi
+        if ((m.wind -= dt) > 0) return;
+        const [fx, fz] = fwd(m.yaw); m.cd = 1.6; m.stun = 0.8; this.ev('slam', { x: r2(m.x + fx), z: r2(m.z + fz) });
+        for (const o of this.players.values()) { const dx = o.x - m.x, dz = o.z - m.z, d = Math.hypot(dx, dz) || 1; if (o.alive && d < 2.3 && (d < 0.8 || (dx * fx + dz * fz) / d > 0.2) && this.hurt(o, Math.min(45, 27 + this.night * 3), 'mastro')) this.shove(o, dx / d * 8, dz / d * 8); }
         return;
+      }
+      if (p && m.cd <= 0 && (!p.sneak || dist(p, m) < 1) && !segBlocked(m.x, m.z, p.x, p.z, this.cols)) {
+        m.wind = 0.65; m.yaw = Math.atan2(-(p.x - m.x), -(p.z - m.z)); this.ev('wind', { x: m.x, z: m.z }); return;
       }
       if (m.mode === 'hunt') {
         m.heard -= dt * 2;
@@ -413,7 +439,7 @@ export class Room {
   snapshot() {
     return { t: 's', time: Math.ceil(this.time), money: Math.round(this.money), litres: Math.round(this.litres), ok: this.quotaMet(), spare: this.spare,
       p: [...this.players.values()].map(p => ({ id: p.id, x: r2(p.x), z: r2(p.z), yaw: r2(p.yaw), pitch: r2(p.pitch), hp: Math.round(p.hp), a: p.alive, held: p.held, dr: Math.round(p.drunk), down: p.down > 0, sn: p.sneak, v: r2(p.vol), g: p.glow > 0, cd: [r2(p.cds.luce), r2(p.cds.spingi)] })),
-      m: this.monsters.map(m => ({ k: m.type, x: r2(m.x), z: r2(m.z), yaw: r2(m.yaw), mv: m.mv ? 1 : 0, h: m.mode === 'hunt' ? 1 : 0, st: m.stun > 0 ? 1 : 0, seen: m.seen ? 1 : 0 })),
+      m: this.monsters.map(m => ({ k: m.type, x: r2(m.x), z: r2(m.z), yaw: r2(m.yaw), mv: m.mv ? 1 : 0, h: m.mode === 'hunt' ? 1 : 0, st: m.stun > 0 ? 1 : 0, w: m.wind > 0 ? 1 : 0, c: m.carry ? 1 : 0, seen: m.seen ? 1 : 0 })),
       i: [...this.items.values()].filter(i => i.dirty).map(i => this.packItem(i)), gone: this.gone || undefined, pd: this.pd ? this.puddles : undefined, ev: this.events };
   }
 }

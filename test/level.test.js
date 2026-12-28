@@ -34,3 +34,6 @@ test('i muri fermano anche chi va velocissimo', () => {
   assert.ok(moveCircle(p, -30, 0, .2, l.colliders)); assert.ok(p.x > 0);
   assert.ok(segBlocked(1, 1, -3, 1, l.colliders)); assert.ok(W === 45);
 });
+test('i cartelli portano sempre all\'uscita', () => {
+  for (let s = 1; s < 80; s++) { const l = generateLevel(s * 101, s % 9 + 1, 1); for (let r of l.rooms) { let n = 0; while (r.steps > 0) { const [dc, dr] = { n: [0, -1], s: [0, 1], w: [-1, 0], e: [1, 0] }[r.out]; r = l.rooms.find(q => q.c === r.c + dc && q.r === r.r + dr); assert.ok(r && ++n < 30); } assert.equal(r.out, 's'); } }
+});

@@ -34,6 +34,14 @@ export const VENUES = {
   magazzino: { name: 'Magazzino', names: ['Magazzino Alcolici N.13', 'Deposito Fratelli Fiasco', 'Dogana Dimenticata'] },
 };
 
+/** Imprevisti della notte: uno a caso dalla seconda in poi. */
+export const MODS = {
+  niente:   { name: '', desc: '' },
+  blackout: { name: 'Blackout', desc: 'Luci saltate: restate vicini alle torce.' },
+  felice:   { name: 'Ora felice', desc: 'Ogni litro caricato vale una volta e mezza.' },
+  bagnato:  { name: 'Pavimento bagnato', desc: 'Pozze ovunque: chi corre, vola.' },
+};
+
 export const UPGRADES = {
   forza:  { name: 'Zampe da scaricatore', desc: 'I carichi pesanti rallentano meno.', cost: 90 },
   corsa:  { name: 'Polpacci d\'orso',     desc: 'Corri più veloce e più a lungo.',    cost: 80 },
