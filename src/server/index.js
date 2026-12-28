@@ -8,7 +8,7 @@ import { TICK } from '../shared/constants.js';
 import { serve } from '../api/handler.js';
 
 const DIST = fileURLToPath(new URL('../../dist/web', import.meta.url));
-const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.woff2': 'font/woff2' };
+const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.woff2': 'font/woff2', '.webp': 'image/webp', '.glb': 'model/gltf-binary' };
 const ABC = 'BCDFGHLMNPRSTVZ', MAX_ROOMS = 60;
 
 /** p2p: come su Vercel, le partite girano tra i browser e qui restano solo pagine e API. */

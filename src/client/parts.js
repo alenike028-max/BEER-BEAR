@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 
+import { model } from './models.js';
+
 export const NOISE = `
 float h31(vec3 p){p=fract(p*vec3(.1031,.1030,.0973));p+=dot(p,p.yxz+33.33);return fract((p.x+p.y)*p.z);}
 float vn(vec3 p){vec3 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
@@ -48,7 +50,7 @@ const o = new THREE.Object3D(), col = new THREE.Color();
 
 /** Accumula forme colorate e le fonde in una mesh per materiale: pochi draw call. */
 export class Parts {
-  constructor(mats = MAT) { this.mats = mats; this.l = {}; this.base = new THREE.Matrix4(); }
+  constructor(mats = MAT) { this.mats = mats; this.l = {}; this.models = new Map(); this.base = new THREE.Matrix4(); }
   at(x = 0, z = 0, ry = 0, y = 0) { this.base.makeRotationY(ry).setPosition(x, y, z); return this; }
   add(g, color, x, y, z, { rx = 0, ry = 0, rz = 0, sx = 1, sy = 1, sz = 1, m = 'matte', paint = null } = {}) {
     o.position.set(x, y, z); o.rotation.set(rx, ry, rz); o.scale.set(sx, sy, sz); o.updateMatrix();
@@ -64,14 +66,17 @@ export class Parts {
   cap(r, h, x, y, z, c, t) { return this.add(geo(`k${r},${h}`, () => new THREE.CapsuleGeometry(r, h, 6, 16)), c, x, y, z, t); }
   /** Solido di rotazione da coppie [raggio, altezza]. */
   lat(pts, x, y, z, c, t, n = 24, from = 0, len = 6.2832) { return this.add(geo(`l${pts.flat()},${n},${from},${len}`, () => new THREE.LatheGeometry(pts.map(p => new THREE.Vector2(p[0], p[1])), n, from, len)), c, x, y, z, t); }
+  /** Un modello vero, appoggiato in (x, y, z): s scala tutto, sx/sy/sz un asse alla volta. */
+  put(name, x, y, z, { ry = 0, rx = 0, rz = 0, s = 1, sx = 1, sy = 1, sz = 1 } = {}) { o.position.set(x, y, z); o.rotation.set(rx, ry, rz); o.scale.set(s * sx, s * sy, s * sz); o.updateMatrix(); const M = o.matrix.clone().premultiply(this.base); (this.models.get(name) || this.models.set(name, []).get(name)).push(M); return this; }
   merged(k) { const l = this.l[k]; return l && (l.length > 1 ? mergeGeometries(l) : l[0]); }
   group(shadow = true) {
     const g = new THREE.Group();
     for (const k in this.l) { const m = new THREE.Mesh(this.merged(k), this.mats[k]), lit = k !== 'glow' && k !== 'lamp'; m.castShadow = shadow && lit && k !== 'glass'; m.receiveShadow = lit; if (k === 'glass') m.renderOrder = 2; g.add(m); }
+    for (const [name, M] of this.models) for (const { geo, mat } of model(name)) { let m; if (M.length === 1) { m = new THREE.Mesh(geo, mat); m.applyMatrix4(M[0]); } else { m = new THREE.InstancedMesh(geo, mat, M.length); M.forEach((q, i) => m.setMatrixAt(i, q)); m.computeBoundingSphere(); } m.castShadow = shadow; m.receiveShadow = true; g.add(m); }
     return g;
   }
 }
-export const dispose = (obj) => obj.traverse(c => { c.geometry?.dispose(); });
+export const dispose = (obj) => obj.traverse(c => { if (c.isInstancedMesh) c.dispose(); if (!c.geometry?.userData.keep) c.geometry?.dispose(); });
 
 // --------------------------------------------------------------- pelliccia a gusci
 export const furQuality = { shells: 14 };

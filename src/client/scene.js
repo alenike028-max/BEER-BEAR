@@ -4,6 +4,8 @@ import { Parts, dispose } from './parts.js';
 import { furnitureInto, makeTruck, neon } from './props.js';
 import { floorMat, wallMat, ceilMat, claws, yardMat, label, fit, poster, blob } from './textures.js';
 import { TEAMS, S, W, D, WALL_H, DOOR_W, WALL_T, ROWS, COLS } from '../shared/constants.js';
+import { has } from './models.js';
+import { clutter } from './furnish.js';
 import { mulberry } from '../shared/physics.js';
 
 const THEME = { bar: { lamp: '#ffa04a', trim: '#33211a', ceil: '#5a4c3e', fog: '#070605' }, birreria: { lamp: '#ffac5c', trim: '#38241a', ceil: '#55483c', fog: '#080706' }, magazzino: { lamp: '#c4d6bc', trim: '#2c3432', ceil: '#434845', fog: '#050707' },
@@ -27,7 +29,7 @@ export function buildLevel(lv) {
   }
   mesh(mergeGeometries(wg), wallMat(lv.venue), true); root.add(trim.group());
   const fl = {}; for (const r of lv.rooms) (fl[r.floor] ||= []).push(plane(r.c * S, r.c * S + S, r.r * S, r.r * S + S, 0, false)); for (const k in fl) mesh(mergeGeometries(fl[k]), floorMat(k, lv.venue));
-  mesh(plane(0, W, 0, D, WALL_H, true), ceilMat(th.ceil)); mesh(plane(-70, W + 70, D, D + 70, -.01, false, 5), yardMat());
+  mesh(plane(0, W, 0, D, WALL_H, true), ceilMat(lv.venue)); mesh(plane(-70, W + 70, D, D + 70, -.01, false, 5), yardMat());
   // ombra morbida ai piedi di muri e mobili: stacca le forme dal pavimento
   const ao = []; for (const b of [...lv.walls, ...lv.furniture, ...lv.pillars]) ao.push(plane(b.x0 - .42, b.x1 + .42, b.z0 - .42, b.z1 + .42, .012, false, 0)); for (const T of lv.trucks) ao.push(plane(T.x - 2.6, T.x + 2.6, T.z - 3.4, T.z + 5.8, .012, false, 0));
   const am = mesh(mergeGeometries(ao), mine(new THREE.MeshBasicMaterial({ map: softRect(), color: '#000', transparent: true, opacity: .8, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1 }))); am.receiveShadow = false;
@@ -37,13 +39,14 @@ export function buildLevel(lv) {
   for (const r of lv.rooms) {
     const p = new Parts(); for (const f of lv.furniture) if (Math.floor(f.x / S) === r.c && Math.floor(f.z / S) === r.r) furnitureInto(p.at(f.x, f.z, f.rot * HX), f.kind, rnd);
     p.at(r.cx, r.cz); const on = r.lit;
+    if (has('botte')) for (const [x, z] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) { const X = x * (S / 2 - .62), Z = z * (S / 2 - .62); if (rnd() < .55 && !lv.furniture.some(f => r.cx + X > f.x0 - .5 && r.cx + X < f.x1 + .5 && r.cz + Z > f.z0 - .5 && r.cz + Z < f.z1 + .5)) { p.cx = x; p.cz = z; clutter(p, rnd, lv.venue, X, Z); } }
     if (lv.venue === 'magazzino') { for (const z of [-3, 3]) { p.box(S, .24, .1, 0, 3.46, z, '#59656a', { m: 'shiny' }); p.box(S, .03, .26, 0, 3.33, z, '#59656a', { m: 'shiny' }); } p.cyl(.16, .16, S, -2, 3.38, 0, '#8c979a', { m: 'shiny', rx: HX }); for (const s of [-1, 1]) { p.rbox(.24, .1, 1.9, .03, s * .9, 3.02, 0, '#d8dedb'); p.cap(.045, 1.6, s * .9, 2.95, 0, on ? '#eafff0' : '#5d6763', { m: on ? 'glow' : 'matte', rx: HX }); for (const z of [-.7, .7]) p.cyl(.01, .01, .5, s * .9, 3.3, z, '#222', {}, 5); } }
     else { for (const z of [-3, 0, 3]) p.rbox(S, .22, .26, .02, 0, WALL_H - .1, z, th.trim); if (lv.venue === 'birreria') { p.cyl(.1, .1, S, 3.4, 3.3, 0, '#c9783a', { m: 'shiny', rx: HX }); for (const z of [-2.4, 2.4]) p.cyl(.14, .14, .16, 3.4, 3.3, z, '#8a4a20', { m: 'shiny', rx: HX }); }
       if (lv.venue === 'nave') for (const z of [-1.6, 1.2]) { p.cyl(.08, .08, S, -3.2 + z * .2, 3.32, 0, z < 0 ? '#c8372a' : '#dfe3dc', { m: 'gloss', rx: HX }); }
       if (lv.venue === 'discoteca') for (const [a, c] of [[.8, '#ff4fa3'], [2.4, '#38d8ff'], [3.9, '#8d4bff'], [5.5, '#ffb52e']]) { const x = Math.cos(a) * 2.6, z = Math.sin(a) * 2.6; p.cyl(.09, .13, .26, x, 3.12, z, '#14141c', { m: 'gloss', rx: Math.sin(a) * .5, rz: -Math.cos(a) * .5 }); p.sph(.09, x * .97, 3, z * .97, on ? c : '#333', { m: on ? 'glow' : 'matte' }, 12); }
       p.cyl(.012, .012, .8, 0, 3.05, 0, '#111', {}, 5); if (lv.venue === 'discoteca') { p.sph(.34, 0, 2.55, 0, '#dfe8f2', { m: 'shiny', paint: (x, y, z) => ((x * 23 | 0) + (y * 23 | 0) + (z * 23 | 0)) % 2 ? '#8fa0b8' : '#f4f8ff' }, 22); if (on) p.tor(.37, .015, 0, 2.55, 0, '#ff7ad0', { m: 'glow', rx: HX }); }
       else if (lv.venue === 'castello') { p.tor(.62, .05, 0, 2.55, 0, '#4d2d18', { rx: HX }); p.tor(.1, .03, 0, 2.95, 0, '#4a5059', { m: 'shiny' }); for (let i = 0; i < 6; i++) { const a = i * 1.047, x = Math.cos(a) * .62, z = Math.sin(a) * .62; p.cyl(.035, .035, .16, x, 2.66, z, '#f4ead0'); p.sph(.045, x, 2.79, z, on ? '#ffcf6a' : '#3a332c', { m: on ? 'glow' : 'matte', sy: 1.8 }, 10); if (i % 2) p.cap(.01, .7, x * .5, 2.75, z * .5, '#4a5059', { m: 'shiny', rz: Math.cos(a) * 1, rx: -Math.sin(a) * 1 }); } }
-      else p.lat([[.05, .28], [.09, .24], [.12, .18], [.42, .02], [.44, 0]], 0, 2.42, 0, lv.venue === 'bar' ? '#1c6b45' : '#c9783a', { m: lv.venue === 'bar' ? 'gloss' : 'shiny' }, 30); if (['bar', 'birreria', 'nave'].includes(lv.venue)) p.lat([[.42, .015], [.1, .17]], 0, 2.42, 0, on ? '#ffd9a0' : '#5b4c3c', { m: on ? 'lamp' : 'matte' }, 30); if (['bar', 'birreria', 'nave'].includes(lv.venue)) p.sph(.1, 0, 2.47, 0, on ? '#fff0c8' : '#4a3c30', { m: on ? 'glow' : 'matte' }, 14); }
+      else if (has('lampada') && lv.venue !== 'nave') { p.put('lampada', 0, 3.58, 0, { s: .88 }); p.sph(.1, 0, 2.42, 0, on ? th.lamp : '#3a332c', { m: on ? 'glow' : 'matte' }, 14); } else p.lat([[.05, .28], [.09, .24], [.12, .18], [.42, .02], [.44, 0]], 0, 2.42, 0, lv.venue === 'bar' ? '#1c6b45' : '#c9783a', { m: lv.venue === 'bar' ? 'gloss' : 'shiny' }, 30); if (['bar', 'birreria', 'nave'].includes(lv.venue)) p.lat([[.42, .015], [.1, .17]], 0, 2.42, 0, on ? '#ffd9a0' : '#5b4c3c', { m: on ? 'lamp' : 'matte' }, 30); if (['bar', 'birreria', 'nave'].includes(lv.venue)) p.sph(.1, 0, 2.47, 0, on ? '#fff0c8' : '#4a3c30', { m: on ? 'glow' : 'matte' }, 14); }
     for (const s of [-1, 1]) { p.box(S - .4, .045, .03, 0, 3.36, s * (S / 2 - .19), r.tint); p.box(.03, .045, S - .4, s * (S / 2 - .19), 3.36, 0, r.tint); }
     root.add(p.group()); if (!on) continue; lamps.push({ x: r.cx, z: r.cz, flicker: r.flicker || rnd() < .3, ph: rnd() * 9 });
     const c = new THREE.CylinderGeometry(.4, 2.5, 2.45, 28, 1, true); c.translate(r.cx, 1.22, r.cz); shafts.push(c); pools.push(plane(r.cx - 4.2, r.cx + 4.2, r.cz - 4.2, r.cz + 4.2, .016, false, 0));

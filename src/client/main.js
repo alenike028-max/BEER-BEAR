@@ -15,6 +15,7 @@ import { BossFx } from './bosses.js';
 import { find, EMOTES, BEAR } from '../shared/looks.js';
 import { makeGfx, portraits, QUALITY } from './gfx.js';
 import { buildLevel } from './scene.js';
+import { ready as models } from './models.js';
 import { Fx, Puddles, groundShadow } from './fx.js';
 import { mug, itemModel } from './props.js';
 import { makeBear, makeGhost, makeMonster } from './characters.js';
@@ -86,10 +87,12 @@ function setLevel(seed, night, crew, how, quota) {
   yardL.forEach((l, i) => l.position.set(lv.doorX + (i ? 6.3 : -6.3), 4.2, D + 4)); lamps.forEach(l => { l.color.copy(built.color); l.intensity = 0; l.userData.r = null; }); over.color.copy(built.color); moon.position.set(lv.doorX + 13, 17, D + 32); moon.target.position.set(lv.doorX, 0, D + 4); moon.shadow.needsUpdate = true; rim.target.position.set(lv.doorX, 0, D); scene.add(rim.target);
   for (const it of items.values()) it.obj.removeFromParent(); items.clear(); for (const m of mons) { m.root.removeFromParent(); } mons = []; trail.length = 0; bossFx.clear(); patrons.seen.clear();
 }
+/** I modelli veri arrivano mentre il menu è già aperto: si rifà la stanza senza toccare la partita. */
+models.then((ok) => { if (!ok || !lv) return; const old = built; built = buildLevel(lv); scene.add(built.root); map.edge = built.edge; old.dispose(); for (const it of items.values()) { const o = it.obj; it.obj = itemModel(it.kind, it.tint); it.obj.position.copy(o.position); it.obj.rotation.copy(o.rotation); scene.add(it.obj); o.removeFromParent(); scene.add(it.sh); it.obj.addEventListener('removed', () => it.sh.removeFromParent()); } });
 function myTruck() { const T = lv?.trucks[teamOf(myId)]; if (T) { lv.truck = T; lv.zone = T.zone; } } // nella sfida a squadre ognuno ha il suo
 function setItem(a) {
   const [id, kind, x, y, z, yaw, value, litres, loaded, by, hp, cart, fuse, ch] = a; let it = items.get(id);
-  if (!it) { const o = snap?.p.find(p => !p.a && Math.hypot(p.x - x, p.z - z) < 3), who = meta?.players.find(p => p.id === o?.id); it = { id, kind, obj: itemModel(kind, kind === 'peluche' ? K.COLORS[who?.color ?? 0] : '#ffffff') }; const s = groundShadow(ITEMS[kind].r * 3.4, .5); it.sh = s; scene.add(s); it.obj.addEventListener('removed', () => s.removeFromParent()); it.obj.position.set(x, y, z); it.obj.rotation.y = yaw; scene.add(it.obj); items.set(id, it); }
+  if (!it) { const o = snap?.p.find(p => !p.a && Math.hypot(p.x - x, p.z - z) < 3), who = meta?.players.find(p => p.id === o?.id); const tint = kind === 'peluche' ? K.COLORS[who?.color ?? 0] : '#ffffff'; it = { id, kind, tint, obj: itemModel(kind, tint) }; const s = groundShadow(ITEMS[kind].r * 3.4, .5); it.sh = s; scene.add(s); it.obj.addEventListener('removed', () => s.removeFromParent()); it.obj.position.set(x, y, z); it.obj.rotation.y = yaw; scene.add(it.obj); items.set(id, it); }
   Object.assign(it, { x, y, z, yaw, value, litres, loaded: !!loaded, tk: loaded - 1, by, hp, cart, fuse, ch });
 }
 const stock = () => { const l = []; for (const it of items.values()) if (it.kind === 'carrello') { it.cargo = []; l.push(it); } for (const it of items.values()) if (it.cart) items.get(it.cart)?.cargo.push(it.id); return l; };

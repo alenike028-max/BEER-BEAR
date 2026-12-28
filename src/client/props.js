@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { Parts, MAT, dispose } from './parts.js';
 import { label, fit, neon } from './textures.js';
+import { has, ready } from './models.js';
+import { REAL, LOOT } from './furnish.js';
 
 const WOOD = '#7c4925', DARK = '#472917', PALE = '#b98a55', IRON = '#4a5059', BRASS = '#d8a03a', FOAM = '#fff4da', STEEL = '#c3cbd0', LEATHER = '#8a2b2b', GREEN = '#1f6b45', BROWNGLASS = '#6a3510';
 const sh = { m: 'shiny' }, gl = { m: 'gloss' }, gw = { m: 'glow' }, HX = Math.PI / 2;
@@ -87,7 +89,7 @@ const F = {
   camino(p, r) { const P = '#8a7c6c'; for (const s of [-1, 1]) p.rbox(.42, 1.5, .76, .04, s * .98, .75, 0, P); p.rbox(2.4, .32, .8, .05, 0, 1.62, 0, '#9a8b79'); p.rbox(1.9, .9, .6, .06, 0, 2.2, -.08, P); p.box(1.56, 1.46, .1, 0, .74, -.32, '#120c0a'); p.box(1.56, .06, .7, 0, .03, 0, '#2a211c'); for (let i = 0; i < 4; i++) p.cap(.07, .7, -.1 + i * .07, .14 + (i % 2) * .12, .02 + (i - 1.5) * .1, '#4a2a18', { rz: HX, ry: i * .5 }); for (let i = 0; i < 9; i++) p.lat([[0, 0], [.1, .07], [.07, .22], [0, .46]], -.42 + i * .105, .22, (i % 3) * .08 - .08, ['#ff7a1c', '#ffb52e', '#ffe27a'][i % 3], { ...gw, sy: .6 + r() * .7 }, 8); mug(p, -.8, 1.78, .1, 1.1); p.rbox(.5, .5, .05, .02, 0, 2.2, .24, '#1f5fa8', { ...gl, rz: .785 }); p.rbox(.24, .24, .06, .01, 0, 2.2, .25, FOAM, { ...gl, rz: .785 }); },
   tavolata(p, r) { p.rbox(2.9, .1, .86, .03, 0, .8, 0, '#8a5529', gl); for (const x of [-1.1, 1.1]) { p.rbox(.1, .74, .7, .02, x, .38, 0, '#5b2f18'); } p.rbox(2.2, .08, .08, .02, 0, .3, 0, '#5b2f18'); p.box(2.92, .012, .34, 0, .858, 0, '#1f5fa8', { paint: (x, y, z) => '#2f7fd0' }); for (const s of [-1, 1]) { p.rbox(2.7, .07, .28, .02, 0, .46, s * .64, '#6b3518', gl); for (const x of [-1.1, 1.1]) p.rbox(.08, .44, .24, .02, x, .22, s * .64, '#4d2814'); } for (let i = 0; i < 6; i++) if (r() < .8) mug(p, -1.15 + i * .46, .86, (i % 2 ? .22 : -.22), 1.1, r() < .7); p.tor(.12, .035, .1, .9, 0, '#b8682a', { ...gl, rx: HX }); p.tor(.12, .035, -.7, .9, .02, '#b8682a', { ...gl, rx: HX }); },
 };
-export const furnitureInto = (p, kind, rnd) => F[kind](p, rnd);
+export const furnitureInto = (p, kind, rnd) => REAL[kind] && has('botte') ? REAL[kind](p, rnd, { mug }) : F[kind](p, rnd);
 
 // ------------------------------------------------------------------- oggetti da rubare
 /** Bottiglia da speciale: vetro scuro, etichetta accesa del colore dell'effetto. Quella storta è storta. */
@@ -118,9 +120,9 @@ const I = {
   corona: (p) => { p.lat([[.23, 0], [.26, 0], [.28, .16], [.25, .16]], 0, 0, 0, '#ffc93a', sh, 32); p.lat([[.0, .02], [.22, .02], [.2, .15], [0, .2]], 0, 0, 0, '#a3202e', {}, 28); for (let i = 0; i < 8; i++) { const a = i * .785; p.cyl(.004, .055, .16, Math.sin(a) * .27, .23, Math.cos(a) * .27, '#ffc93a', sh, 8); p.sph(.03, Math.sin(a) * .275, .32, Math.cos(a) * .275, ['#ff4672', '#38e0c8'][i % 2], gw, 10); } p.tor(.265, .022, 0, .015, 0, FOAM, { rx: HX }); },
   peluche: (p, c) => { const B = '#a9713f'; p.sph(.2, 0, .2, 0, B); p.sph(.14, 0, .45, 0, B); p.sph(.13, 0, .19, .085, '#e3c08e'); p.sph(.065, 0, .42, .11, '#e3c08e'); p.sph(.02, 0, .44, .17, '#160e0b', gl, 8); for (const s of [-1, 1]) { p.sph(.055, s * .11, .56, 0, B); p.cap(.055, .08, s * .19, .25, .05, B, { rz: s * .8 }); p.sph(.075, s * .13, .07, .13, B); p.sph(.018, s * .05, .48, .125, '#160e0b', gl, 8); } p.cyl(.1, .11, .06, 0, .58, 0, c); p.rbox(.1, .07, .02, .01, 0, .26, .2, '#c8372a'); },
 };
-const protos = new Map();
+const protos = new Map(); ready.then(() => protos.clear());
 export function itemModel(kind, color = '#fff') {
-  const k = kind + color; if (!protos.has(k)) { const p = new Parts(MAT); I[kind](p, color); protos.set(k, p.group()); }
+  const k = kind + color; if (!protos.has(k)) { const p = new Parts(MAT); (LOOT[kind] && has('botte') ? LOOT : I)[kind](p, color); protos.set(k, p.group()); }
   return protos.get(k).clone();
 }
 
