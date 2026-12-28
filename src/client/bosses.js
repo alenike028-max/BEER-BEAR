@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { itemModel } from './props.js';
 import { MAT } from './parts.js';
+import { joint } from './characters.js';
 import { fwd } from '../shared/constants.js';
 import { segBlocked } from '../shared/physics.js';
 
@@ -57,6 +58,27 @@ export function bossBody(kind, body, joint) {
     const thr = k.up * (2.6 + Math.sin(t * 13) * .3), sw = k.w * 2.7 - (slam > 0 ? .4 : 0);
     aL.rotation.set(-q * .5 + thr + k.jet * 1.75 + k.ch * .8 + k.wave * 2.3 + .15, 0, -.24 - k.sp * 1.15 - k.wave * (.6 + Math.sin(t * 9) * .3) - k.z * -.1); aR.rotation.set(q * .4 + thr + Math.max(-.2, sw) + k.ch * .8 + k.wave * 2.3 + .2, 0, .24 + k.sp * 1.25 + k.wave * (.6 - Math.sin(t * 9) * .3));
     fL.rotation.x = .3 - k.jet * .35 + k.ch * .7 + k.st * .3; fR.rotation.x = .35 + k.w * .6 + k.ch * .5 - k.sp * .2;
+  } };
+}
+
+/** Boss sul corpo vero: stesse mosse, ma con ginocchia, mandibola e gli oggetti al posto giusto. */
+export function BOSS(kind, body, J, stride, E) {
+  const { torso, head, jaw, aL, fL, aR, fR } = J, at = J.b.at, hand = (f, s) => new THREE.Vector3(...J.b.grip[s < 0 ? 'L' : 'R'].map((v, i) => v - at[s < 0 ? 'fL' : 'fR'][i])), hold = (f, s, ex) => { const g = joint(f, 0, 0, 0, { solid: p => { const o = p.sph; p.sph = (r, x, y, z, c, m, ...a) => r > .1 && m?.m === 'skin' ? p : o.call(p, r, x, y, z, c, m, ...a); ex(p); p.sph = o; } }); /* le mani ci sono già */ g.position.copy(hand(f, s)).add(new THREE.Vector3(0, .47, 0)); g.scale.setScalar(.92); };
+  if (kind === 're') { joint(head, 0, 0, 0, { solid: p => { const ey = (E[0][1] + E[1][1]) / 2 - at.head[1], ez = E[0][2] - at.head[2]; for (const e of E) p.sph(.006, e[0] - at.head[0], e[1] - at.head[1], ez - .024, '#ffb060', gw, 8); const y = ey + .075, z = ez + .1; p.lat([[.118, 0], [.124, 0], [.134, .07], [.122, .07]], 0, y, z, '#6b5226', { ...sh, sz: 1.2 }, 30); for (let i = 0; i < 11; i++) { const a = i * .571, r = .128, h = .06 + (i * 7 % 5) * .02; p.cyl(.014, .018, h, Math.sin(a) * r, y + .06 + h / 2, z + Math.cos(a) * r * 1.2, ['#33200f', '#1d2f22', '#3a2a12'][i % 3], gl, 9); for (let k = 0; k < 3; k++) p.cyl(.001, .009, .05, Math.sin(a) * r + Math.sin(k * 2.1) * .009, y + .075 + h, z + Math.cos(a) * r * 1.2 + Math.cos(k * 2.1) * .009, ['#4a3018', '#2f4a37', '#54401e'][i % 3], { ...gl, rz: Math.sin(k * 2.1) * -.25 }, 5); } } }); joint(torso, 0, 0, 0, { len: .07, dens: 60, hair: p => p.tor(.27, .085, 0, at.head[1] - at.torso[1] - .13, .02, '#8f8674', { rx: HX + .25 }) }); }
+  else { const g = joint(head, 0, kind === 'dj' ? .06 : .1, kind === 'dj' ? -.02 : -.03, { solid: BODY[kind].head }); g.scale.setScalar(kind === 'dj' ? .82 : .8); }
+  if (kind === 'dj') { const y = at.head[1] - at.torso[1] - .3; joint(torso, 0, y, 0, { solid: p => { p.cyl(.19, .19, .07, 0, -.04, -.2, '#0a0a0d', { ...gl, rx: HX }, 32); p.tor(.18, .006, 0, -.04, -.238, '#d0361f', { m: 'lamp' }); p.lat([[.05, 0], [.17, .05]], 0, -.04, -.21, '#1a1a1f', { ...gl, rx: -HX }, 28); p.cyl(.05, .06, .03, 0, -.04, -.235, '#3a3a42', { ...sh, rx: HX }, 20); p.tor(.2, .05, 0, .2, .0, '#0c0c10', { ...gl, rx: HX + .3 }); } }); }
+  if (kind === 'capitano') joint(torso, 0, 0, 0, { solid: p => { const y = at.aR[1] - at.torso[1]; for (const s of [-1, 1]) { p.rbox(.2, .035, .17, .015, s * at.aR[0] * 1.02, y + .115, .0, '#66593a', { ...sh, rz: s * -.3 }); for (let i = -4; i <= 4; i++) p.cap(.006, .06, s * at.aR[0] * 1.4, y + .05, i * .018, '#5c5234'); } } });
+  hold(fL, -1, p => { if (kind === 're') BODY.re.left(p); else if (kind === 'capitano') mugAt(p); }); hold(fR, 1, p => { const q = BODY[kind].right; if (kind !== 'dj') q(p); else { p.cyl(.2, .2, .012, 0, -.6, 0, '#0c0c10', { ...gl, rx: HX }, 40); p.cyl(.07, .07, .016, 0, -.6, 0, '#6e1c14', { ...gl, rx: HX }, 24); } });
+  let ph = 0, slam = 0; const k = { z: 1, w: 0, ch: 0, up: 0, jet: 0, sp: 0, wave: 0, st: 0, m: 0 }; body.scale.setScalar(1.18);
+  return { slam() { slam = .55; }, update(dt, s, t) {
+    const a = s.b?.a || '', on = (q) => a === q, d = (n, v, r = 9) => { k[n] = damp(k[n], v ? 1 : 0, r, dt); }; slam = Math.max(0, slam - dt); const hit = slam > .2 ? 1 : slam / .2;
+    d('z', s.b?.z, 4); d('st', s.st, 8); d('w', on('pestone') && s.w, 12); d('ch', on('carica'), 9); d('up', on('lancio'), 10); d('jet', on('idrante'), 9); d('sp', on('ancora'), 9); d('wave', on('onda'), 7); d('m', s.mv || on('carica'));
+    if (k.m > .1) ph += dt * (on('carica') ? 15 : 6.2); const q = Math.sin(ph) * k.m, br = Math.sin(t * (k.z > .5 ? 1.4 : 2.6)), beat = Math.abs(Math.sin(t * 9));
+    stride(J, ph, (.42 + k.ch * .3) * k.m, (.6 + k.ch * .55) * k.m, .08 + k.ch * .22 + k.sp * .25 + k.wave * beat * .4 + (slam > 0 ? hit * .4 : 0)); body.position.y = (Math.abs(Math.cos(ph)) - .5) * .05 * k.m - k.ch * .04 - k.sp * .05 - (slam > 0 ? hit * .08 : 0) + k.wave * (1 - beat) * .05; body.rotation.y = on('ancora') && !s.w ? body.rotation.y + dt * 15 : damp(body.rotation.y % 6.2832, 0, 8, dt);
+    torso.scale.set(1 + br * .009, 1, 1 + br * .018); torso.rotation.set(k.ch * -.42 + k.w * .32 - (slam > 0 ? hit * .8 : 0) + k.up * .18 + k.z * -.2, q * .16 + k.jet * -.35, q * -.05 + Math.sin(t * 7) * .14 * k.st);
+    head.rotation.set(-k.z * .5 + k.ch * .3 + Math.max(0, Math.sin(t * 9)) * .3 * k.wave, k.jet * .35 + Math.sin(t * .9) * .25 * (1 - k.z) * (1 - k.ch), Math.sin(t * 15) * .3 * k.st); jaw.rotation.x = .04 + (1 - k.z) * (k.ch * .5 + k.w * .5 + k.jet * .4 + Math.max(0, Math.sin(t * 2)) * .08);
+    const thr = k.up * (2.5 + Math.sin(t * 13) * .25), sw = k.w * 2.6 - (slam > 0 ? .4 : 0);
+    aL.rotation.set(-q * .5 + thr + k.jet * 1.55 + k.ch * .8 + k.wave * 2.2 + .12, 0, -.16 - k.sp * 1.15 - k.wave * (.5 + Math.sin(t * 9) * .3)); aR.rotation.set(q * .4 + thr + Math.max(-.2, sw) + k.ch * .8 + k.wave * 2.2 + .15, 0, .16 + k.sp * 1.25 + k.wave * (.5 - Math.sin(t * 9) * .3)); fL.rotation.x = .3 - k.jet * .15 + k.ch * .7 + k.st * .3; fR.rotation.x = .35 + k.w * .6 + k.ch * .5 - k.sp * .2;
   } };
 }
 

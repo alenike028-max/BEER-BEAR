@@ -5,6 +5,8 @@ import { ITEMS } from '../shared/constants.js';
 import { Parts, MATC } from './parts.js';
 import { itemModel, mug } from './props.js';
 import { ghostMat } from './characters.js';
+import { bodyOf } from './bodies.js';
+import { rig } from './brutes.js';
 const HX = Math.PI / 2, gl = { m: 'gloss' }, sh = { m: 'shiny' }, RED = new THREE.Color('#a3352a'), HOT = new THREE.Color('#8f1d10'), low = (s) => s[0].toLowerCase() + s.slice(1);
 const DRESS = {
   ragioniere(p) { // bombetta, occhiali, baffi e cravatta
@@ -22,7 +24,27 @@ const DRESS = {
   },
 };
 const lathe = new THREE.LatheGeometry(new THREE.SplineCurve([[.46, .02], [.42, .3], [.4, .7], [.41, 1.02], [.34, 1.24], [.23, 1.37], [.29, 1.56], [.28, 1.74], [.16, 1.87], [0, 1.9]].map(a => new THREE.Vector2(...a))).getPoints(40).map(v => (v.x = Math.max(0, v.x), v)), 72), arm = new THREE.CapsuleGeometry(.09, .34, 6, 14).translate(0, -.2, 0);
+const HEAD = { // solo quello che sta in testa: il resto è il corpo
+  ragioniere(p) { p.lat([[.46, 1.86], [.47, 1.88], [.34, 1.9], [.33, 2.05], [.24, 2.16], [0, 2.19]], 0, 0, 0, '#15181d', gl, 32); p.lat([[.345, 1.91], [.34, 1.96]], 0, 0, 0, '#5a4520', sh, 32); for (const s of [-1, 1]) p.tor(.082, .009, s * .11, 1.62, -.35, '#8a6d34', sh); p.box(.05, .01, .01, 0, 1.63, -.36, '#8a6d34', sh); },
+  nonna(p) { for (const s of [-1, 1]) p.tor(.075, .008, s * .11, 1.6, -.35, '#8a6d34', sh); p.box(.05, .01, .01, 0, 1.61, -.36, '#8a6d34', sh); },
+  facchino(p) { p.lat([[.35, 1.82], [.42, 1.9], [.33, 2.01], [0, 2.04]], 0, 0, .02, '#33291d', { paint: (x, y, z) => (Math.floor(x * 14) + Math.floor(z * 14)) % 2 ? '#33291d' : '#40331f' }, 32); p.rbox(.42, .035, .24, .016, 0, 1.85, -.38, '#2e2117', { rx: -.12 }); },
+};
+function realGuest(k) {
+  const root = new THREE.Group(), body = new THREE.Group(), tone = GUESTS[k].color, skin = ghostMat('#b9c6c4', tone), rag = ghostMat(tone, tone), orb = new THREE.MeshBasicMaterial({ color: '#dff0ee' }); root.add(body);
+  for (const m of [skin, rag]) { m.vertexColors = true; m.depthWrite = true; m.opacity = .72; m.emissiveIntensity = .16; } const J = rig(body, k, { mat: { ghost: skin, shroud: rag, orb } }), b = J.b, e = b.prims.filter(p => p.m === 'orb').map(p => p.lo.map((v, i) => v + p.s[i] / 2)), ey = e[0][1], ez = e[0][2], q = .345; body.traverse(o => { o.castShadow = false; });
+  const p = new Parts(MATC); HEAD[k](p); const hat = p.group(false), h = b.at.head; hat.scale.set(q, q, q); hat.position.set(-h[0], ey - h[1] - 1.62 * q, ez - h[2] - .028 + .35 * q); J.head.add(hat);
+  if (k === 'nonna') { const hair = new Parts(MATC); hair.sph(.098, 0, ey - h[1] + .055, ez - h[2] + .105, '#8f8d8c', { sy: .82, sz: 1.08 }, 26); hair.sph(.05, 0, ey - h[1] + .12, ez - h[2] + .19, '#8f8d8c', {}, 18); J.head.add(hair.group(false)); }
+  const calm = orb.color.clone(), hot = new THREE.Color('#ff4a22'), skinC = skin.color.clone(), ragC = rag.color.clone(), em = rag.emissive.clone(); let fury = 0;
+  return { root, body, kind: k, update(dt, s, t) {
+    fury += ((s.s === 2 ? 1 : 0) - fury) * Math.min(1, dt * 4); const f = fury, w = s.s === 1 ? 1 - f : 0; skin.color.copy(skinC).lerp(RED, f * .6); rag.color.copy(ragC).lerp(RED, f); for (const m of [skin, rag]) m.emissive.copy(em).lerp(HOT, f); orb.color.copy(calm).lerp(hot, f);
+    body.position.set(f * Math.sin(t * 41) * .015, .12 + Math.sin(t * 1.9) * .06, 0); body.rotation.set(f * -.12, 0, Math.sin(t * 1.3) * .035 + (s.st ? Math.sin(t * 9) * .2 : 0)); body.scale.setScalar(1.06 + f * .12);
+    J.torso.rotation.set(-.06 - f * .3 + Math.sin(t * 1.1) * .03, Math.sin(t * .7) * .1, 0); J.head.rotation.set(-.05 + f * .3 + Math.sin(t * 1.5) * .05, Math.sin(t * .6) * .3 * (1 - f), Math.sin(t * .9) * .1 + f * Math.sin(t * 33) * .07); J.jaw.rotation.x = f * (.75 + Math.sin(t * 27) * .12) + w * up0(Math.sin(t * 7)) * .12;
+    J.aL.rotation.set(.12 + f * 1.55 + Math.sin(t * 1.7) * .06, 0, -.12 - f * .1); J.fL.rotation.x = .35 + f * .3; J.aR.rotation.set(.12 + f * 1.7 + w * (1.1 + Math.sin(t * 5) * .12), 0, .12); J.fR.rotation.x = .35 + f * .3 + w * (.7 + Math.sin(t * 5) * .25); J.lL.rotation.x = .12 + Math.sin(t * 1.2) * .08; J.kL.rotation.x = -.35; J.lR.rotation.x = Math.sin(t * 1.2 + 2) * .08; J.kR.rotation.x = -.5;
+  } };
+}
+const up0 = (x) => Math.max(0, x);
 export function makeGuest(k) {
+  if (bodyOf(k)) return realGuest(k);
   const root = new THREE.Group(), body = new THREE.Group(), mat = ghostMat(GUESTS[k].color, GUESTS[k].color); mat.opacity = .62; mat.emissiveIntensity = .3; root.add(body); body.add(new THREE.Mesh(lathe, mat));
   const arms = [-1, 1].map(s => { const a = new THREE.Mesh(arm, mat); a.position.set(s * .43, 1.16, -.05); body.add(a); return a; }), p = new Parts(MATC), calm = new Parts(MATC), wild = new Parts(MATC);
   DRESS[k](p); for (const s of [-1, 1]) { calm.sph(.066, s * .12, 1.62, -.27, '#050607', { sy: 1.2 }, 16); calm.sph(.011, s * .12, 1.615, -.334, '#dfeef0', { m: 'glow' }, 8); wild.sph(.088, s * .125, 1.63, -.265, '#040202', { sy: 1.35 }, 16); wild.sph(.017, s * .12, 1.62, -.352, '#ff5a30', { m: 'glow' }, 8); } calm.sph(.05, 0, 1.44, -.28, '#0a0c0d', { sy: .5 }, 14); wild.sph(.125, 0, 1.3, -.27, '#040202', { sy: 2.1, sx: .85 }, 20); for (let i = -2; i <= 2; i++) { wild.cyl(.002, .013, .09, i * .038, 1.5 - Math.abs(i) * .02, -.375, '#a89c78', { ...gl, rx: Math.PI }, 6); wild.cyl(.002, .012, .07, i * .036, 1.11 + Math.abs(i) * .02, -.36, '#a89c78', gl, 6); }

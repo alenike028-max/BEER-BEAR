@@ -4,10 +4,10 @@ import { mkdir, readdir, readFile, writeFile, rm } from 'node:fs/promises';
 import { resolve } from 'node:path';
 // modelli e fotografie dei materiali: file a parte sul sito, dentro la pagina nella versione da solo
 const assets = (solo) => ({ name: 'assets', setup(b) {
-  b.onResolve({ filter: /^(modelli|materiali)$/ }, (a) => a.path === 'modelli' ? { path: resolve(`src/assets/modelli${solo ? '-solo' : ''}.glb`) } : { path: a.path, namespace: 'mat' });
+  b.onResolve({ filter: /^(modelli|materiali|corpi)$/ }, (a) => a.path === 'corpi' ? { path: resolve('src/assets/corpi.bin') } : a.path === 'modelli' ? { path: resolve(`src/assets/modelli${solo ? '-solo' : ''}.glb`) } : { path: a.path, namespace: 'mat' });
   b.onLoad({ filter: /.*/, namespace: 'mat' }, async () => { const f = (await readdir('src/assets/mat')).filter(n => n.endsWith('.webp')).sort(); return { resolveDir: resolve('src/assets/mat'), contents: f.map((n, i) => `import f${i} from './${n}';`).join('') + `export default {${f.map((n, i) => `'${n.slice(0, -5)}':f${i}`)}}` }; });
 } });
-const files = { '.woff2': 'file', '.glb': 'file', '.webp': 'file' }, inline = { '.woff2': 'dataurl', '.glb': 'dataurl', '.webp': 'dataurl' };
+const files = { '.bin': 'file', '.woff2': 'file', '.glb': 'file', '.webp': 'file' }, inline = { '.bin': 'dataurl', '.woff2': 'dataurl', '.glb': 'dataurl', '.webp': 'dataurl' };
 const base = { bundle: true, minify: true, format: 'esm', target: 'es2022', logLevel: 'warning' };
 await rm('dist', { recursive: true, force: true });
 await mkdir('dist/web', { recursive: true });

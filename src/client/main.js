@@ -16,6 +16,7 @@ import { find, EMOTES, BEAR } from '../shared/looks.js';
 import { makeGfx, portraits, QUALITY } from './gfx.js';
 import { buildLevel } from './scene.js';
 import { ready as models } from './models.js';
+import { ready as bodies } from './bodies.js';
 import { Fx, Puddles, groundShadow } from './fx.js';
 import { mug, itemModel } from './props.js';
 import { makeBear, makeGhost, makeMonster } from './characters.js';
@@ -25,6 +26,7 @@ import { Score, mood } from './score.js';
 import { Voice } from './voice.js';
 import { Chat } from './chat.js';
 import { MapView, pct, text } from './hud.js';
+import { led } from './led.js';
 import { UI, esc, foeHtml, FOES } from './ui.js';
 import { Panels, ask, flash } from './panels.js';
 import { Input } from './input.js';
@@ -42,8 +44,8 @@ const opt = { q: QUALITY[store.get('q')] ? store.get('q') : matchMedia('(hover: 
 
 // --------------------------------------------------------------- scena
 const { renderer, scene, cam, post, render, resize, set: setQ, soften } = makeGfx($('view'), opt.q);
-const hemi = new THREE.HemisphereLight('#7d8a94', '#2a1f16', .3); scene.add(hemi);
-const spot = (int, shadow, size) => { const l = new THREE.SpotLight('#ffe6c0', int, 34, .56, .6, 1.05); l.castShadow = shadow; if (shadow) { l.shadow.mapSize.set(size, size); l.shadow.bias = -.0005; l.shadow.normalBias = .03; l.shadow.camera.near = .25; l.shadow.radius = 3; } scene.add(l, l.target); return l; };
+const hemi = new THREE.HemisphereLight('#76899a', '#1c1814', .24); scene.add(hemi);
+const spot = (int, shadow, size) => { const l = new THREE.SpotLight('#fff1da', int, 34, .56, .6, 1.05); l.castShadow = shadow; if (shadow) { l.shadow.mapSize.set(size, size); l.shadow.bias = -.0005; l.shadow.normalBias = .03; l.shadow.camera.near = .25; l.shadow.radius = 3; } scene.add(l, l.target); return l; };
 /** Il fascio di una torcia vera: centro caldo, anelli e bordo irregolare. */
 const cookie = (() => { const c = document.createElement('canvas'); c.width = c.height = 256; const g = c.getContext('2d'); g.fillStyle = '#000'; g.fillRect(0, 0, 256, 256); const z = g.createRadialGradient(128, 128, 0, 128, 128, 126); for (const [k, v] of [[0, 255], [.16, 235], [.24, 150], [.36, 128], [.5, 132], [.62, 84], [.8, 48], [.93, 26], [1, 0]]) z.addColorStop(k, `rgb(${v},${v * .95 | 0},${v * .86 | 0})`); g.fillStyle = z; g.fillRect(0, 0, 256, 256); const x = new THREE.CanvasTexture(c); x.colorSpace = THREE.SRGBColorSpace; return x; })();
 const torch = spot(12, true, 512), others = [spot(0), spot(0), spot(0)];
@@ -214,6 +216,7 @@ function hud() {
   text('litres', `${snap.litres} / ${q.litres} l`); text('money', `${snap.money} / ${q.money} €`); score(p); $('litres').className = snap.litres >= q.litres ? 'ok' : ''; $('money').className = snap.money >= q.money ? 'ok' : ''; if (snap.te) snap.te.forEach((n, i) => built.trucks[i]?.score(K.TEAMS[i][0], n, K.TEAMS[i][1])); else built.truck.screen(snap.litres, q.litres, snap.money, q.money);
   $('beer').style.height = Math.min(1, snap.litres / q.litres) * 88 + '%'; $('beer').style.opacity = snap.litres ? 1 : 0; pct($('moneybar'), snap.money / q.money);
   if (snap.gu) text('time', 'Guida'); else text('time', `${snap.time / 60 | 0}:${String(snap.time % 60).padStart(2, '0')}`); $('time').className = snap.time <= 60 ? 'low' : ''; if (snap.time !== lastTime) { lastTime = snap.time; if (snap.time <= 10) snd.play('tick'); if (snap.time === 60) toast('Un minuto alla fine.', 3); }
+  { const top = 100 + meta.up.pancia * 25; text('hpn', Math.ceil(p.hp)); text('hptop', `/${top}`); text('stamn', Math.round(me.stam * 100)); $('vita').className = 'meter vital' + (p.hp <= top * .3 ? ' low' : ''); }
   pct($('hp'), p.hp / (100 + meta.up.pancia * 25)); pct($('drunk'), p.dr / 100); text('drunkword', p.a ? WORDS.find(w => p.dr >= w[0])[1] : snap.ou?.includes(myId) ? 'fuori' : 'fantasma');
   { const w = BREWS[p.br]; $('brew').hidden = !w; if (w) { text('brewname', w.short); text('brewsec', `${Math.ceil(p.bt)} s`); pct($('brewbar'), p.bt / w.secs); $('brewbar').style.background = w.color; } }
   { const m = p.a ? menace() : ''; text('hunt', m); $('hunt').hidden = !m; }
@@ -458,6 +461,7 @@ function seeThrough() { // solo chi è vicino e coperto da un muro
 function drawWorld(dt) {
   const k = 1 - Math.exp(-dt * 13), k2 = 1 - Math.exp(-dt * 20); let n = 0;
   for (const it of items.values()) {
+    if (it.kind === 'carrello' && it.cargo) { if (it.led?.box.parent !== it.obj) { it.led?.drop(); it.led = led(); it.obj.add(it.led.box); } let v = 0, l = 0; for (const id of it.cargo) { const c = items.get(id); v += c?.value || 0; l += c?.litres || 0; } if (it.led.show(v, l) && playing()) snd.play('coin', it.obj.position, { vol: .35 }); }
     const o = it.obj, q = it.by.includes(myId) ? k2 : k; o.position.x += (it.x - o.position.x) * q; o.position.y += (it.y - o.position.y) * q; o.position.z += (it.z - o.position.z) * q; o.rotation.y = lerpA(o.rotation.y, it.yaw, q); const d = Math.hypot(o.position.x - cam.position.x, o.position.z - cam.position.z); o.visible = d < 30; it.sh.visible = d < 20 && !it.loaded && !it.cart; if (it.fuse) { o.position.x += (Math.random() - .5) * .05; o.position.z += (Math.random() - .5) * .05; if (Math.random() < dt * 14) { fx.puff(o.position.x, o.position.y + ITEMS[it.kind].r + .2, o.position.z, 2, '#fff4da', { size: .2, alpha: .8, up: 1.2, spread: .12, life: .6 }); snd.play('frizza', o.position, { vol: .5 }); } } it.sh.position.set(o.position.x, .03, o.position.z); if (!it.sh.parent) scene.add(it.sh);
     if (n < GN && !it.loaded && !it.cart && !it.by.length && d > 1.2 && d < 8) { const tw = Math.max(0, Math.sin(t * 2.4 + it.id * 1.7)), c = ITEMS[it.kind].tool ? [.5, .8, 1] : it.kind === 'peluche' ? [1, .4, .8] : GLINT[it.kind] ? GLINT[it.kind] : it.litres ? [1, .68, .16] : [.35, 1, .8]; gp.set([o.position.x, o.position.y + ITEMS[it.kind].r + .35, o.position.z], n * 3); gc.set([...c, (.1 + tw * .28) * Math.min(1, (8 - d) / 3)], n * 4); n++; }
   }
@@ -487,7 +491,9 @@ function drawWorld(dt) {
 }
 // scena del menu
 let heroB = null; function hero() { if (heroB) { heroB.root.removeFromParent(); } heroB = makeBear(acc.look); heroB.root.add(groundShadow(1.7)); scene.add(heroB.root); heroB.play('ciao'); }
-const cast = [{ fur: 'cenere', suit: 'azzurro', hat: 'tirolese', face: 'baffi', belly: 'enorme' }, { fur: 'miele', suit: 'vinaccia', hat: 'lana', face: 'nessuno', belly: 'tonda' }].map(l => { const b = makeBear(l); b.root.add(groundShadow(1.7)); scene.add(b.root); return b; });
+const extras = () => [{ fur: 'cenere', suit: 'azzurro', hat: 'tirolese', face: 'baffi', belly: 'enorme' }, { fur: 'miele', suit: 'vinaccia', hat: 'lana', face: 'nessuno', belly: 'tonda' }].map(l => { const b = makeBear(l); b.root.add(groundShadow(1.7)); scene.add(b.root); return b; }), cast = [];
+/** Mette in scena i corpi veri appena sono arrivati, al posto di quelli di riserva. */
+function reborn() { for (const b of cast) b.root.removeFromParent(); cast.splice(0, 9, ...extras()); hero(); for (const b of bears.values()) b.key = ''; for (const m of mons.splice(0)) m?.root.removeFromParent(); for (const g of patrons.map.values()) g.root.removeFromParent(); patrons.map.clear(); }
 let idleT = 5; function demo() { setLevel(20 + (Math.random() * 900 | 0) * 3, 1, 1); puds.set([]); }
 /** Ogni furgone veste i gusti del suo capo; nella sfida a squadre il colore resta quello della squadra. */
 function dressTrucks() {
@@ -523,7 +529,7 @@ function frame(now) {
 async function boot() {
   try { await Promise.all([document.fonts.load('700 20px "Grenze Gotisch"'), document.fonts.load('600 20px "Barlow Condensed"')]); } catch { /* si usa il carattere di riserva */ }
   if (document.documentElement.dataset.build !== BUILD && sessionStorage.getItem('build') !== BUILD) { sessionStorage.setItem('build', BUILD); setTimeout(() => location.reload(), 2500); return; } // pagina e codice di due versioni diverse
-  await acc.load(); dressMe(); hero(); demo(); ui.go('gioca'); social.reset(); requestAnimationFrame(frame); ui.img = {}; portraits(makeMonster, Object.keys(FOES), ui.img).then(() => { if (ui.view === 'guida') ui.draw(); });
+  await acc.load(); dressMe(); let late = true; await Promise.race([bodies.then(() => { late = false; }), new Promise(r => setTimeout(r, 2500))]); reborn(); if (late) bodies.then(ok => ok && reborn()); demo(); ui.go('gioca'); social.reset(); requestAnimationFrame(frame); ui.img = {}; bodies.then(() => models).then(() => portraits(makeMonster, Object.keys(FOES), ui.img)).then(() => { if (ui.view === 'guida') ui.draw(); });
 }
 boot();
 window.__bb = { bears, get mons() { return mons; }, held, tune, photo, social, snd, me, renderer, scene, cam, ui, acc, get snap() { return snap; }, get meta() { return meta; }, get lv() { return lv; }, get conn() { return conn; }, items, event, opt, chat, voice, inp }; // per i test nel browser

@@ -81,16 +81,16 @@ export const dispose = (obj) => obj.traverse(c => { if (c.isInstancedMesh) c.dis
 // --------------------------------------------------------------- pelliccia a gusci
 export const furQuality = { shells: 14 };
 const furMats = new Map(), I4 = new THREE.Matrix4();
-function furMat(len, dens) {
-  const k = `${len},${dens}`; if (furMats.has(k)) return furMats.get(k);
+export function furMat(len, dens, vary = false) { // vary: la lunghezza la decide uv.x (muso corto, criniera lunga)
+  const k = `${len},${dens},${vary}`; if (furMats.has(k)) return furMats.get(k);
   const m = std({ roughness: 0.95, envMapIntensity: 0.4 });
   m.onBeforeCompile = (s) => {
     s.uniforms.uN = furMat.n;
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vOp;varying float vH;uniform float uN;')
-      .replace('#include <begin_vertex>', `#include <begin_vertex>\nvOp=position;vH=float(gl_InstanceID)/uN;transformed+=normalize(objectNormal+vec3(0.,-.95*vH,.2*vH)+(vec3(sin(position.y*31.),0.,sin(position.x*37.+position.y*11.)))*.34*vH)*${len.toFixed(4)}*vH;`);
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vOp;varying float vH;${NOISE}`)
+    s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nvarying vec3 vOp;varying float vH;uniform float uN;${vary ? 'varying float vL;' : ''}`)
+      .replace('#include <begin_vertex>', `#include <begin_vertex>\n${vary ? 'vL=uv.x;' : ''}vOp=position;vH=float(gl_InstanceID)/uN;transformed+=normalize(objectNormal+vec3(0.,-.95*vH,.2*vH)+(vec3(sin(position.y*31.),0.,sin(position.x*37.+position.y*11.)))*.34*vH)*${len.toFixed(4)}*vH${vary ? '*uv.x' : ''};`);
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vOp;varying float vH;${vary ? 'varying float vL;' : ''}${NOISE}`)
       .replace('#include <color_fragment>', `#include <color_fragment>
-        vec3 g=vOp*${dens.toFixed(1)};vec3 c=floor(g),f=fract(g)-.5;float r=h31(c);
+        vec3 g=vOp*${dens.toFixed(1)}${vary ? '*(vL<.3?2.6:vL<.62?1.6:1.)' : ''};vec3 c=floor(g),f=fract(g)-.5;float r=h31(c);
         float tall=.35+.65*r;if(vH>.001&&(vViewPosition.z<.3||vH>tall||length(f)>.78*(1.-vH/tall*.8)))discard;
         float mat_=vn(vOp*6.)*.6+vn(vOp*17.)*.4;diffuseColor.rgb*=(.2+1.0*vH*vH+.15*vH)*(.7+.6*h31(c+7.))*(.5+.85*mat_);diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*vec3(.5,.42,.36),smoothstep(.55,.75,vn(vOp*3.3+5.)));`);
   };

@@ -33,3 +33,7 @@ split('w-magazzino', ('concrete_wall_008', 1, (195, 200, 195), .5), ('corrugated
 split('w-discoteca', ('broken_brick_wall', 1, (120, 92, 150), .3), ('long_white_tiles', 2, (62, 52, 78)), .34, (90, 70, 110))
 split('w-nave', ('blue_plaster_weathered', 1, (215, 225, 205), .45), ('metal_plate', 2, (235, 200, 180), .6), .36, (190, 160, 130))
 one('w-castello', 'medieval_blocks_05', 1, (190, 178, 168), .4)
+def cloth(k, n, rep=1):  # tessuti: grigi, così il colore lo dà il gioco
+    d = load(n, 'd', rep).convert('L'); m = sum(i * v for i, v in enumerate(d.histogram())) / (W * W); d = d.point(lambda v: min(255, int(v / m * 170))).convert('RGB')
+    d.resize((512, 512), Image.LANCZOS).save(f'{OUT}/{k}_d.webp', quality=70, method=6); load(n, 'n', rep).resize((512, 512), Image.LANCZOS).save(f'{OUT}/{k}_n.webp', quality=72, method=6); load(n, 'a', rep).resize((256, 256), Image.LANCZOS).save(f'{OUT}/{k}_a.webp', quality=66, method=6)
+cloth('t-denim', 'denim_fabric'); cloth('t-cuoio', 'brown_leather'); cloth('t-lana', 'poly_wool_herringbone'); cloth('t-lino', 'rough_linen')

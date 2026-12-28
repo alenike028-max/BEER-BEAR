@@ -3,12 +3,14 @@ import { Parts, MATC, fur } from './parts.js';
 import { find } from '../shared/looks.js';
 import { mug } from './props.js';
 import { bossBody } from './bosses.js';
+import { bodyOf, wearBody } from './bodies.js';
+import { makeBrute } from './brutes.js';
 import { BOSSES } from '../shared/constants.js';
 
 const BRASS = '#d8a03a', FOAM = '#fff4da', gl = { m: 'gloss' }, sh = { m: 'shiny' }, gw = { m: 'glow' }, HX = Math.PI / 2;
 const ghostCaster = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false });
 /** Snodo: gruppo in (x,y,z) con forme dipinte; `hair` è il pelo, `solid` il resto. */
-function joint(parent, x, y, z, { hair, solid, len, dens } = {}) {
+export function joint(parent, x, y, z, { hair, solid, len, dens } = {}) {
   const g = new THREE.Group(); g.position.set(x, y, z); parent.add(g);
   if (hair) { const p = new Parts(MATC); hair(p); const f = fur(p, len, dens); f.castShadow = false; const s = new THREE.Mesh(f.geometry, ghostCaster); s.castShadow = true; g.add(f, s); }
   if (solid) { const p = new Parts(MATC); solid(p); g.add(p.group()); } return g;
@@ -52,25 +54,30 @@ export function makeBear(look) {
   const root = new THREE.Group(), body = new THREE.Group(); root.add(body);
   const prof = [[0, .3], [.3, .31], [.48, .42], [.585, .6], [.6, .78], [.55, .98], [.46, 1.16], [.4, 1.32], [.3, 1.44], [.14, 1.52], [0, 1.54]].map(([r, y]) => [r * (y < 1.2 ? 1 + (BK - 1) * Math.sin(Math.min(1, (y - .3) / .9) * Math.PI) : 1), y]);
   const grow = (d, a, b) => prof.filter(q => q[1] >= a && q[1] <= b).map(([r, y]) => [r + d, y]);
-  const torso = joint(body, 0, 0, 0, {
+  const whole = bodyOf('orso'), H = (hair, solid) => ({ hair: whole ? null : hair, solid });
+  const torso = joint(body, 0, 0, 0, whole ? { solid: p => { for (const s of [-1, 1]) { p.cyl(.042, .042, .025, s * .205, 1.17, -.478, '#8a7440', { ...sh, rx: HX - .25 }); } p.rbox(.26, .17, .03, .015, 0, .985, -.575, C2, { rx: .32 }); } } : {
     hair: p => { p.lat(prof, 0, 0, 0, F0, { paint: (x, y, z) => { const a = Math.atan2(x, -z); return Math.abs(a) < .62 && y > .75 ? mix(cream, F0, Math.min(1, Math.max(0, (Math.abs(a) - .42) / .2))) : F0; } }, 44); p.sph(.12, 0, .72, .6, F0); },
     solid: p => {
       p.lat([[0, .28], ...grow(.052, .4, .8), [prof[5][0] + .05, .93], [prof[5][0] + .02, .95]], 0, 0, 0, C, {}, 48); p.lat([[prof[5][0] + .06, .87], [prof[5][0] + .06, .93]], 0, 0, 0, C2, {}, 48);
       p.lat(grow(.05, .9, 1.3), 0, 0, 0, C, {}, 18, Math.PI - .5, 1); p.rbox(.3, .19, .03, .02, 0, 1.02, -prof[5][0] - .05, C2, { rx: .2 }); // pettorina con tasca
       for (const s of [-1, 1]) { p.lat(grow(.055, 1.1, 1.52), 0, 0, 0, C2, {}, 5, Math.PI + s * .42 - .09, .18); p.lat(grow(.055, .9, 1.52), 0, 0, 0, C2, {}, 5, s * .4 - .09, .18); p.cyl(.045, .045, .03, s * .19, 1.24, -.46, BRASS, { ...sh, rx: HX - .4 }); p.rbox(.17, .17, .04, .03, s * .5, .62, -.33, C2, { ry: s * .98 }); }
     } });
-  const head = joint(body, 0, 1.6, -.02, {
+  const head = joint(body, 0, 1.6, -.02, whole ? { solid: p => {
+    p.sph(.056, 0, .075, -.468, '#0b0807', { m: 'eye', sx: 1.25, sy: .85, sz: .75 }, 20); for (const s of [-1, 1]) { p.sph(.015, s * .03, .066, -.507, '#000', {}, 8); p.sph(.05, s * .112, .165, -.262, '#0a0605', {}, 16); p.sph(.04, s * .114, .165, -.29, '#1c0d05', { m: 'eye' }, 20); p.sph(.02, s * .115, .165, -.316, '#030202', { m: 'eye', sz: .6 }, 12); } p.tor(.07, .006, 0, .0, -.41, '#0d0706', { rx: .5, rz: Math.PI, sy: .5 }, Math.PI); p.cap(.005, .045, 0, .02, -.478, '#0d0908');
+    const g = new Parts(MATC); HAT[look.hat]?.(g, C); for (const k in g.l) for (const q of g.l[k]) { q.translate(0, .035, .01); (p.l[k] ||= []).push(q); } FACE[look.face]?.(p); } } : {
     hair: p => { p.sph(.325, 0, .1, 0, F0, { sx: 1.06, sy: .98 }, 34); p.sph(.15, 0, -.035, -.27, mix(F0, cream, .45), { sy: .8, sz: 1.4 }, 26); p.sph(.12, 0, .06, -.24, F0, { sy: .7, sz: 1.35 }, 22); for (const s of [-1, 1]) { p.sph(.14, s * .19, -.05, -.1, F0, {}, 20); p.sph(.07, s * .12, .2, -.24, F0, { sy: .6 }, 14); p.sph(.095, s * .25, .35, .05, F0, { sz: .5 }, 22); } },
     solid: p => {
       p.sph(.058, 0, .03, -.475, '#0d0908', { m: 'eye', sx: 1.3, sy: .82, sz: .8 }, 18); for (const s of [-1, 1]) p.sph(.016, s * .032, .022, -.515, '#000', {}, 8); p.cap(.006, .05, 0, -.04, -.485, '#0d0908'); p.tor(.075, .007, 0, -.035, -.42, '#120a08', { rx: .5, rz: Math.PI, sy: .6 }, Math.PI);
       for (const s of [-1, 1]) { p.sph(.058, s * .247, .345, -.02, '#3a2620', { sz: .3 }, 16); p.sph(.05, s * .118, .135, -.268, '#0a0605', {}, 16); p.sph(.038, s * .118, .135, -.292, '#2a1206', { m: 'eye' }, 18); p.sph(.02, s * .118, .135, -.316, '#050302', { m: 'eye', sz: .6 }, 12); }
       HAT[look.hat]?.(p, C); FACE[look.face]?.(p);
     } });
-  const lids = [-1, 1].map(s => { const l = joint(head, s * .118, .137, -.272, { solid: p => p.sph(.05, 0, 0, 0, mix(F0, '#000', .55), {}, 18) }); return l; });
-  const brows = [-1, 1].map(s => joint(head, s * .118, .24, -.285, { solid: p => p.cap(.02, .07, 0, 0, .02, mix(F0, '#000', .6), { rz: HX }) }));
-  const arm = (s) => { const a = joint(body, s * .43, 1.33, 0, { hair: p => { p.cap(.135, .2, 0, -.15, 0, F0); } }), f = joint(a, 0, -.34, 0, { hair: p => { p.cap(.12, .16, 0, -.1, 0, F0); p.sph(.135, 0, -.27, -.01, F0, { sy: .95 }); }, solid: p => { p.sph(.075, 0, -.29, -.115, '#3a2018', { sz: .45 }); for (let i = -1; i <= 1; i++) { p.sph(.03, i * .06, -.375, -.095, '#3a2018', {}, 10); p.cyl(.002, .017, .12, i * .06, -.44, -.1, '#1a1210', { ...gl, rx: Math.PI + .45 }, 8); } } }); return [a, f]; };
-  const leg = (s) => { const l = joint(body, s * .25, .46, 0, { solid: p => { p.cap(.2, .06, 0, -.1, 0, C); p.tor(.19, .035, 0, -.22, 0, C2, { rx: HX }); } }), f = joint(l, 0, -.33, 0, { hair: p => p.sph(.19, 0, .0, -.09, F0, { sy: .62, sz: 1.35 }, 24), solid: p => { for (let i = -1; i <= 1; i++) { p.sph(.035, i * .09, .0, -.33, '#2a1812', {}, 10); p.cyl(.002, .016, .09, i * .09, -.02, -.4, '#1a1210', { ...gl, rx: -HX - .35 }, 8); } } }); return [l, f]; };
+  const lids = [-1, 1].map(s => { const l = joint(head, s * .114, whole ? .167 : .137, whole ? -.264 : -.272, { solid: p => p.sph(.05, 0, 0, 0, mix(F0, '#000', .55), {}, 18) }); return l; });
+  const brows = [-1, 1].map(s => joint(head, s * .118, .24, -.285, { solid: whole ? null : p => p.cap(.02, .07, 0, 0, .02, mix(F0, '#000', .6), { rz: HX }) }));
+  const arm = (s) => { const a = joint(body, s * .43, 1.33, 0, H(p => { p.cap(.135, .2, 0, -.15, 0, F0); })), f = joint(a, 0, -.34, 0, whole ? { solid: p => { for (let i = -1; i <= 1; i++) p.cyl(.002, .016, .11, s * .02 + i * .065, -.45, -.135, '#15100d', { ...gl, rx: Math.PI + .5 }, 8); } } : { hair: p => { p.cap(.12, .16, 0, -.1, 0, F0); p.sph(.135, 0, -.27, -.01, F0, { sy: .95 }); }, solid: p => { p.sph(.075, 0, -.29, -.115, '#3a2018', { sz: .45 }); for (let i = -1; i <= 1; i++) { p.sph(.03, i * .06, -.375, -.095, '#3a2018', {}, 10); p.cyl(.002, .017, .12, i * .06, -.44, -.1, '#1a1210', { ...gl, rx: Math.PI + .45 }, 8); } } }); return [a, f]; };
+  const leg = (s) => { const l = joint(body, s * .25, .46, 0, { solid: whole ? null : p => { p.cap(.2, .06, 0, -.1, 0, C); p.tor(.19, .035, 0, -.22, 0, C2, { rx: HX }); } }), f = joint(l, 0, -.33, 0, whole ? { solid: p => { for (let i = -1; i <= 1; i++) p.cyl(.002, .016, .1, s * .005 + i * .085, -.06, -.4, '#15100d', { ...gl, rx: -HX - .35 }, 8); } } : { hair: p => p.sph(.19, 0, .0, -.09, F0, { sy: .62, sz: 1.35 }, 24), solid: p => { for (let i = -1; i <= 1; i++) { p.sph(.035, i * .09, .0, -.33, '#2a1812', {}, 10); p.cyl(.002, .016, .09, i * .09, -.02, -.4, '#1a1210', { ...gl, rx: -HX - .35 }, 8); } } }); return [l, f]; };
   const [aL, fL] = arm(-1), [aR, fR] = arm(1), [lL, tL] = leg(-1), [lR, tR] = leg(1);
+  if (whole) { const base = new THREE.Color(F0).multiplyScalar(.95), light = new THREE.Color(cream).multiplyScalar(.72), pad = new THREE.Color('#1a0f0b'), fat = (y) => 1 + (BK - 1) * Math.sin(Math.min(1, Math.max(0, (y - .25) / .95)) * Math.PI), belly = (o, c, v, i) => { const k = fat(v[i + 1]); if (Math.abs(v[i]) < .62 * k) { v[i] *= k; v[i + 2] *= k; } }; // pancia più o meno grande
+    wearBody(body, 'orso', { torso, head, aL, fL, aR, fR, lL, tL, lR, tR }, { key: [look.fur, look.belly].join(), len: .062, dens: 84, color: { denim: '#' + new THREE.Color(C).multiplyScalar(1.5).getHexString() }, dye: { fur: (o, c, v, i) => { o.copy(base).lerp(light, c[0] * .8).lerp(pad, c[1] * .8).multiplyScalar(c[2]); belly(o, c, v, i); }, denim: (o, c, v, i) => { o.setRGB(...c); belly(o, c, v, i); } } }); }
   const cup = new THREE.Group(); { const p = new Parts(MATC); mug(p, 0, 0, 0, 1.25); cup.add(p.group()); } cup.position.set(.02, -.36, -.18); cup.rotation.x = -HX * .1; cup.visible = false; fR.add(cup);
   const stars = new THREE.Group(); stars.position.y = .55; stars.visible = false; head.add(stars);
   const J = { body: [0, 0, 0], torso: [0, 0, 0], head: [0, 0, 0], aL: [0, 0, 0], aR: [0, 0, 0], fL: [0, 0, 0], fR: [0, 0, 0], lL: [0, 0, 0], lR: [0, 0, 0], tL: [0, 0, 0], tR: [0, 0, 0] }, O = { body, torso, head, aL, aR, fL, fR, lL, lR, tL, tR };
@@ -121,7 +128,7 @@ export function makeBear(look) {
       const K = act || down || grip ? 18 : 13; for (const k in J) for (let i = 0; i < 3; i++) J[k][i] = damp(J[k][i], T[k][i], K, dt); for (const k in O) O[k].rotation.set(...J[k]);
       y = damp(y, ty, 16, dt); body.position.y = y;
       sv += (-sq * 130 - sv * 6.5 + (Math.abs(c) - .6) * w * 16) * dt; sq = Math.max(-.13, Math.min(.13, sq + sv * dt)); torso.scale.set(1 - sq * .55 + br * .006, 1 + sq * .5, 1 - sq * .8 + br * .012); // la pancia ha un'inerzia sua
-      if ((blink -= dt) < 0) blink = 2 + Math.random() * 3.5; const shut = down ? 1 : Math.max(blink < .12 ? 1 : 0, Math.min(.72, d * .85)); lids.forEach((l, i) => { l.rotation.x = -1.5 + shut * 1.45; l.position.z = shut > .3 ? -.3 : -.25; brows[i].rotation.z = (i ? -1 : 1) * (d > .3 ? .35 : hold && heavy ? -.4 : -.08); brows[i].position.y = .245 - shut * .02 + (act ? .02 : 0); });
+      if ((blink -= dt) < 0) blink = 2 + Math.random() * 3.5; const shut = down ? 1 : Math.max(blink < .12 ? 1 : 0, Math.min(.72, d * .85)); lids.forEach((l, i) => { l.rotation.x = -1.5 + shut * 1.45; l.position.z = (shut > .3 ? -.3 : -.25) + (whole ? .012 : 0); brows[i].rotation.z = (i ? -1 : 1) * (d > .3 ? .35 : hold && heavy ? -.4 : -.08); brows[i].position.y = .245 - shut * .02 + (act ? .02 : 0); });
     },
   };
 }
@@ -134,6 +141,7 @@ export function ghostMat(color = '#c4d2d6', emissive = '#5f8794') {
 }
 export function makeGhost(color) {
   const m = ghostMat(), g = new THREE.Group();
+  if (bodyOf('orso')) { m.depthWrite = true; const J = {}, b = bodyOf('orso'); b.j.forEach((n, i) => { J[n] = new THREE.Group(); J[n].position.set(...b.piv[i]); g.add(J[n]); }); wearBody(g, 'orso', J, { mat: { fur: m, denim: m } }); g.traverse(o => { o.castShadow = false; }); const p = new Parts(MATC); for (const s of [-1, 1]) { p.sph(.05, s * .112, 1.765, -.27, '#040607', { sy: 1.2 }, 16); p.sph(.012, s * .114, 1.76, -.315, '#cfeaf2', gw, 8); } p.sph(.055, 0, 1.675, -.47, '#0b0f11', { sy: .8 }, 14); g.add(p.group(false)); return g; }
   const q = new THREE.Mesh(new THREE.LatheGeometry(new THREE.SplineCurve([[.46, .02], [.42, .3], [.4, .7], [.41, 1.02], [.34, 1.22], [.23, 1.36], [.29, 1.56], [.28, 1.74], [.15, 1.88], [0, 1.9]].map(a => new THREE.Vector2(...a))).getPoints(36).map(v => (v.x = Math.max(0, v.x), v)), 56), m); g.add(q);
   for (const s of [-1, 1]) { const e = new THREE.Mesh(new THREE.SphereGeometry(.1, 16, 12), m); e.position.set(s * .24, 1.86, 0); g.add(e); }
   const p = new Parts(MATC); for (const s of [-1, 1]) { p.sph(.062, s * .12, 1.62, -.275, '#040607', { sy: 1.35 }, 16); p.sph(.012, s * .12, 1.61, -.335, '#cfeaf2', gw, 8); } p.sph(.075, 0, 1.4, -.285, '#040607', { sy: 1.7 }, 16); HAT.berretto(p.at(0, 0, 0, 1.45), color); g.add(p.group(false)); return g;
@@ -219,6 +227,6 @@ function buttafuori(body) { // un cinghiale in giacca nera
   } };
 }
 export function makeMonster(kind) {
-  const root = new THREE.Group(), body = new THREE.Group(); root.add(body); const a = BOSSES[kind] ? bossBody(kind, body, joint) : { mastro, gnomo, procione, mimo, buttafuori }[kind](body); if (kind === 'gnomo') body.scale.setScalar(1.12); if (kind === 'procione') body.scale.setScalar(1.15);
+  const root = new THREE.Group(), body = new THREE.Group(); root.add(body); const a = makeBrute(kind, body) || (BOSSES[kind] ? bossBody(kind, body, joint) : { mastro, gnomo, procione, mimo, buttafuori }[kind](body)); if (kind === 'gnomo' && !a.whole) body.scale.setScalar(1.12); if (kind === 'procione') body.scale.setScalar(1.15);
   return { root, kind, ...a };
 }
