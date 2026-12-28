@@ -368,6 +368,7 @@ function frame(now) {
 }
 async function boot() {
   try { await Promise.all([document.fonts.load('20px "Bowlby One"'), document.fonts.load('600 20px "Barlow Condensed"')]); } catch { /* si usa il carattere di riserva */ }
+  if (document.documentElement.dataset.build !== BUILD && sessionStorage.getItem('build') !== BUILD) { sessionStorage.setItem('build', BUILD); setTimeout(() => location.reload(), 2500); return; } // pagina e codice di due versioni diverse
   await acc.load(); dressMe(); hero(); demo(); ui.go('gioca'); requestAnimationFrame(frame); setTimeout(() => { ui.img = portraits(makeMonster, Object.keys(FOES)); if (ui.view === 'guida') ui.draw(); }, 300);
 }
 boot();
