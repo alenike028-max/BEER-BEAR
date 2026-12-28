@@ -2,6 +2,8 @@ import { createHash, randomBytes, scrypt as scryptCb, timingSafeEqual } from 'no
 import { promisify } from 'node:util';
 import { db, hasDb, whyNoDb } from './db.js';
 import { cleanLook, levelOf } from '../shared/looks.js';
+import { advance, cleanGoals, doneOf } from '../shared/goals.js';
+import { friendRoutes } from './friends.js';
 import { today, score, isDay } from '../shared/daily.js';
 
 const scrypt = promisify(scryptCb), DAYS = 60;
@@ -18,7 +20,7 @@ const DUMMY = '00'.repeat(16) + ':' + '00'.repeat(32);
 const cleanName = (n) => typeof n === 'string' ? n.normalize('NFKC').trim() : '';
 const okName = (n) => /^[\p{L}\p{N}_-]{3,14}$/u.test(n);
 const okPass = (p) => typeof p === 'string' && p.length >= 8 && p.length <= 200;
-const pub = (u) => ({ name: u.name, look: cleanLook(u.look, levelOf(u.xp)), xp: u.xp, level: levelOf(u.xp), nights: u.nights, best: u.best, litres: u.litres, money: u.money });
+const pub = (u) => ({ name: u.name, look: cleanLook(u.look, levelOf(u.xp), 0, doneOf(u.goals)), goals: cleanGoals(u.goals), xp: u.xp, level: levelOf(u.xp), nights: u.nights, best: u.best, litres: u.litres, money: u.money });
 const int = (v, max) => Number.isFinite(v) ? Math.max(0, Math.min(max, Math.round(v))) : 0;
 
 async function throttle(q, key, max, minutes) {
@@ -47,6 +49,8 @@ async function roomOf(q, code, key) {
   return r;
 }
 
+/** Obiettivi: come l'esperienza, sbloccano solo vestiti. Contano anche le partite brevi, quindi stanno fuori dal limite dei 45 secondi. */
+async function goals(q, u, run) { const g = advance(u.goals, run); if (JSON.stringify(g.goals) !== JSON.stringify(cleanGoals(u.goals))) await q('update users set goals = $1 where id = $2', [JSON.stringify(g.goals), u.id]); return g.won; }
 /** Punteggio e posto in classifica di un giocatore in un giorno; a pari punti è avanti chi è arrivato prima. */
 async function dayRank(q, day, id) { const [r] = await q('select score, rank from (select user_id, score, (rank() over (order by score desc, at))::int rank from daily where day = $1 and score > 0) t where user_id = $2', [day, id]); return r || null; }
 
@@ -60,8 +64,8 @@ const routes = {
     const name = cleanName(req.body.name); need(okName(name), 400, 'Il nome deve avere da 3 a 14 lettere o numeri, senza spazi.');
     need(okPass(req.body.password), 400, 'La password deve avere almeno 8 caratteri.');
     await throttle(q, 'su:' + req.ip, 10, 60);
-    const recovery = rnd(9), key = name.toLowerCase();
-    const [u] = await q('insert into users(name, name_key, pass, recovery, look) values ($1,$2,$3,$4,$5) on conflict do nothing returning *', [name, key, await hash(req.body.password), await hash(recovery), JSON.stringify(cleanLook(req.body.look, 1))]);
+    const recovery = rnd(9), key = name.toLowerCase(), g = cleanGoals(req.body.goals);
+    const [u] = await q('insert into users(name, name_key, pass, recovery, look, goals) values ($1,$2,$3,$4,$5,$6) on conflict do nothing returning *', [name, key, await hash(req.body.password), await hash(recovery), JSON.stringify(cleanLook(req.body.look, 1, 0, doneOf(g))), JSON.stringify(g)]);
     need(u, 409, 'Questo nome è già preso.');
     return { user: pub(u), recovery, cookie: await login(q, req, u.id) };
   },
@@ -84,7 +88,7 @@ const routes = {
     return { user: pub(u), recovery, cookie: await login(q, req, u.id) };
   },
   'POST logout': async (req, q) => { const u = await me(q, req, false); if (u) await q('delete from sessions where token = $1', [u.token]); return { cookie: cookie(req, '', 0) }; },
-  'POST look': async (req, q) => { const u = await me(q, req); u.look = cleanLook(req.body.look, levelOf(u.xp)); await q('update users set look = $1 where id = $2', [JSON.stringify(u.look), u.id]); return { user: pub(u) }; },
+  'POST look': async (req, q) => { const u = await me(q, req); u.look = cleanLook(req.body.look, levelOf(u.xp), 0, doneOf(u.goals)); await q('update users set look = $1 where id = $2', [JSON.stringify(u.look), u.id]); return { user: pub(u) }; },
   'POST delete': async (req, q) => {
     const u = await me(q, req); await throttle(q, 'de:' + u.id, 8, 15); need(typeof req.body.password === 'string' && await check(req.body.password.slice(0, 200), u.pass), 401, 'Password sbagliata.');
     await q('delete from users where id = $1', [u.id]); return { cookie: cookie(req, '', 0) };
@@ -92,10 +96,11 @@ const routes = {
   // Il risultato arriva dal browser: serve solo per livello ed estetica, quindi basta limitarlo.
   'POST result': async (req, q) => {
     const u = await me(q, req), b = req.body, night = int(b.night, 50), litres = int(b.litres, 800), money = int(b.money, 12000), win = b.win === true;
+    const won = await goals(q, u, { ...b.run, day: null });
     const xp = win ? 80 + night * 25 + Math.round(litres * 0.4) : 20 + Math.min(40, Math.round(litres * 0.3));
     const [r] = await q(`update users set xp = xp + $1, nights = nights + $2, best = greatest(best, $3), litres = litres + $4, money = money + $5, last_result = now()
       where id = $6 and (last_result is null or last_result < now() - interval '45 seconds') returning *`, [xp, win ? 1 : 0, win ? night : 0, litres, money, u.id]);
-    return { user: pub(r || u), gained: r ? xp : 0 };
+    return { user: pub(r || (await me(q, req))), gained: r ? xp : 0, won };
   },
   'GET top': async (req, q) => ({ top: (await q('select * from users where nights > 0 order by best desc, litres desc limit 10')).map(pub).map(({ name, level, best, litres }) => ({ name, level, best, litres })) }),
 
@@ -107,14 +112,16 @@ const routes = {
   // Come per i risultati, i numeri arrivano dal browser: il server li limita e rifà il conto dei punti.
   'POST day': async (req, q) => {
     const u = await me(q, req), b = req.body, now = Date.now(); need(isDay(b.day) && (b.day === today(now) || b.day === today(now - 36e5)), 400, 'Questa sfida è già finita.');
-    const s = score({ win: b.win === true, money: int(b.money, 12000), litres: int(b.litres, 800), secs: int(b.secs, 720) });
+    const won = await goals(q, u, { ...b.run, win: b.win === true, day: b.day }), s = score({ win: b.win === true, money: int(b.money, 12000), litres: int(b.litres, 800), secs: int(b.secs, 720) });
     const [free] = await q(`update users set last_result = now() where id = $1 and (last_result is null or last_result < now() - interval '45 seconds') returning id`, [u.id]); need(free, 429, 'Hai appena inviato un punteggio. Riprova tra un minuto.');
     const [old] = await q('select score from daily where day = $1 and user_id = $2', [b.day, u.id]), gained = !s ? 15 : old?.score > 0 ? 30 : 150;
     await q(`insert into daily(day, user_id, score) values ($1,$2,$3) on conflict (day, user_id) do update set tries = daily.tries + 1,
       at = case when excluded.score > daily.score then now() else daily.at end, score = greatest(daily.score, excluded.score)`, [b.day, u.id, s]);
     const [r] = await q('update users set xp = xp + $1 where id = $2 returning *', [gained, u.id]), d = await dayRank(q, b.day, u.id);
-    return { user: pub(r), gained, score: s, best: d?.score || 0, rank: d?.rank || null };
+    return { user: pub(r), gained, won, score: s, best: d?.score || 0, rank: d?.rank || null };
   },
+
+  ...friendRoutes({ me, need, throttle, cleanName }),
 
   // ---- squadre: il database serve solo a far incontrare i browser
   'GET rooms': async (req, q) => ({ rooms: await q(`select code, host, players, phase, night from rooms where open and players < 4 and seen > now() - interval '20 seconds' order by seen desc limit 20`) }),

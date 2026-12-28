@@ -83,7 +83,7 @@ export class Room {
     if (this.host === id) this.host = this.players.keys().next().value ?? null;
     this.meta();
   }
-  stats() { return { carichi: 0, sorsi: 0, rotti: 0, cadute: 0, botte: 0, panciate: 0, fuori: 0, ko: 0, furti: 0, sabotaggi: 0 }; }
+  stats() { return { carichi: 0, sorsi: 0, rotti: 0, cadute: 0, botte: 0, panciate: 0, fuori: 0, ko: 0, furti: 0, sabotaggi: 0, brillo: 0 }; }
   levelMsg() { return { t: 'level', seed: this.seed, night: this.night, crew: this.crew, mode: this.mode, items: [...this.items.values()].map(i => this.packItem(i)), puddles: this.puddles }; }
   meta() {
     this.all({ t: 'meta', code: this.code, phase: this.phase, host: this.host, night: this.night, from: this.from, day: this.day?.day || null, mode: this.mode, coins: this.coins, up: this.up, result: this.result || null,
@@ -299,11 +299,12 @@ export class Room {
     if (this.mode !== 'notte') return Modes.finish(this, [...this.players.values()].filter(p => win === (p.id !== this.traitor)), why || 'quota');
     const q = this.level.quota;
     const gain = win ? 40 + Math.round((this.money - q.money) * 0.25 + (this.litres - q.litres) * 1.5 + q.money * 0.15) + (this.bossDown ? 120 : 0) : 0;
-    this.result = { win, why, night: this.night, prova: this.from > 1 && !this.day, boss: this.level.boss, bossDown: this.bossDown, money: Math.round(this.money), litres: Math.round(this.litres), quota: q, gain, venue: this.level.name, awards: this.awards() };
+    this.result = { win, why, night: this.night, prova: this.from > 1 && !this.day, boss: this.level.boss, bossDown: this.bossDown, money: Math.round(this.money), litres: Math.round(this.litres), quota: q, gain, venue: this.level.name, awards: this.awards(), stats: this.tally() };
     if (this.day) { this.result.day = this.day.day; this.result.secs = Math.floor(this.time); this.result.score = score(this.result); this.phase = 'over'; return this.meta(); }
     this.coins += gain; this.phase = win ? 'shop' : 'over'; if (win) this.night++;
     this.meta();
   }
+  tally() { return Object.fromEntries([...this.players.values()].map(p => [p.id, p.st])); }
   awards() {
     const l = [...this.players.values()], out = [];
     for (const [k, t, u, one] of [['ko', 'Terrore del bancone', 'orsi stesi', 'orso steso'], ['furti', 'Zampa lesta', 'furti', 'furto'], ['carichi', 'Facchino della notte', 'carichi', 'carico'], ['sorsi', 'Spugna ufficiale', 'sorsi', 'sorso'], ['rotti', 'Mani di burro', 'pezzi distrutti', 'pezzo distrutto'], ['cadute', 'Re del ribaltone', 'cadute', 'caduta'], ['botte', this.mode === 'rissa' ? 'Sacco da boxe' : 'Preferito dai mostri', 'botte prese', 'botta presa'], ['fuori', 'Cliente indesiderato', 'volte cacciato', 'volta cacciato'], ['panciate', 'Panza d\'acciaio', 'panciate', 'panciata']]) {

@@ -103,7 +103,7 @@ export function step(r, dt) {
 }
 export function finish(r, win, why) {
   for (const p of win) p.wins++; const T = r.players.get(r.traitor);
-  r.result = { mode: r.mode, why, winners: win.map(p => p.id), win: false, prova: true, night: 1, venue: r.level.name, quota: r.level.quota, money: Math.round(r.money), litres: Math.round(r.litres), awards: r.awards(), gain: 0,
+  r.result = { mode: r.mode, why, winners: win.map(p => p.id), win: false, prova: true, night: 1, venue: r.level.name, quota: r.level.quota, money: Math.round(r.money), litres: Math.round(r.litres), awards: r.awards(), stats: r.tally(), gain: 0,
     traitor: r.mode === 'traditore' ? { id: r.traitor, name: T?.name || 'Chi è uscito', n: T?.st.sabotaggi || 0 } : undefined, teams: r.mode === 'duello' ? r.teams.map(t => ({ m: Math.round(t.m), l: Math.round(t.l), s: points(t) })) : undefined };
   r.phase = 'over'; r.meta();
 }

@@ -24,6 +24,12 @@ Apri `http://localhost:3000`, crea una squadra e passa il codice di 4 lettere ag
 Così funziona solo sul tuo computer. Per giocare da case diverse mettilo online.
 Per provare anche gli account senza installare un database: `DEV_DB=1 npm start` (i dati spariscono quando lo chiudi).
 
+### Obiettivi e amici
+
+Quattordici obiettivi sbloccano pezzi di guardaroba: le regole sono in `src/shared/goals.js` e valgono sia nel browser sia sul server. I progressi arrivano dal browser di chi gioca, quindi servono solo per l'aspetto.
+
+La lista amici (`src/api/friends.js`, `src/client/social.js`) richiede un account. Solo chi ha accettato la richiesta vede se l'altro è in linea. Gli inviti durano 3 minuti.
+
 ### Modalità di squadra
 
 Il capo le sceglie in lobby. Non contano per la classifica.
@@ -52,7 +58,7 @@ Le partite in squadra girano sul computer di chi crea la squadra e gli altri si 
 
 ## Account e dati
 
-Si gioca anche senza account. Con l'account livello, orso e record ti seguono su ogni computer. Si salvano nome utente, password cifrata in modo irreversibile (scrypt), aspetto dell'orso e statistiche: niente email. Chi dimentica la password rientra con il codice di recupero dato all'iscrizione. L'account si cancella dal profilo.
+Si gioca anche senza account. Con l'account livello, orso e record ti seguono su ogni computer. Si salvano nome utente, password cifrata in modo irreversibile (scrypt), aspetto dell'orso, statistiche, obiettivi, lista amici e ultimo momento in linea: niente email. Chi dimentica la password rientra con il codice di recupero dato all'iscrizione. L'account si cancella dal profilo.
 
 I punti li manda il browser: la classifica è per divertimento, non a prova di trucchi.
 

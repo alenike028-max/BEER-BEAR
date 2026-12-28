@@ -21,6 +21,7 @@ import { MapView, pct, text } from './hud.js';
 import { UI, esc, foeHtml, keysHtml, FOES } from './ui.js';
 import { Input } from './input.js';
 import { RingFx, Vote, roleHtml } from './versus.js';
+import { Social } from './social.js';
 import { me as acc, store } from './account.js';
 import { daily } from '../shared/daily.js';
 import { connectLocal, connectServer, hostPeer, joinPeer } from './net.js';
@@ -94,9 +95,9 @@ function ballot() { // il gioco si ferma: il mouse serve per votare, poi si ripr
   if (vote.open) { keys.clear(); inp.reset(); bigMap = false; setPause(false); document.exitPointerLock?.(); } else if (playing() && inp.mode === 'mouse' && !free && !locked) { relock = performance.now(); try { $('view').requestPointerLock?.()?.catch?.(() => {}); } catch { /* si riprende con un clic */ } }
 }
 function phase(p, was) {
-  $('hud').hidden = p !== 'playing'; snd.music(p !== 'playing'); ui.view = 'gioca'; ballot(); if (p !== 'playing') role = null;
+  $('hud').hidden = p !== 'playing'; snd.music(p !== 'playing'); ui.view = 'gioca'; ballot(); drawInvite(); social.ping(); if (p !== 'playing') role = null;
   if (p === 'playing') { me.stam = 1; me.pitch = 0; met.clear(); $('intro').hidden = true; introT = 0; document.documentElement.dataset.mode = mode(); if (role) { $('intro').innerHTML = `<div class="sign">${inp.hint(roleHtml(role))}</div>`; $('intro').hidden = false; introT = 12; snd.play('sting'); } toast(START[mode()]?.() || `${lv.name}: ${lv.quota.litres} litri e ${lv.quota.money} € da portare al furgone.${lv.boss ? ` Prima però va battuto ${K.BOSSES[lv.boss].name}: è nella sala segnata in oro sulla mappa (Tab).` : ''}${lv.mod !== 'niente' ? ' ' + K.MODS[lv.mod].desc : ''}`, 8); lock(); }
-  else { document.exitPointerLock?.(); setPause(false); keys.clear(); inp.reset(); bigMap = false; if (was === 'playing') { snd.play(p === 'shop' || meta.result.winners?.includes(myId) ? 'win' : 'lose'); gained = 0; acc.result(meta.result).then(async g => { gained = g; if (meta?.day) await ui.loadDay(); ui.draw(); }); } }
+  else { document.exitPointerLock?.(); setPause(false); keys.clear(); inp.reset(); bigMap = false; if (was === 'playing') { snd.play(p === 'shop' || meta.result.winners?.includes(myId) ? 'win' : 'lose'); gained = 0; acc.won = []; acc.result(meta.result, myId).then(async g => { gained = g; if (acc.won.length) snd.play('coin'); if (meta?.day) await ui.loadDay(); ui.draw(); }); } }
 }
 
 // --------------------------------------------------------------- eventi
@@ -216,8 +217,9 @@ let introT = 0; function introduce(dt) { // la prima volta che ne incontri uno, 
 
 // --------------------------------------------------------------- menu
 const inp = new Input({ press: (c) => press(c), release: (c) => release(c), playing, voting, paused: () => paused || voting(), sens: () => opt.sens, look: (dx, dy) => { me.yaw -= dx; me.pitch = clamp(me.pitch - dy, -1.45, 1.45); }, back: () => { if (paused) setPause(false); else if (ui.view !== 'gioca') ui.go('gioca'); }, changed: () => { prompt.s = null; if (inp.mode !== 'mouse') edge = 0; if (paused) drawPause(); else if (!playing() && ui.view === 'guida') ui.draw(); } });
-let camp = 0; const ui = new UI({ hint: (s) => inp.hint(s), mode: () => inp.mode,
-  click: () => { snd.start(); snd.play('tap'); }, state: () => meta && conn ? { ...meta, lv, me: myId, solo: meta.code === 'SOLO', gained, canOpen: 'open' in conn, open: conn.open } : null, invite: new URLSearchParams(location.search).get('squadra')?.replace(/[^a-z]/gi, '').slice(0, 4).toUpperCase() || '',
+let camp = 0; const social = new Social({ where: () => ({ code: conn && !conn.solo ? meta?.code || null : null, playing: playing() }), changed: () => { drawInvite(); if (!playing() && ['amici', 'gioca'].includes(ui.view)) ui.draw(); else ui.dot(); }, invited: (i) => { snd.play('coin'); if (playing()) toast(`${i.name} ti invita in squadra. Trovi l'invito nel menu.`, 5); } });
+const ui = new UI({ social, hint: (s) => inp.hint(s), mode: () => inp.mode,
+  click: () => { snd.start(); snd.play('tap'); }, state: () => meta && conn ? { ...meta, lv, me: myId, solo: meta.code === 'SOLO', p2p: acc.cfg.mode === 'p2p', gained, won: acc.won, canOpen: 'open' in conn, open: conn.open } : null, invite: new URLSearchParams(location.search).get('squadra')?.replace(/[^a-z]/gi, '').slice(0, 4).toUpperCase() || '',
   async enter(kind, code) {
     if (conn) return; snd.start(); const who = { name: acc.name, look: acc.look }, close = (m) => quit(m), cfg = acc.cfg;
     try {
@@ -230,6 +232,7 @@ let camp = 0; const ui = new UI({ hint: (s) => inp.hint(s), mode: () => inp.mode
     } catch (e) { conn = null; ui.err = e.message; }
   },
   start: () => { lock(); act({ t: 'start' }); }, gamemode: (v) => act({ t: 'mode', v }), team: () => act({ t: 'team' }), ready: () => act({ t: 'ready' }), from: (n) => act({ t: 'from', n: +n }), emote: (id) => act({ t: 'emote', id }), buy: (id) => { act({ t: 'buy', id }); snd.play('coin'); }, open: () => { conn.open = !conn.open; ui.draw(); }, quit: () => quit(),
+  joinFriend: async (code) => { social.dismiss(); if (conn) quit(); await ui.act('enter', 'join', { dataset: { code } }); }, signed: () => social.reset(),
   dress: () => { dressMe(); hero(); act({ t: 'look', look: acc.look }); }, settings, set: (v) => setOpt(v), option: (k, v) => { if (k === 'sens') { opt.sens = +v; store.set('sens', v); } if (k === 'q' && v !== opt.q) { store.set('q', v); if (!conn) location.reload(); else ui.note = 'La nuova qualità vale dalla prossima apertura.'; refresh(); } },
 });
 function settings() {
@@ -244,7 +247,9 @@ function drawPause() { $('pause').innerHTML = `<div class="sign"><h2>Pausa</h2>$
 function setPause(v) { paused = v && playing() && !voting(); $('pause').hidden = !paused; if (conn?.solo) conn.paused = paused; if (paused) { keys.clear(); inp.reset(); drawPause(); } }
 $('pause').addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; if (b.id === 'resume') { setPause(false); lock(); } else if (b.id === 'leave') quit(); else if (b.dataset.do === 'set') setOpt(b.dataset.v); });
 $('pause').addEventListener('input', (e) => { if (e.target.dataset.opt) ui.h.option(e.target.dataset.opt, e.target.value); });
-function quit(msg = '') { chat.reset(); conn?.close(); conn = null; meta = snap = role = null; paused = false; ballot(); ringFx.root.visible = false; $('pause').hidden = $('hud').hidden = true; for (const b of bears.values()) b.root.removeFromParent(); bears.clear(); $('tags').innerHTML = ''; ui.err = msg; ui.view = 'gioca'; document.exitPointerLock?.(); snd.music(false); demo(); ui.go('gioca'); ui.err = msg; ui.draw(); }
+function drawInvite() { const i = social.list.invites[0], el = $('invite'); el.hidden = !i || playing(); if (!el.hidden) el.innerHTML = `<p><b>${esc(i.name)}</b> ti invita in squadra</p><div class="row"><button data-do="joinFriend" data-v="${esc(i.code)}" class="yes">Entra</button><button data-do="dismiss">Non ora</button></div>`; }
+$('invite').addEventListener('click', (e) => { const b = e.target.closest('[data-do]'); if (!b) return; if (b.dataset.do === 'dismiss') social.dismiss(); else ui.h.joinFriend(b.dataset.v); });
+function quit(msg = '') { chat.reset(); conn?.close(); conn = null; meta = snap = role = null; paused = false; ballot(); ringFx.root.visible = false; $('pause').hidden = $('hud').hidden = true; for (const b of bears.values()) b.root.removeFromParent(); bears.clear(); $('tags').innerHTML = ''; social.ping(); ui.err = msg; ui.view = 'gioca'; document.exitPointerLock?.(); snd.music(false); demo(); ui.go('gioca'); ui.err = msg; ui.draw(); }
 
 // --------------------------------------------------------------- comandi
 function lock() { if (inp.mode === 'touch') return fullscreen(); if (locked || free || inp.mode === 'pad') return; try { const r = $('view').requestPointerLock?.(); if (r?.catch) r.catch(() => { free = true; }); else if (!$('view').requestPointerLock) free = true; } catch { free = true; } }
@@ -406,7 +411,7 @@ function frame(now) {
 async function boot() {
   try { await Promise.all([document.fonts.load('20px "Bowlby One"'), document.fonts.load('600 20px "Barlow Condensed"')]); } catch { /* si usa il carattere di riserva */ }
   if (document.documentElement.dataset.build !== BUILD && sessionStorage.getItem('build') !== BUILD) { sessionStorage.setItem('build', BUILD); setTimeout(() => location.reload(), 2500); return; } // pagina e codice di due versioni diverse
-  await acc.load(); dressMe(); hero(); demo(); ui.go('gioca'); requestAnimationFrame(frame); setTimeout(() => { ui.img = portraits(makeMonster, Object.keys(FOES)); if (ui.view === 'guida') ui.draw(); }, 300);
+  await acc.load(); dressMe(); hero(); demo(); ui.go('gioca'); social.reset(); requestAnimationFrame(frame); setTimeout(() => { ui.img = portraits(makeMonster, Object.keys(FOES)); if (ui.view === 'guida') ui.draw(); }, 300);
 }
 boot();
-window.__bb = { me, renderer, scene, cam, ui, acc, get snap() { return snap; }, get meta() { return meta; }, get lv() { return lv; }, get conn() { return conn; }, items, event, opt, chat, voice, inp }; // per i test nel browser
+window.__bb = { social, me, renderer, scene, cam, ui, acc, get snap() { return snap; }, get meta() { return meta; }, get lv() { return lv; }, get conn() { return conn; }, items, event, opt, chat, voice, inp }; // per i test nel browser

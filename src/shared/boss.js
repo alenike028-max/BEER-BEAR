@@ -23,7 +23,7 @@ export function hit(r, m, dmg, p) {
   if (m.hp <= 0) return; if (m.mode === 'dorme') wake(r, m);
   const v = Math.round(dmg * (m.daze > 0 ? 1.6 : 1)); m.hp -= v; r.ev('bosshit', { x: r2(m.x), z: r2(m.z), v, id: p?.id });
   if (m.hp > 0) return;
-  r.monsters = r.monsters.filter(o => o !== m); r.shots = []; r.bossDown = true;
+  r.monsters = r.monsters.filter(o => o !== m); r.shots = []; r.bossDown = true; for (const o of r.players.values()) if (o.alive && o.drunk >= 50) o.st.brillo = 1;
   r.addItem('corona', m.x, m.z, { y: 1.4, soft: true }); r.ev('bossko', { x: r2(m.x), z: r2(m.z), k: m.type });
 }
 function wake(r, m) { m.mode = 'lotta'; m.cd = 1.8; r.ev('boss', { x: r2(m.x), z: r2(m.z), k: m.type }); }

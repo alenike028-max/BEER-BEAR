@@ -1,6 +1,7 @@
 import { EVENTS } from '../shared/chaos.js';
 import * as K from '../shared/constants.js';
-import { PARTS, EMOTES, xpFor } from '../shared/looks.js';
+import { PARTS, EMOTES, xpFor, unlocked, find } from '../shared/looks.js';
+import { GOALS } from '../shared/goals.js';
 import { me, api, store } from './account.js';
 import { KEYS } from './input.js';
 import { daily, dayName } from '../shared/daily.js';
@@ -21,7 +22,7 @@ const DEV = { mouse: 'Tastiera e mouse', touch: 'Telefono', pad: 'Controller' };
 export const keysHtml = (mode) => `<dl class="keys">${KEYS[mode].map(([a, b]) => `<dt><kbd>${a}</kbd></dt><dd>${b}</dd>`).join('')}</dl>`;
 export const foeHtml = (k, img, tag = 'h3') => { const [n, a, b] = FOES[k]; return `<div class="foe">${img ? `<img src="${img}" alt="">` : '<span class="ph"></span>'}<div><${tag}>${n}</${tag}><p>${a}</p><p class="do">${b}</p></div></div>`; };
 
-const ACC = SOLO ? [] : [['classifica', 'Classifica']], TABS = [['gioca', 'Gioca'], ['guardaroba', 'Guardaroba'], ...ACC, ['guida', 'Come si gioca'], ['opzioni', 'Opzioni']];
+const ACC = SOLO ? [] : [['classifica', 'Classifica']], TABS = [['gioca', 'Gioca'], ...(SOLO ? [] : [['amici', 'Amici']]), ['guardaroba', 'Guardaroba'], ['obiettivi', 'Obiettivi'], ...ACC, ['guida', 'Come si gioca'], ['opzioni', 'Opzioni']];
 const PART = { fur: 'Pelo', suit: 'Salopette', hat: 'Cappello', face: 'Muso', belly: 'Pancia' };
 
 const HEAD = '<circle cx="6" cy="7" r="4"/><circle cx="20" cy="7" r="4"/><circle cx="13" cy="14" r="10"/><ellipse class="mz" cx="13" cy="18" rx="4.6" ry="3.6"/>';
@@ -36,28 +37,33 @@ export class UI {
     $('ui').addEventListener('submit', (e) => { e.preventDefault(); this.submit(e.target.id, new FormData(e.target)); });
     $('ui').addEventListener('input', (e) => { if (e.target.id === 'nm') me.setName(e.target.value.trim()); if (e.target.dataset.opt) h.option(e.target.dataset.opt, e.target.value); });
   }
-  go(v) { this.view = v; this.err = ''; this.recovery = null; this.draw(); if (v === 'classifica') { this.loadTop(); this.loadDay().then(() => this.draw()); } if (v === 'gioca') { this.loadRooms(); this.loadDay().then(() => { if (this.view === 'gioca') this.draw(); }); } }
+  go(v) { this.view = v; this.err = ''; this.off = null; const S = this.h.social; S.err = S.said = ''; if (v === 'amici') S.ping(); this.recovery = null; this.draw(); if (v === 'classifica') { this.loadTop(); this.loadDay().then(() => this.draw()); } if (v === 'gioca') { this.loadRooms(); this.loadDay().then(() => { if (this.view === 'gioca') this.draw(); }); } }
   async act(a, v, b) {
     const h = this.h; h.click();
     if (a === 'go') return this.go(v);
     if (a === 'part') { this.part = v; return this.draw(); }
     if (a === 'wear') { me.setLook({ ...me.look, [this.part]: v }); h.dress(); return this.draw(); }
+    if (a === 'equip') { const g = GOALS.find(o => o.id === v); me.setLook({ ...me.look, [g.part]: g.item }); h.dress(); return this.draw(); }
+    if (a === 'accept') return h.social.call('add', v);
+    if (a === 'invite') return h.social.call('invite', v, { code: h.state()?.code });
+    if (a === 'unfriend') { if (this.off !== v && b.dataset.ask) { this.off = v; return this.draw(); } this.off = null; return h.social.call('remove', v); }
     if (a === 'form') { this.form = v; this.err = ''; return this.draw(); }
     if (a === 'rooms') return this.loadRooms();
     if (a === 'top') { this.topTab = v; return this.draw(); }
     if (a === 'auth') { this.form = v; return this.go('account'); }
     if (a === 'peek') { const i = $('pw'), on = i.type === 'password'; i.type = on ? 'text' : 'password'; b.textContent = on ? 'Nascondi' : 'Mostra'; b.setAttribute('aria-pressed', on); return i.focus(); }
     if (a === 'keepcode') { try { await navigator.clipboard.writeText(this.recovery); b.textContent = 'Copiato'; } catch { b.textContent = 'Selezionalo e copialo a mano'; } return; }
-    if (a === 'logout') { try { await api('logout', {}); me.user = null; this.form = 'login'; h.dress(); } catch (e) { this.err = e.message; } return this.draw(); }
+    if (a === 'logout') { try { await api('logout', {}); me.user = null; this.form = 'login'; h.dress(); h.signed(); } catch (e) { this.err = e.message; } return this.draw(); }
     if (a === 'copy') { const u = `${location.origin}${location.pathname}?squadra=${v}`; try { await navigator.clipboard.writeText(u); b.textContent = 'Copiato'; } catch { this.err = u; this.draw(); } return; }
     if (a === 'enter') { this.busy = true; this.err = ''; this.draw(); await h.enter(v, b.dataset.code); this.busy = false; return this.draw(); }
     h[a]?.(v);
   }
   async submit(id, f) {
     if (id === 'join') { const c = String(f.get('code')).trim().toUpperCase(); if (c.length !== 4) { this.err = 'Il codice ha 4 lettere.'; return this.draw(); } this.busy = true; this.err = ''; this.draw(); await this.h.enter('join', c); this.busy = false; return this.draw(); }
+    if (id === 'addfriend') { const n = String(f.get('name')).trim(); if (n && await this.h.social.call('add', n)) { $('fn').value = ''; } return; }
     const o = Object.fromEntries(f); this.keep = o.name;
     if (id === 'delete' && !this.sure) { this.sure = true; this.err = 'Premi di nuovo per cancellare davvero account e progressi. Non si torna indietro.'; return this.draw(o.password); }
-    this.busy = true; this.err = ''; this.draw(); try { const r = await api(id, { ...o, look: id === 'signup' ? me.look : undefined }); me.user = id === 'delete' ? null : r.user; this.recovery = r.recovery || null; this.h.dress(); if (id === 'login') { this.busy = false; return this.go('gioca'); } } catch (e) { this.err = e.message; } this.busy = this.sure = false; this.draw(o.password);
+    this.busy = true; this.err = ''; this.draw(); try { const r = await api(id, { ...o, ...(id === 'signup' ? { look: me.look, goals: me.goals } : {}) }); me.user = id === 'delete' ? null : r.user; this.recovery = r.recovery || null; this.h.dress(); this.h.signed(); if (id === 'login') { this.busy = false; return this.go('gioca'); } } catch (e) { this.err = e.message; } this.busy = this.sure = false; this.draw(o.password);
   }
   /** Sfida di oggi: data e classifica dal server, oppure solo la data se si gioca senza rete. */
   async loadDay() { let d = null; if (me.cfg.accounts) try { d = await api('day'); } catch { /* si gioca lo stesso, senza classifica */ } this.day = d || { day: daily().day, top: null, mine: null }; return this.day.day; }
@@ -68,12 +74,14 @@ export class UI {
     const s = this.h.state(), el = $('panel'), a = document.activeElement, fid = a?.id, val = a?.tagName === 'INPUT' ? a.value : null, top = el.scrollTop;
     $('ui').hidden = s?.phase === 'playing'; if ($('ui').hidden) return;
     const lobby = !!s, v = this.view, xp0 = xpFor(me.level), xp1 = xpFor(me.level + 1);
-    $('top').innerHTML = `<button class="mark" ${v === 'gioca' && !lobby ? 'hidden' : ''} data-do="go" data-v="gioca" aria-label="Beer Bear, torna a Gioca">Beer<br>Bear</button><nav>${(lobby ? TABS.filter(t => t[0] !== 'classifica') : TABS).map(([k, n]) => `<button data-do="go" data-v="${k}" aria-selected="${v === k}">${lobby && k === 'gioca' ? s.solo ? 'Partita' : 'Squadra' : n}</button>`).join('')}</nav>
+    $('top').innerHTML = `<button class="mark" ${v === 'gioca' && !lobby ? 'hidden' : ''} data-do="go" data-v="gioca" aria-label="Beer Bear, torna a Gioca">Beer<br>Bear</button><nav>${(lobby ? TABS.filter(t => t[0] !== 'classifica') : TABS).map(([k, n]) => `<button data-do="go" data-v="${k}" aria-selected="${v === k}" ${k === 'amici' ? 'id="t-amici"' : ''}>${lobby && k === 'gioca' ? s.solo ? 'Partita' : 'Squadra' : n}</button>`).join('')}</nav>
       <div id="who"><span class="lv" title="Livello ${me.level}" aria-label="Livello ${me.level}">${me.level}</span>${me.user ? `<button data-do="go" data-v="account">${esc(me.user.name)}</button>` : me.cfg.accounts && !lobby ? '<button data-do="auth" data-v="login">Accedi</button><button class="new" data-do="auth" data-v="signup">Crea account</button>' : `<span>${esc(me.name)}</span>`}</div>`;
-    el.innerHTML = v === 'gioca' && s ? this[(s.day ? 'day' : '') + (s.phase === 'lobby' ? s.day ? 'Lobby' : 'lobby' : s.day ? 'After' : 'after')](s) : (this[v] || this.gioca).call(this, { s, xp0, xp1 }); this.wrap(el, v, s);
+    this.dot(); el.innerHTML = v === 'gioca' && s ? this[(s.day ? 'day' : '') + (s.phase === 'lobby' ? s.day ? 'Lobby' : 'lobby' : s.day ? 'After' : 'after')](s) : (this[v] || this.gioca).call(this, { s, xp0, xp1 }); this.wrap(el, v, s);
     $('dock').innerHTML = s && v === 'gioca' ? EMOTES.map(e => `<button data-do="emote" data-v="${e.id}">${e.name}</button>`).join('') : !s && (v === 'gioca' || v === 'guardaroba') ? this.plate({ xp0, xp1 }) : '';
     if (keepPw) { const i = el.querySelector('[name=password]'); if (i) i.value = keepPw; } if (fid && fid !== 'panel') { const n = $(fid); if (n && val !== null) n.value = val; n?.focus({ preventScroll: true }); } el.scrollTop = top;
   }
+  /** Pallino sulle richieste di amicizia in attesa. */
+  dot() { const t = $('t-amici'), n = this.h.social.badge; if (t) t.innerHTML = `Amici${n ? ` <i class="badge" aria-label="${n === 1 ? '1 richiesta' : `${n} richieste`}">${n}</i>` : ''}`; }
   wrap(el, v, s) { if (v === 'gioca' && !s) return; el.innerHTML = `<div class="sign">${el.innerHTML}</div>`; }
 
   gioca() {
@@ -100,7 +108,7 @@ export class UI {
     const r = s.result, win = r.win, row = (l, n, v) => `<li><span>${l}</span><span>${n}</span><b>${v}</b></li>`, rec = win && r.best === r.score;
     return `<h2>${win ? pts(r.score) : r.why === 'morti' ? 'Al tappeto' : 'È già mattina'}</h2>${win ? `<ul class="list sums">${row('Incasso', `${r.money} €`, r.money)}${row('Birra', `${r.litres} litri`, r.litres * 10)}${row('Tempo avanzato', `${r.secs} secondi`, r.secs * 2)}</ul>` : `<p>${r.litres} litri su ${r.quota.litres} e ${r.money} € su ${r.quota.money}. Senza le quote non si fanno punti.</p>`}
       <p>${r.rank && win ? `Sei al posto ${r.rank} di oggi${rec ? '.' : ` con ${pts(r.best)}.`}` : r.best && !rec ? `Il tuo record di oggi resta ${pts(r.best)}.` : win && !me.user && me.cfg.accounts ? 'Con un account questo punteggio entrerebbe in classifica.' : ''}</p>${r.fail && win ? `<p class="err">${esc(r.fail)}</p>` : ''}${s.gained ? `<p>+${s.gained} punti esperienza, livello ${me.level}</p>` : ''}
-      ${this.start(s, 'Riprova')}${me.cfg.accounts ? `<div><h3>Classifica di oggi</h3>${this.dayTop()}</div>` : ''}<button class="link" data-do="quit">Torna al menu</button>`;
+      ${this.medals(s)}${this.start(s, 'Riprova')}${me.cfg.accounts ? `<div><h3>Classifica di oggi</h3>${this.dayTop()}</div>` : ''}<button class="link" data-do="quit">Torna al menu</button>`;
   }
   /** Targhetta sotto l'orso: nome e guardaroba stanno accanto a chi riguardano. */
   plate({ xp0, xp1 }) {
@@ -110,8 +118,31 @@ export class UI {
   guardaroba() {
     const l = me.look, P = this.part, col = P === 'fur' || P === 'suit';
     return `<h2>Guardaroba</h2><p class="soft">Trascina l'orso per girarlo.</p><div class="tabs">${Object.entries(PART).map(([k, n]) => `<button data-do="part" data-v="${k}" aria-selected="${P === k}">${n}</button>`).join('')}</div>
-      <div class="opts ${col ? 'sw' : ''}">${PARTS[P].map(o => { const lock = (o.lv || 1) > me.level; return `<button data-do="wear" data-v="${o.id}" aria-pressed="${l[P] === o.id}" aria-label="${o.name || o.id}" ${lock ? 'disabled' : ''} ${o.c ? `style="--c:${o.c}"` : ''}>${col ? '' : o.name}${lock ? `<small>livello ${o.lv}</small>` : ''}</button>`; }).join('')}</div>
-      <p class="soft">${me.user ? 'Le modifiche si salvano nel tuo account.' : me.cfg.accounts ? 'Per ritrovare l\'orso su altri computer, crea un account.' : 'Le modifiche restano in questo browser.'}</p>`;
+      <div class="opts ${col ? 'sw' : ''}">${PARTS[P].map(o => { const lock = !unlocked(o, me.level, me.done); return `<button data-do="wear" data-v="${o.id}" aria-pressed="${l[P] === o.id}" aria-label="${o.name || o.id}" ${lock ? 'disabled' : ''} ${o.c ? `style="--c:${o.c}"` : ''}>${col ? '' : o.name}${lock ? `<small>${o.goal ? 'obiettivo' : `livello ${o.lv}`}</small>` : ''}</button>`; }).join('')}</div>
+      ${PARTS[P].some(o => o.goal && !me.done.includes(o.goal)) ? '<p>Alcuni pezzi si vincono con gli obiettivi. <button class="link" data-do="go" data-v="obiettivi">Guarda quali</button></p>' : ''}<p class="soft">${me.user ? 'Le modifiche si salvano nel tuo account.' : me.cfg.accounts ? 'Per ritrovare l\'orso su altri computer, crea un account.' : 'Le modifiche restano in questo browser.'}</p>`;
+  }
+  obiettivi() {
+    const p = me.goals, n = me.done.length, worn = (g) => me.look[g.part] === g.item;
+    return `<h2>Obiettivi</h2><p>${n} su ${GOALS.length} raggiunti. Ognuno sblocca un pezzo di guardaroba.</p><ul class="goals">${GOALS.map(g => { const v = Math.min(g.n, p[g.id] || 0), ok = v >= g.n; return `<li class="${ok ? 'ok' : ''}"><div><h3>${g.name}</h3><p>${g.desc}</p>${g.n > 1 && !ok ? `<div class="bar" role="img" aria-label="${v} su ${g.n}"><i style="width:${v / g.n * 100}%"></i></div>` : ''}<p class="soft">${this.piece(g)}${g.n > 1 && !ok ? `, ${v} su ${g.n}` : ''}</p></div>${ok ? `<button data-do="equip" data-v="${g.id}" ${worn(g) ? 'disabled' : ''}>${worn(g) ? 'Indosso' : 'Indossa'}</button>` : ''}</li>`; }).join('')}</ul>${me.user || !me.cfg.accounts ? '' : '<p class="soft">Per ora i progressi restano in questo browser. Se crei un account, li porti con te.</p>'}`;
+  }
+  piece(g) { return `${PART[g.part]}: ${find(g.part, g.item).name}`; }
+  /** Obiettivi appena raggiunti, nella schermata di fine partita. */
+  medals(s) { return (s.won || []).map(id => GOALS.find(g => g.id === id)).filter(Boolean).map(g => `<div class="medal"><div><h3>Obiettivo raggiunto: ${g.name}</h3><p>${this.piece(g)}</p></div><button data-do="equip" data-v="${g.id}" ${me.look[g.part] === g.item ? 'disabled' : ''}>${me.look[g.part] === g.item ? 'Indosso' : 'Indossa'}</button></div>`).join(''); }
+  amici() {
+    if (!me.cfg.accounts) return '<h2>Amici</h2><p>La lista amici si attiva con gli account.</p>';
+    if (!me.user) return '<h2>Amici</h2><p>Con un account vedi quali amici sono in linea e li inviti in squadra con un tocco, senza mandare codici.</p><button class="pour" data-do="auth" data-v="signup">Crea account</button><button class="link" data-do="auth" data-v="login">Ho già un account</button>';
+    const S = this.h.social, d = S.list, s = this.h.state(), ON = { via: 'non in linea', menu: 'in linea', gioca: 'sta giocando' }, team = s && !s.solo && s.p2p, rank = { menu: 0, gioca: 1, via: 2 };
+    const act = (a, v, l, x = '') => `<button data-do="${a}" data-v="${esc(v)}" ${x}>${l}</button>`;
+    return `<h2>Amici</h2><form id="addfriend" class="stack"><div><label for="fn">Aggiungi un amico con il suo nome</label><div class="row"><input type="text" id="fn" name="name" maxlength="14" autocomplete="off" spellcheck="false" required><button class="fix">Aggiungi</button></div></div></form><p class="err" role="alert">${esc(S.err)}</p>${S.said ? `<p role="status" class="good">${esc(S.said)}</p>` : ''}
+      ${d.asks.length ? `<div><h3>Vogliono essere tuoi amici</h3><ul class="list pals">${d.asks.map(n => `<li><span>${esc(n)}</span><span class="acts">${act('accept', n, 'Accetta', 'class="yes"')}${act('unfriend', n, 'Rifiuta')}</span></li>`).join('')}</ul></div>` : ''}
+      ${!S.data ? '<p class="soft">Carico la lista.</p>' : d.friends.length ? `<ul class="list pals">${[...d.friends].sort((a, b) => rank[a.on] - rank[b.on]).map(f => `<li class="${f.on}"><i class="dot"></i><span>${esc(f.name)}<small>livello ${f.level}, ${ON[f.on]}</small></span><span class="acts">${this.off === f.name ? act('unfriend', f.name, 'Confermi?', 'class="yes"') : `${team && f.on !== 'via' ? this.ask(f, s) : f.code && !s ? act('joinFriend', f.code, 'Entra', 'class="yes"') : ''}${act('unfriend', f.name, 'Togli', 'data-ask="1"')}`}</span></li>`).join('')}</ul>` : `<p>Ancora nessuno. Chiedi agli amici il nome del loro account, o di' loro il tuo: <b class="nm">${esc(me.user.name)}</b></p>`}
+      ${d.sent.length ? `<div><h3>In attesa di risposta</h3><ul class="list pals">${d.sent.map(n => `<li><span>${esc(n)}</span><span class="acts">${act('unfriend', n, 'Annulla')}</span></li>`).join('')}</ul></div>` : ''}`;
+  }
+  /** Pulsante d'invito: torna premibile dopo mezzo minuto. */
+  ask(f, s) { if (s.players.some(p => p.name === f.name)) return '<span class="soft">è qui</span>'; const done = Date.now() - (this.h.social.sentTo.get(f.name) || 0) < 3e4; return `<button data-do="invite" data-v="${esc(f.name)}" ${done || s.players.length > 3 ? 'disabled' : ''}>${done ? 'Invitato' : 'Invita'}</button>`; }
+  callPals(s) {
+    if (s.solo || !s.p2p || !me.user || s.players.length > 3) return ''; const S = this.h.social, on = S.list.friends.filter(f => f.on !== 'via' && !s.players.some(p => p.name === f.name));
+    return `<div><h3>Invita gli amici</h3>${on.length ? `<ul class="list pals">${on.map(f => `<li class="${f.on}"><i class="dot"></i><span>${esc(f.name)}<small>${f.on === 'gioca' ? 'sta giocando' : 'in linea'}</small></span><span class="acts">${this.ask(f, s)}</span></li>`).join('')}</ul>` : `<p class="soft">${S.list.friends.length ? 'Nessun amico in linea adesso.' : 'La tua lista è vuota.'} <button class="link" data-do="go" data-v="amici">Apri la lista</button></p>`}${S.err ? `<p class="err">${esc(S.err)}</p>` : ''}</div>`;
   }
   guida() { const now = this.h.mode(); return this.h.hint(`<h2>Come si gioca</h2><p>Entrate nel locale, prendete birra e roba di valore, portatele nel furgone. Raggiunte le due quote, suonate il clacson (H).</p><p>Ogni botta rompe la merce. Bere cura, ma l'orso sbanda, singhiozza e si ribalta. Sopra le porte c'è scritto dove portano: seguite <b>USCITA</b>.</p><h3>I mostri</h3><div class="foes">${Object.keys(FOES).filter(k => !K.BOSSES[k]).map(k => foeHtml(k, this.img[k])).join('')}</div><h3>I boss</h3><p>Ogni cinque notti un boss occupa la sala segnata in oro sulla mappa, e il furgone non parte finché non è a terra. Si sveglia quando entrate. In sala trovate le prime birre: agitatele (R) e tiratele. Anche il carrello lanciato e le panciate funzionano, soprattutto quando è stordito. La sua corona vale 400 €.</p><div class="foes">${Object.keys(K.BOSSES).map(k => foeHtml(k, this.img[k])).join('')}</div><h3>Modalità di squadra</h3><p>In lobby il capo sceglie a cosa si gioca.</p>${Object.entries(K.MODES).filter(([k]) => k !== 'notte').map(([, m]) => `<p><b>${m.name}</b> (da ${m.min} a 4): ${m.desc}</p>`).join('')}<h3>Attrezzi</h3><p><b>Carrello:</b> spingilo (E), caricaci fino a quattro pezzi e portalo nel furgone, che si scarica da solo. Un amico può salirci (R). Contro il muro, la merce si rompe.</p><p><b>Estintore:</b> spruzza (R). Respinge i mostri e lascia schiuma scivolosa per tutti.</p><p><b>Birra agitata:</b> bottiglie, casse e fusti. Agita (R), poi lancia (clic) prima che scoppi in mano.</p><h3>Sorprese della notte</h3>${Object.values(EVENTS).map(e => `<p><b>${e.name}:</b> ${e.desc}</p>`).join('')}`) + `<h3>Comandi</h3>${[now, ...Object.keys(DEV).filter(m => m !== now)].map(m => `<details ${m === now ? 'open' : ''}><summary>${DEV[m]}</summary>${keysHtml(m)}</details>`).join('')}`; }
   opzioni() { return `<h2>Opzioni</h2>${this.h.settings()}`; }
@@ -151,19 +182,19 @@ export class UI {
     const r = s.result, won = r.winners.includes(s.me), who = r.winners.map(id => s.players.find(p => p.id === id)?.name).filter(Boolean).map(esc).join(' e '), T = r.traitor;
     const head = r.mode === 'traditore' ? (T && r.winners.includes(T.id) ? 'Vince il traditore' : 'Vincono gli onesti') : r.mode === 'duello' ? (r.why === 'pari' ? 'Pareggio' : r.why === 'fuga' ? 'Squadra ritirata' : `Vincono i ${K.TEAMS[r.teams[0].s > r.teams[1].s ? 0 : 1][0]}`) : r.winners.length ? `Vince ${who}` : 'Tutti al tappeto';
     const why = { scoperto: `Avete scoperto ${esc(T?.name)}.`, quota: 'Il furgone è partito con le quote piene.', tempo: r.mode === 'rissa' ? 'Tempo scaduto: conta chi ha più vita.' : 'È mattina e il furgone è mezzo vuoto.', morti: 'Nessun orso onesto è rimasto in piedi.', fuga: 'L\'altra parte ha lasciato la partita.', punti: '', pari: '', ultimo: '' }[r.why];
-    return `<h2>${head}</h2>${why ? `<p>${why}</p>` : ''}${T ? `<p>Il traditore era <b class="hot">${esc(T.name)}</b>, con ${T.n === 1 ? 'un sabotaggio' : T.n ? `${T.n} sabotaggi` : 'nessun sabotaggio'}.</p>` : ''}${r.teams ? `<div class="versus">${r.teams.map((t, i) => `<p style="--c:${K.TEAMS[i][1]}"><b>${t.s}</b>${K.TEAMS[i][0]}<small>${t.l} litri, ${t.m} €</small></p>`).join('')}</div>` : ''}<p>${won ? 'Hai vinto.' : r.winners.length ? 'Stavolta è andata male.' : 'Nessun vincitore.'}${s.gained ? ` +${s.gained} punti esperienza, livello ${me.level}.` : ''}</p>${this.prizes(s, r)}${this.crew(s)}${this.start(s, 'Rivincita')}${s.host === s.me ? this.modes(s) : ''}<button class="link" data-do="quit">Lascia la squadra</button>`;
+    return `<h2>${head}</h2>${why ? `<p>${why}</p>` : ''}${T ? `<p>Il traditore era <b class="hot">${esc(T.name)}</b>, con ${T.n === 1 ? 'un sabotaggio' : T.n ? `${T.n} sabotaggi` : 'nessun sabotaggio'}.</p>` : ''}${r.teams ? `<div class="versus">${r.teams.map((t, i) => `<p style="--c:${K.TEAMS[i][1]}"><b>${t.s}</b>${K.TEAMS[i][0]}<small>${t.l} litri, ${t.m} €</small></p>`).join('')}</div>` : ''}<p>${won ? 'Hai vinto.' : r.winners.length ? 'Stavolta è andata male.' : 'Nessun vincitore.'}${s.gained ? ` +${s.gained} punti esperienza, livello ${me.level}.` : ''}</p>${this.medals(s)}${this.prizes(s, r)}${this.crew(s)}${this.start(s, 'Rivincita')}${s.host === s.me ? this.modes(s) : ''}<button class="link" data-do="quit">Lascia la squadra</button>`;
   }
   prizes(s, r) { return r.awards.length ? `<div><h3>${s.solo ? 'La tua notte' : 'Premi della notte'}</h3><ul class="list">${r.awards.map(a => `<li><span>${a.title}${s.solo ? '' : `: <b style="color:var(--beer)">${esc(a.name)}</b>`}</span><span class="soft">${a.n} ${a.unit}</span></li>`).join('')}</ul></div>` : ''; }
   crew(s) { const duel = s.mode === 'duello'; return s.solo ? '' : `<ul class="list">${s.players.map(p => `<li><i class="dot" style="background:${duel ? K.TEAMS[p.team][1] : K.COLORS[p.color]}"></i><span>${esc(p.name)}${p.id === s.me ? ' (tu)' : ''}</span><span class="soft">${duel ? `${K.TEAMS[p.team][0]}, ` : ''}${s.mode !== 'notte' && p.wins ? `${p.wins === 1 ? '1 vittoria' : `${p.wins} vittorie`}, ` : ''}${p.id === s.host ? 'capo' : p.ready ? 'pronto' : 'si prepara'}</span></li>`).join('')}${s.players.length < 4 ? '<li class="soft">Posto libero</li>' : ''}</ul>${duel && s.players.filter(p => p.team !== s.players.find(q => q.id === s.me)?.team).length < 3 ? '<button data-do="team">Cambia squadra</button>' : ''}`; }
   start(s, label) { const mine = s.players.find(p => p.id === s.me), wait = s.players.filter(p => p.id !== s.host && !p.ready).length; return s.host === s.me ? `<button class="pour" data-do="start" ${this.lack(s) ? 'disabled' : ''}>${label}</button>${this.lack(s) ? `<p class="soft">${this.lack(s)}</p>` : wait ? `<p class="soft">${wait === 1 ? 'Un orso non è ancora pronto' : wait + ' orsi non sono ancora pronti'}. Puoi partire lo stesso.</p>` : ''}` : `<button class="pour" data-do="ready">${mine?.ready ? 'Aspetta, non sono pronto' : 'Sono pronto'}</button><p class="soft">Il via lo dà il capo.</p>`; }
   lobby(s) {
     return `${s.solo ? '<h2>Pronto a partire?</h2>' : `<h2>La squadra</h2><div class="row" style="align-items:center"><span class="code">${esc(s.code)}</span><button class="fix" data-do="copy" data-v="${esc(s.code)}">Copia l'invito</button></div>${s.canOpen ? `<button data-do="open" aria-pressed="${s.open}">${s.open ? 'Aperta a tutti: visibile nella lista' : 'Solo su invito'}</button>` : ''}`}
-      ${this.crew(s)}${this.modes(s)}${s.mode === 'notte' ? this.job(s) + this.nights(s) : this.rules(s)}${this.start(s, 'Andiamo')}<p class="err">${esc(this.err)}</p><button class="link" data-do="quit">${s.solo ? 'Torna al menu' : 'Lascia la squadra'}</button>`;
+      ${this.crew(s)}${this.callPals(s)}${this.modes(s)}${s.mode === 'notte' ? this.job(s) + this.nights(s) : this.rules(s)}${this.start(s, 'Andiamo')}<p class="err">${esc(this.err)}</p><button class="link" data-do="quit">${s.solo ? 'Torna al menu' : 'Lascia la squadra'}</button>`;
   }
   after(s) {
     if (s.result.mode) return this.modeAfter(s); const r = s.result, win = s.phase === 'shop', aw = this.prizes(s, r);
-    const g = s.gained ? `<p>+${s.gained} punti esperienza, livello ${me.level}${r.prova ? ' (partita di prova)' : ''}</p>` : '';
-    if (win) return `<h2>Notte ${r.night} superata</h2><p>${r.litres} litri e ${r.money} € da ${esc(r.venue)}.${r.bossDown ? ` ${K.BOSSES[r.boss].name} è a terra: 120 monete in più.` : ''}</p>${g}${aw}<div><h3>Officina: ${s.coins} monete</h3><div class="shop">${Object.entries(K.UPGRADES).map(([id, u]) => { const l = s.up[id], c = K.upgradeCost(id, l), mx = l >= K.UP_MAX; return `<div><b>${u.name} <span class="pips" aria-label="${l} su ${K.UP_MAX}">${'●'.repeat(l)}${'○'.repeat(K.UP_MAX - l)}</span></b><span>${u.desc}</span><button data-do="buy" data-v="${id}" ${mx || c > s.coins ? 'disabled' : ''}>${mx ? 'Al massimo' : c + ' monete'}</button></div>`; }).join('')}</div></div>${this.crew(s)}${this.job(s)}${this.start(s, 'Prossimo locale')}<button class="link" data-do="quit">Esci</button>`;
-    return `<h2>${r.why === 'morti' ? 'Tutti al tappeto' : 'È già mattina'}</h2><p>Arrivati alla notte ${r.night} con ${r.litres} litri su ${r.quota.litres} e ${r.money} € su ${r.quota.money}.</p>${g}${aw}${this.crew(s)}${this.nights(s)}${this.start(s, s.from > 1 ? `Riprova dalla notte ${s.from}` : 'Riprova dalla prima notte')}<button class="link" data-do="quit">Esci</button>`;
+    const g = s.gained ? `<p>+${s.gained} punti esperienza, livello ${me.level}${r.prova ? ' (partita di prova)' : ''}</p>` : '', gg = g + this.medals(s);
+    if (win) return `<h2>Notte ${r.night} superata</h2><p>${r.litres} litri e ${r.money} € da ${esc(r.venue)}.${r.bossDown ? ` ${K.BOSSES[r.boss].name} è a terra: 120 monete in più.` : ''}</p>${gg}${aw}<div><h3>Officina: ${s.coins} monete</h3><div class="shop">${Object.entries(K.UPGRADES).map(([id, u]) => { const l = s.up[id], c = K.upgradeCost(id, l), mx = l >= K.UP_MAX; return `<div><b>${u.name} <span class="pips" aria-label="${l} su ${K.UP_MAX}">${'●'.repeat(l)}${'○'.repeat(K.UP_MAX - l)}</span></b><span>${u.desc}</span><button data-do="buy" data-v="${id}" ${mx || c > s.coins ? 'disabled' : ''}>${mx ? 'Al massimo' : c + ' monete'}</button></div>`; }).join('')}</div></div>${this.crew(s)}${this.job(s)}${this.start(s, 'Prossimo locale')}<button class="link" data-do="quit">Esci</button>`;
+    return `<h2>${r.why === 'morti' ? 'Tutti al tappeto' : 'È già mattina'}</h2><p>Arrivati alla notte ${r.night} con ${r.litres} litri su ${r.quota.litres} e ${r.money} € su ${r.quota.money}.</p>${gg}${aw}${this.crew(s)}${this.nights(s)}${this.start(s, s.from > 1 ? `Riprova dalla notte ${s.from}` : 'Riprova dalla prima notte')}<button class="link" data-do="quit">Esci</button>`;
   }
 }

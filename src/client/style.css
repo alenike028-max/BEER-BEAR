@@ -156,3 +156,16 @@ html[data-input=touch] {
 .versus { display: grid; grid-template-columns: 1fr 1fr; gap: .6rem; } .versus p { padding: .6rem .9rem; border: 3px solid var(--c); border-radius: 12px; background: var(--deep); } .versus b { display: block; font: 400 1.8rem/1.1 'Bowlby One', Impact, sans-serif; color: var(--c); } .versus small { display: block; color: var(--mute); font-size: 1rem; } .hot { color: #ff8a70; }
 html[data-input=touch] #score { left: calc(1rem + env(safe-area-inset-left)); top: .7rem; scale: .85; transform-origin: 0 0; } html[data-input=touch][data-mode=traditore] #intro:has(.role) { top: 4.6rem; }
 #panel .pour[data-do=start], #panel .pour[data-do=ready] { position: sticky; bottom: .25rem; z-index: 1; box-shadow: 0 0 0 .5rem var(--bottle); }
+
+
+/* Obiettivi e amici */
+.goals { list-style: none; padding: 0; } .goals li, .medal { display: grid; grid-template-columns: 1fr auto; gap: .2rem .9rem; align-items: center; } .goals li { padding: .7rem 0; border-top: 2px solid var(--line); } .goals li:first-child { border: 0; } .goals p { line-height: 1.22; } .goals .bar { margin: .35rem 0 .15rem; max-width: 15rem; } .goals .ok h3 { color: var(--beer); }
+.medal { padding: .7rem .9rem; border: 3px solid var(--beer); border-radius: 12px; background: var(--deep); } .medal h3 { color: var(--beer); }
+.badge { display: inline-grid; place-items: center; min-width: 1.35rem; height: 1.35rem; padding: 0 .3rem; border-radius: 8px; background: var(--red); color: #fff; font-style: normal; font-size: .95rem; line-height: 1; }
+.pals li { gap: .7rem; } .pals small { display: block; color: var(--mute); font-size: 1rem; line-height: 1.1; } .pals .acts { display: flex; gap: .4rem; align-items: center; } .pals button { padding: .35em .75em; } .pals .dot { background: transparent; border-color: var(--mute); } .pals .menu .dot { background: #7dffb0; border-color: #7dffb0; } .pals .gioca .dot { background: var(--beer); border-color: var(--beer); }
+.good { color: #7dffb0; } .yes { background: var(--beer); border-color: var(--foam); color: #2a1204; } .yes::before { background: #ffd27a; } b.nm { color: var(--beer); user-select: text; }
+#invite { position: fixed; z-index: 3; left: 50%; top: 1rem; translate: -50%; display: grid; gap: .6rem; width: min(22rem, 92vw); padding: .9rem 1.1rem 1rem; background: var(--bottle); border: 3px solid var(--beer); border-radius: 14px; font-size: 1.2rem; text-align: center; animation: calo .3s ease-out; } #invite b { color: var(--beer); } @keyframes calo { from { translate: -50% -130%; } }
+#top { min-width: 0; } nav { min-width: 0; } nav button { white-space: nowrap; }
+@media (max-width: 1100px) { #top { gap: .8rem; } nav { gap: 0; overflow-x: auto; scrollbar-width: none; } nav button { font-size: 1.05rem; padding: .4em .55em; flex: none; } #who { flex: none; } }
+@media (min-width: 861px) { #invite { left: auto; right: 2rem; top: 5.6rem; translate: none; animation-name: drop; } }
+@media (max-width: 600px) { nav { flex-wrap: wrap; overflow: visible; } #top::before { height: 11.5rem; } }

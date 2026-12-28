@@ -1,3 +1,4 @@
+import { FRIENDS_SCHEMA } from './friends.js';
 /** Postgres. Con DATABASE_URL usa quello vero; in locale, se richiesto, un Postgres in memoria. */
 const SCHEMA = `
 create table if not exists users (
@@ -12,7 +13,8 @@ create index if not exists attempts_key on attempts(key, at);
 create table if not exists rooms (code text primary key, key text not null, host text not null, open boolean not null default false,
   players integer not null default 1, phase text not null default 'lobby', night integer not null default 1, seen timestamptz not null default now());
 create table if not exists signals (ticket text primary key, code text not null references rooms(code) on delete cascade, offer text not null, answer text, taken boolean not null default false, at timestamptz not null default now());
-create index if not exists signals_code on signals(code);`;
+create index if not exists signals_code on signals(code);
+alter table users add column if not exists goals jsonb not null default '{}';` + FRIENDS_SCHEMA;
 let ready = null;
 /** Vercel può mettere un prefisso davanti al nome della variabile (es. STORAGE_DATABASE_URL): si accetta anche quello. */
 const isPg = (v) => /^\s*["']?postgres(ql)?:\/\//.test(v || ''), clean = (v) => v.trim().replace(/^["']|["']$/g, '');
