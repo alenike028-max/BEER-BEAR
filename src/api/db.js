@@ -6,6 +6,7 @@ create table if not exists users (
   nights integer not null default 0, best integer not null default 0, litres integer not null default 0, money integer not null default 0,
   last_result timestamptz, created timestamptz not null default now());
 create table if not exists sessions (token text primary key, user_id bigint not null references users(id) on delete cascade, expires timestamptz not null);
+create table if not exists daily (day text not null, user_id bigint not null references users(id) on delete cascade, score integer not null, tries integer not null default 1, at timestamptz not null default now(), primary key (day, user_id));
 create table if not exists attempts (key text not null, at timestamptz not null default now());
 create index if not exists attempts_key on attempts(key, at);
 create table if not exists rooms (code text primary key, key text not null, host text not null, open boolean not null default false,

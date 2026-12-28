@@ -2,6 +2,7 @@ import { createHash, randomBytes, scrypt as scryptCb, timingSafeEqual } from 'no
 import { promisify } from 'node:util';
 import { db, hasDb, whyNoDb } from './db.js';
 import { cleanLook, levelOf } from '../shared/looks.js';
+import { today, score, isDay } from '../shared/daily.js';
 
 const scrypt = promisify(scryptCb), DAYS = 60;
 const sha = (s) => createHash('sha256').update(s).digest('hex');
@@ -45,6 +46,9 @@ async function roomOf(q, code, key) {
   if (key !== undefined) need(typeof key === 'string' && r.key === sha(key), 403, 'Non sei il capo di questa squadra.');
   return r;
 }
+
+/** Punteggio e posto in classifica di un giocatore in un giorno; a pari punti è avanti chi è arrivato prima. */
+async function dayRank(q, day, id) { const [r] = await q('select score, rank from (select user_id, score, (rank() over (order by score desc, at))::int rank from daily where day = $1 and score > 0) t where user_id = $2', [day, id]); return r || null; }
 
 /** STUN pubblici; con ICE_SERVERS (JSON) si aggiunge un TURN per le reti più chiuse. */
 function iceServers() { try { const l = JSON.parse(process.env.ICE_SERVERS || ''); if (Array.isArray(l)) return l; } catch { /* non impostato */ } return [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun.cloudflare.com:3478'] }]; }
@@ -94,6 +98,23 @@ const routes = {
     return { user: pub(r || u), gained: r ? xp : 0 };
   },
   'GET top': async (req, q) => ({ top: (await q('select * from users where nights > 0 order by best desc, litres desc limit 10')).map(pub).map(({ name, level, best, litres }) => ({ name, level, best, litres })) }),
+
+  'GET day': async (req, q) => {
+    const day = today(), u = await me(q, req, false);
+    const top = await q('select u.name, u.xp, d.score from daily d join users u on u.id = d.user_id where d.day = $1 and d.score > 0 order by d.score desc, d.at limit 10', [day]);
+    return { day, top: top.map(t => ({ name: t.name, level: levelOf(t.xp), score: t.score })), mine: u ? await dayRank(q, day, u.id) : null };
+  },
+  // Come per i risultati, i numeri arrivano dal browser: il server li limita e rifà il conto dei punti.
+  'POST day': async (req, q) => {
+    const u = await me(q, req), b = req.body, now = Date.now(); need(isDay(b.day) && (b.day === today(now) || b.day === today(now - 36e5)), 400, 'Questa sfida è già finita.');
+    const s = score({ win: b.win === true, money: int(b.money, 12000), litres: int(b.litres, 800), secs: int(b.secs, 720) });
+    const [free] = await q(`update users set last_result = now() where id = $1 and (last_result is null or last_result < now() - interval '45 seconds') returning id`, [u.id]); need(free, 429, 'Hai appena inviato un punteggio. Riprova tra un minuto.');
+    const [old] = await q('select score from daily where day = $1 and user_id = $2', [b.day, u.id]), gained = !s ? 15 : old?.score > 0 ? 30 : 150;
+    await q(`insert into daily(day, user_id, score) values ($1,$2,$3) on conflict (day, user_id) do update set tries = daily.tries + 1,
+      at = case when excluded.score > daily.score then now() else daily.at end, score = greatest(daily.score, excluded.score)`, [b.day, u.id, s]);
+    const [r] = await q('update users set xp = xp + $1 where id = $2 returning *', [gained, u.id]), d = await dayRank(q, b.day, u.id);
+    return { user: pub(r), gained, score: s, best: d?.score || 0, rank: d?.rank || null };
+  },
 
   // ---- squadre: il database serve solo a far incontrare i browser
   'GET rooms': async (req, q) => ({ rooms: await q(`select code, host, players, phase, night from rooms where open and players < 4 and seen > now() - interval '20 seconds' order by seen desc limit 20`) }),

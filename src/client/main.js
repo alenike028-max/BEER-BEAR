@@ -19,12 +19,14 @@ import { Voice } from './voice.js';
 import { Chat } from './chat.js';
 import { MapView, pct, text } from './hud.js';
 import { UI, esc, foeHtml, keysHtml, FOES } from './ui.js';
+import { Input } from './input.js';
 import { me as acc, store } from './account.js';
+import { daily } from '../shared/daily.js';
 import { connectLocal, connectServer, hostPeer, joinPeer } from './net.js';
 
 const $ = (id) => document.getElementById(id), D = K.D, { ITEMS, fwd } = K;
 const lerpA = (a, b, k) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * k, clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-const opt = { q: QUALITY[store.get('q')] ? store.get('q') : 'media', sens: clamp(Number(store.get('sens')) || 1, .3, 2.5), calm: store.get('calm') ? store.get('calm') === '1' : matchMedia('(prefers-reduced-motion: reduce)').matches };
+const opt = { q: QUALITY[store.get('q')] ? store.get('q') : matchMedia('(hover: none) and (pointer: coarse)').matches ? 'bassa' : 'media', sens: clamp(Number(store.get('sens')) || 1, .3, 2.5), calm: store.get('calm') ? store.get('calm') === '1' : matchMedia('(prefers-reduced-motion: reduce)').matches };
 
 // --------------------------------------------------------------- scena
 const { renderer, scene, cam, q: Q, post, render } = makeGfx($('view'), opt.q);
@@ -83,12 +85,12 @@ function onMsg(m) {
 function phase(p, was) {
   $('hud').hidden = p !== 'playing'; snd.music(p !== 'playing'); ui.view = 'gioca';
   if (p === 'playing') { me.stam = 1; me.pitch = 0; met.clear(); $('intro').hidden = true; toast(`${lv.name}: ${lv.quota.litres} litri e ${lv.quota.money} € da portare al furgone.${lv.boss ? ` Prima però va battuto ${K.BOSSES[lv.boss].name}: è nella sala segnata in oro sulla mappa (Tab).` : ''}${lv.mod !== 'niente' ? ' ' + K.MODS[lv.mod].desc : ''}`, 8); lock(); }
-  else { document.exitPointerLock?.(); setPause(false); keys.clear(); bigMap = false; if (was === 'playing') { snd.play(p === 'shop' ? 'win' : 'lose'); gained = 0; acc.result(meta.result).then(g => { gained = g; ui.draw(); }); } }
+  else { document.exitPointerLock?.(); setPause(false); keys.clear(); inp.reset(); bigMap = false; if (was === 'playing') { snd.play(p === 'shop' ? 'win' : 'lose'); gained = 0; acc.result(meta.result).then(async g => { gained = g; if (meta?.day) await ui.loadDay(); ui.draw(); }); } }
 }
 
 // --------------------------------------------------------------- eventi
 const nameOf = (id) => meta?.players.find(p => p.id === id)?.name || 'Un orso', colorOf = (id) => K.COLORS[meta?.players.find(p => p.id === id)?.color ?? 0];
-let toastT = 0; const toast = (s, sec = 3) => { $('toast').textContent = s; $('toast').classList.add('on'); toastT = sec; };
+let toastT = 0; const toast = (s, sec = 3) => { $('toast').textContent = inp.hint(s); $('toast').classList.add('on'); toastT = sec; };
 const pv = new THREE.Vector3(); const project = (x, y, z) => { pv.set(x, y, z).project(cam); return pv.z > 1 ? null : [(pv.x + 1) * 50, (1 - pv.y) * 50]; };
 function float(x, y, z, s, color) { const p = project(x, y, z); if (!p || !playing()) return; const b = document.createElement('b'); b.textContent = s; b.style.cssText = `left:${p[0]}%;top:${p[1]}%;color:${color}`; $('floats').append(b); setTimeout(() => b.remove(), 1400); }
 const bearOf = (id) => bears.get(id)?.bear, nearMon = (e, k) => mons.filter(m => m && (!k || m.kind === k)).sort((a, b) => Math.hypot(a.root.position.x - e.x, a.root.position.z - e.z) - Math.hypot(b.root.position.x - e.x, b.root.position.z - e.z))[0];
@@ -103,8 +105,8 @@ function event(e) {
     case 'spell': snd.play(e.s, at, { vol: .7 }); bearOf(e.id)?.play('cast'); if (own) loudness(.8); if (e.s === 'spingi') { for (let i = 1; i < 4; i++) fx.ring(e.x, e.z, i * 2.1, '#7fe0ff', .1 + i * .35); fx.puff(e.x, .5, e.z, 16, '#bfeaff', { alpha: .35, spread: 1.6, size: .8, life: .8 }); me.shake = Math.max(me.shake, own ? .4 : .1); } else { fx.ring(e.x, e.z, 9, '#ffe9a0', .08); fx.puff(e.x, 1.6, e.z, 12, '#fff4c8', { alpha: .6, spread: .9 }); } break;
     case 'drink': snd.play('drink', at); bearOf(e.id)?.play('drink'); fx.puff(e.x - Math.sin(own ? me.yaw : 0) * .5, 1.35, e.z - Math.cos(own ? me.yaw : 0) * .5, 4, '#fff4da', { alpha: .5, size: .16, life: .7 }); if (own) { me.sipT = 1.15; } break;
     case 'hic': snd.play('hic', at, { vol: .8 }); fx.puff(e.x, 1.7, e.z, 3, '#ffe2a0', { size: .14, alpha: .7, up: .9 }); if (own) { me.pitch += .12; me.shake = .25; loudness(.7); } break;
-    case 'fall': snd.play('thud', at, { vol: .9 }); fx.puff(e.x, .15, e.z, 10, '#cdbb9b', { alpha: .4, spread: 1, size: .6 }); if (own) { me.shake = .7; loudness(.8); toast(e.s > 4 ? 'Hai bevuto troppo: collasso.' : 'Ti sei ribaltato.', 2); } break;
-    case 'hurt': snd.play('hurt', at, { vol: .9 }); bearOf(e.id)?.play('hurt'); fx.burst(e.x, 1.2, e.z, 10, ['#ffe27a', '#ff7a5e'], 3, .04); if (own) { me.hurt = 1; me.shake = 1; toast(`Colpito: ${FOES[e.k][0]}.${K.BOSSES[e.k] ? '' : ' ' + FOES[e.k][2]}`, K.BOSSES[e.k] ? 1.5 : 3.5); } break;
+    case 'fall': snd.play('thud', at, { vol: .9 }); fx.puff(e.x, .15, e.z, 10, '#cdbb9b', { alpha: .4, spread: 1, size: .6 }); if (own) { me.shake = .7; inp.rumble(.7); loudness(.8); toast(e.s > 4 ? 'Hai bevuto troppo: collasso.' : 'Ti sei ribaltato.', 2); } break;
+    case 'hurt': snd.play('hurt', at, { vol: .9 }); bearOf(e.id)?.play('hurt'); fx.burst(e.x, 1.2, e.z, 10, ['#ffe27a', '#ff7a5e'], 3, .04); if (own) { me.hurt = 1; me.shake = 1; inp.rumble(1); toast(`Colpito: ${FOES[e.k][0]}.${K.BOSSES[e.k] ? '' : ' ' + FOES[e.k][2]}`, K.BOSSES[e.k] ? 1.5 : 3.5); } break;
     case 'wind': snd.play('growl', e, { vol: .8, range: 14 }); break;
     case 'slam': snd.play('thud', e, { vol: 1, range: 26 }); nearMon(e, e.k || 'mastro')?.slam(); fx.ring(e.x, e.z, 2.4, '#ff8a3c'); fx.burst(e.x, .1, e.z, 16, ['#8a7a66', '#5b4a3a'], 4, .06); fx.puff(e.x, .2, e.z, 9, '#b7a58a', { alpha: .45, spread: 1.1, size: .8 }); if (Math.hypot(e.x - me.x, e.z - me.z) < 7) me.shake = Math.max(me.shake, .6); break;
     case 'death': snd.play('death', at, { vol: .7, range: 50 }); fx.puff(e.x, .8, e.z, 14, '#bfe6ff', { alpha: .5, up: 1.4 }); toast(own ? 'Sei un fantasma. Clicca per fare BOO e distrarre il Mastro.' : `${nameOf(e.id)} è al tappeto. Porta il suo peluche al furgone.`, 5); break;
@@ -165,7 +167,7 @@ const pct2 = (id, k) => { $(id).firstElementChild.style.height = clamp(k, 0, 1) 
 const outline = new THREE.Group(); scene.add(outline);
 function setTarget(it) { if (target === it) return; target = it; outline.clear(); if (it) it.obj.traverse(o => { if (o.isMesh && o.material !== MATC.glass) { const m = new THREE.Mesh(o.geometry, outlineMat); outline.add(m); } }); $('cross').className = it ? 'hot' : ''; }
 function prompt(p) {
-  let s = '', tg = null; const T = lv.truck, self = { x: me.x, z: me.z, yaw: me.yaw }, k = (a, b) => `<kbd>${a}</kbd> ${b}`;
+  let s = '', tg = null; const verbs = {}, tch = inp.mode === 'touch', T = lv.truck, self = { x: me.x, z: me.z, yaw: me.yaw }, k = (a, b) => { verbs[a] = b; return tch ? '' : `<kbd>${inp.kbd(a)}</kbd> ${b}`; };
   if (p?.ri) s = k('R', 'scendi dal carrello');
   else if (p?.a && !p.down && !me.emote) {
     const h = items.get(p.held), near = Math.hypot(me.x - T.x, me.z - T.z) < 7;
@@ -182,21 +184,24 @@ function prompt(p) {
       else if (it?.kind === 'estintore') { tg = it; s = `Estintore${it.ch ? '' : ', vuoto'}\n` + k('E', 'prendi'); }
       else if (it) { tg = it; const d = ITEMS[it.kind], v = [it.litres >= .5 ? `${Math.round(it.litres)} l` : '', it.value ? `${it.value} €` : ''].filter(Boolean).join(', '); s = `${d.name}${v ? `, ${v}` : ''}\n` + k('E', d.mass === 3 ? 'solleva (pesante)' : 'prendi') + (K.drinkable(it.kind) ? '&emsp;' + k('Q', 'bevi') : ''); } else if (near && snap.ok) s = k('H', 'suona il clacson e parti'); }
   }
+  if (tch) s = s.replace(/&emsp;/g, '').trim(); inp.verbs(verbs, !p?.a); $('t-H').classList.toggle('ready', !!snap.ok && !!p?.a && Math.hypot(me.x - T.x, me.z - T.z) < 7);
   setTarget(tg); if (prompt.s !== s) $('prompt').innerHTML = prompt.s = s;
 }
 const seesMe = (x, z) => !segBlocked(me.x, me.z, x, z, lv.colliders);
 let introT = 0; function introduce(dt) { // la prima volta che ne incontri uno, il gioco te lo presenta
   if (introT > 0 && (introT -= dt) <= 0) $('intro').hidden = true;
-  for (const m of snap.m) { if (m.f || met.has(m.k) || introT > 0) continue; const dx = m.x - me.x, dz = m.z - me.z, d = Math.hypot(dx, dz), [fx1, fz1] = fwd(me.yaw); if (d > 13 || (dx * fx1 + dz * fz1) / d < .6 || !seesMe(m.x, m.z)) continue; met.add(m.k); if (known.has(m.k + '3')) continue; const n = [1, 2, 3].find(i => !known.has(m.k + i)); known.add(m.k + n); store.set('met', [...known].join(',')); $('intro').innerHTML = `<div class="sign">${foeHtml(m.k, ui.img[m.k])}</div>`; $('intro').hidden = false; $('intro').style.animation = 'none'; void $('intro').offsetWidth; $('intro').style.animation = ''; introT = 7; snd.play('sting'); }
+  for (const m of snap.m) { if (m.f || met.has(m.k) || introT > 0) continue; const dx = m.x - me.x, dz = m.z - me.z, d = Math.hypot(dx, dz), [fx1, fz1] = fwd(me.yaw); if (d > 13 || (dx * fx1 + dz * fz1) / d < .6 || !seesMe(m.x, m.z)) continue; met.add(m.k); if (known.has(m.k + '3')) continue; const n = [1, 2, 3].find(i => !known.has(m.k + i)); known.add(m.k + n); store.set('met', [...known].join(',')); $('intro').innerHTML = `<div class="sign">${inp.hint(foeHtml(m.k, ui.img[m.k]))}</div>`; $('intro').hidden = false; $('intro').style.animation = 'none'; void $('intro').offsetWidth; $('intro').style.animation = ''; introT = 7; snd.play('sting'); }
 }
 
 // --------------------------------------------------------------- menu
-let camp = 0; const ui = new UI({
+const inp = new Input({ press: (c) => press(c), release: (c) => release(c), playing, paused: () => paused, sens: () => opt.sens, look: (dx, dy) => { me.yaw -= dx; me.pitch = clamp(me.pitch - dy, -1.45, 1.45); }, back: () => { if (paused) setPause(false); else if (ui.view !== 'gioca') ui.go('gioca'); }, changed: () => { prompt.s = null; if (inp.mode !== 'mouse') edge = 0; if (paused) drawPause(); else if (!playing() && ui.view === 'guida') ui.draw(); } });
+let camp = 0; const ui = new UI({ hint: (s) => inp.hint(s), mode: () => inp.mode,
   click: () => { snd.start(); snd.play('tap'); }, state: () => meta && conn ? { ...meta, lv, me: myId, solo: meta.code === 'SOLO', gained, canOpen: 'open' in conn, open: conn.open } : null, invite: new URLSearchParams(location.search).get('squadra')?.replace(/[^a-z]/gi, '').slice(0, 4).toUpperCase() || '',
   async enter(kind, code) {
     if (conn) return; snd.start(); const who = { name: acc.name, look: acc.look }, close = (m) => quit(m), cfg = acc.cfg;
     try {
       if (kind === 'solo') { conn = { send() {}, close() {} }; conn = connectLocal(who, onMsg); }
+      else if (kind === 'day') { conn = { send() {}, close() {} }; conn = connectLocal(who, onMsg, daily(await ui.loadDay())); }
       else if (cfg.mode === 'ws') conn = connectServer(cfg, who, kind === 'join' ? code : '', onMsg, close);
       else if (kind === 'join') conn = await joinPeer(cfg, who, code, onMsg, close);
       else { conn = { send() {}, close() {} }; conn = await hostPeer(cfg, who, false, onMsg, close); }
@@ -208,37 +213,45 @@ let camp = 0; const ui = new UI({
 });
 function settings() {
   const sw = (id, on, a, b) => `<button data-do="set" data-v="${id}" aria-pressed="${on}">${on ? a : b}</button>`, line = (l, c) => `<div class="set"><span>${l}</span>${c}</div>`;
-  return line('Qualità grafica', `<select data-opt="q" aria-label="Qualità grafica">${Object.keys(QUALITY).map(k => `<option value="${k}" ${k === opt.q ? 'selected' : ''}>${k[0].toUpperCase() + k.slice(1)}</option>`).join('')}</select>`) + line('Velocità del mouse', `<input type="range" data-opt="sens" min=".3" max="2.5" step=".1" value="${opt.sens}" aria-label="Velocità del mouse">`) + line('Suoni', sw('snd', !snd.muted, 'Accesi', 'Spenti')) + line('Sbandate da sbornia', sw('calm', !opt.calm, 'Intere', 'Ridotte'))
+  return line('Qualità grafica', `<select data-opt="q" aria-label="Qualità grafica">${Object.keys(QUALITY).map(k => `<option value="${k}" ${k === opt.q ? 'selected' : ''}>${k[0].toUpperCase() + k.slice(1)}</option>`).join('')}</select>`) + line('Velocità dello sguardo', `<input type="range" data-opt="sens" min=".3" max="2.5" step=".1" value="${opt.sens}" aria-label="Velocità dello sguardo">`) + line('Suoni', sw('snd', !snd.muted, 'Accesi', 'Spenti')) + line('Sbandate da sbornia', sw('calm', !opt.calm, 'Intere', 'Ridotte'))
     + (framed ? '' : line('Microfono: ti sentono amici e mostri', sw('mic', voice.on, 'Acceso', 'Spento')) + line('Voci degli amici', sw('voci', chat.on, 'Accese', 'Spente')) + (chat.on ? chat.ids.map(id => line(`${esc(nameOf(id))}${chat.state(id) ? `, ${chat.state(id)}` : ''}`, sw('zitto:' + id, !chat.muted.has(id), 'Si sente', 'Muto'))).join('') : '') + line('Magie a voce', sw('words', voice.words, 'Attive', 'Spente')) + '<p class="soft">La voce va diretta ai compagni di squadra e non viene registrata. Meglio con le cuffie. Per capire le parole LUCE e SPINGI il browser può usare un servizio esterno (Chrome usa Google).</p>') + (ui.note ? `<p class="err">${esc(ui.note)}</p>` : '');
 }
 const refresh = () => { ui.draw(); if (paused) drawPause(); };
 async function setOpt(v) { if (v === 'snd') snd.toggle(); if (v === 'calm') { opt.calm = !opt.calm; store.set('calm', opt.calm ? 1 : 0); } if (v === 'mic') ui.note = await voice.toggleMic(); if (v === 'voci') { chat.toggle(); store.set('voci', chat.on ? 1 : 0); } if (v.startsWith('zitto:')) chat.mute(v.slice(6)); if (v === 'words') ui.note = voice.toggleWords(); refresh(); }
 const framed = SOLO && window.self !== window.top; $('mic').hidden = framed; // nei riquadri incorporati il microfono è vietato
-function drawPause() { $('pause').innerHTML = `<div class="sign"><h2>Pausa</h2>${meta && meta.code !== 'SOLO' ? '<p class="soft">La squadra continua a giocare.</p>' : ''}<button class="pour" id="resume">Riprendi</button>${settings()}<h3>Comandi</h3>${keysHtml()}<button class="link" id="leave">Esci dalla partita</button></div>`; }
-function setPause(v) { paused = v && playing(); $('pause').hidden = !paused; if (conn?.solo) conn.paused = paused; if (paused) { keys.clear(); drawPause(); } }
+function drawPause() { $('pause').innerHTML = `<div class="sign"><h2>Pausa</h2>${meta && meta.code !== 'SOLO' ? '<p class="soft">La squadra continua a giocare.</p>' : ''}<button class="pour" id="resume">Riprendi</button>${settings()}<h3>Comandi</h3>${keysHtml(inp.mode)}<button class="link" id="leave">Esci dalla partita</button></div>`; }
+function setPause(v) { paused = v && playing(); $('pause').hidden = !paused; if (conn?.solo) conn.paused = paused; if (paused) { keys.clear(); inp.reset(); drawPause(); } }
 $('pause').addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; if (b.id === 'resume') { setPause(false); lock(); } else if (b.id === 'leave') quit(); else if (b.dataset.do === 'set') setOpt(b.dataset.v); });
 $('pause').addEventListener('input', (e) => { if (e.target.dataset.opt) ui.h.option(e.target.dataset.opt, e.target.value); });
 function quit(msg = '') { chat.reset(); conn?.close(); conn = null; meta = snap = null; paused = false; $('pause').hidden = $('hud').hidden = true; for (const b of bears.values()) b.root.removeFromParent(); bears.clear(); $('tags').innerHTML = ''; ui.err = msg; ui.view = 'gioca'; document.exitPointerLock?.(); snd.music(false); demo(); ui.go('gioca'); ui.err = msg; ui.draw(); }
 
 // --------------------------------------------------------------- comandi
-function lock() { if (locked || free) return; try { const r = $('view').requestPointerLock?.(); if (r?.catch) r.catch(() => { free = true; }); else if (!$('view').requestPointerLock) free = true; } catch { free = true; } }
+function lock() { if (inp.mode === 'touch') return fullscreen(); if (locked || free || inp.mode === 'pad') return; try { const r = $('view').requestPointerLock?.(); if (r?.catch) r.catch(() => { free = true; }); else if (!$('view').requestPointerLock) free = true; } catch { free = true; } }
 document.addEventListener('pointerlockerror', () => { free = true; }); // in alcuni riquadri il blocco del mouse è vietato
 document.addEventListener('pointerlockchange', () => { const was = locked; locked = document.pointerLockElement === $('view'); if (was && !locked && playing()) setPause(true); });
 let edge = 0, drag = 0, heroYaw = 0;
-addEventListener('mousemove', (e) => { if (!playing() || paused || (!locked && !free)) return; const s = .0023 * opt.sens; me.yaw -= clamp(e.movementX, -90, 90) * s; me.pitch = clamp(me.pitch - e.movementY * s, -1.45, 1.45); const f = e.clientX / innerWidth; edge = free ? (f < .1 ? 1 : f > .9 ? -1 : 0) : 0; });
+addEventListener('mousemove', (e) => { if (!playing() || paused || inp.mode !== 'mouse' || (!locked && !free)) return; const s = .0023 * opt.sens; me.yaw -= clamp(e.movementX, -90, 90) * s; me.pitch = clamp(me.pitch - e.movementY * s, -1.45, 1.45); const f = e.clientX / innerWidth; edge = free ? (f < .1 ? 1 : f > .9 ? -1 : 0) : 0; });
 addEventListener('pointerdown', (e) => { if (!playing() && !e.target.closest('#panel,#top,#dock')) drag = 1; }); addEventListener('pointerup', () => { drag = 0; }); addEventListener('pointermove', (e) => { if (drag) heroYaw += e.movementX * .01; });
 addEventListener('mouseleave', () => { edge = 0; });
-addEventListener('mousedown', (e) => { if (!playing() || paused || e.target.closest('button')) return; if (!locked && !free) return lock(); if (e.button === 1) { e.preventDefault(); return ping(); } if (!e.button) act({ t: mine()?.a ? 'throw' : 'boo' }); });
-addEventListener('blur', () => keys.clear()); addEventListener('contextmenu', (e) => { if (playing()) e.preventDefault(); });
-addEventListener('keyup', (e) => { keys.delete(e.code); if (e.code === 'Tab') bigMap = false; });
+addEventListener('mousedown', (e) => { if (!playing() || paused || inp.mode !== 'mouse' || e.target.closest('button')) return; if (!locked && !free) return lock(); if (e.button === 1) { e.preventDefault(); return ping(); } if (!e.button) fire(); });
+const fire = () => act({ t: mine()?.a ? 'throw' : 'boo' });
+addEventListener('blur', () => { keys.clear(); inp.reset(); }); document.addEventListener('visibilitychange', () => { if (document.hidden && inp.mode === 'touch' && playing() && !paused) setPause(true); }); addEventListener('contextmenu', (e) => { if (playing()) e.preventDefault(); });
+const release = (c) => { keys.delete(c); if (c === 'Tab') bigMap = false; };
+addEventListener('keyup', (e) => release(e.code));
 addEventListener('keydown', (e) => {
   if (e.code === 'KeyM' && meta && !playing() && !framed && !e.repeat && !/INPUT|SELECT/.test(e.target.tagName)) return void setOpt('mic');
   if (!playing() || e.ctrlKey || e.metaKey || e.altKey) return;
   if (e.code === 'Escape' || e.code === 'KeyP') { if (!locked || e.code === 'KeyP') { setPause(!paused); if (paused) document.exitPointerLock?.(); } return; }
-  if (paused) return; if (/^Arrow|Space|Tab/.test(e.code)) e.preventDefault(); if (e.repeat) return; keys.add(e.code); if (e.code === 'Tab') bigMap = true;
-  const em = /^Digit([3-6])$/.exec(e.code), k = em ? { t: 'emote', id: EMOTES[em[1] - 3].id } : { KeyE: { t: 'grab' }, KeyQ: { t: 'drink' }, KeyR: { t: 'use' }, Digit1: { t: 'spell', id: 'luce' }, Digit2: { t: 'spell', id: 'spingi' }, KeyH: { t: 'horn' } }[e.code]; if (k) act(k);
-  if (e.code === 'KeyF') sniff(); if (e.code === 'KeyV') ping(); if (e.code === 'KeyM' && !framed) voice.toggleMic().then(m => { if (m) toast(m, 4); });
+  if (paused) return; if (/^Arrow|Space|Tab/.test(e.code)) e.preventDefault(); if (!e.repeat) press(e.code);
 });
+/** Un tasto premuto, da tastiera, schermo o controller. */
+function press(c) {
+  if (c === 'KeyP') { setPause(!paused); if (paused) document.exitPointerLock?.(); return; }
+  if (paused || !playing()) return; if (c === 'Map') { bigMap = !bigMap; return; } if (c === 'Fire') return fire(); keys.add(c); if (c === 'Tab') bigMap = true;
+  const em = /^Digit([3-6])$/.exec(c), k = em ? { t: 'emote', id: EMOTES[em[1] - 3].id } : { KeyE: { t: 'grab' }, KeyQ: { t: 'drink' }, KeyR: { t: 'use' }, Digit1: { t: 'spell', id: 'luce' }, Digit2: { t: 'spell', id: 'spingi' }, KeyH: { t: 'horn' } }[c]; if (k) act(k);
+  if (c === 'KeyF') sniff(); if (c === 'KeyV') ping(); if (c === 'KeyM' && !framed) voice.toggleMic().then(m => { if (m) toast(m, 4); });
+}
+function fullscreen() { const el = document.documentElement; if (SOLO || document.fullscreenElement || !el.requestFullscreen) return; el.requestFullscreen({ navigationUI: 'hide' }).then(() => screen.orientation?.lock?.('landscape')).catch(() => { /* iPhone: si gioca nella pagina */ }); }
 function ping() { if (target) return act({ t: 'ping', x: target.x, z: target.z, k: target.kind }); const [fx1, fz1] = fwd(me.yaw), far = me.pitch < -.06 ? Math.min(18, me.eye / Math.tan(-me.pitch)) : 18; let d = 1; while (d < far && seesMe(me.x + fx1 * (d + .5), me.z + fz1 * (d + .5))) d += .5; act({ t: 'ping', x: me.x + fx1 * d, z: me.z + fz1 * d }); }
 // scia di profumo di birra fino al furgone
 const trail = []; let sniffCd = 0; function sniff() { if (sniffCd > 0 || !mine()?.a) return; sniffCd = 9; snd.play('sniff'); const r = map.route(me, built); let acc2 = 0, n = 0; for (let i = 1; i < r.length; i++) { const [ax, az] = r[i - 1], [bx, bz] = r[i], l = Math.hypot(bx - ax, bz - az); for (let d = 0; d < l; d += .55) { acc2 += .55; trail.push({ x: ax + (bx - ax) * d / l, z: az + (bz - az) * d / l, t: n++ * .035, n: 5 }); } } }
@@ -247,11 +260,12 @@ const trail = []; let sniffCd = 0; function sniff() { if (sniffCd > 0 || !mine()
 function control(dt) {
   const p = mine(); if (!p) return; const has = (...c) => c.some(k => keys.has(k)), dr = p.dr / 100;
   me.yaw += ((has('ArrowLeft') ? 1 : 0) - (has('ArrowRight') ? 1 : 0) + edge) * 2.2 * dt; me.pitch = clamp(me.pitch + ((has('ArrowUp') ? 1 : 0) - (has('ArrowDown') ? 1 : 0)) * 1.6 * dt, -1.45, 1.45);
-  let f = (has('KeyW') ? 1 : 0) - (has('KeyS') ? 1 : 0), s = (has('KeyD') ? 1 : 0) - (has('KeyA') ? 1 : 0); if (p.down || paused) f = s = 0;
-  const l = Math.hypot(f, s) || 1, moving = f || s, sneak = has('KeyC') && p.a, it = items.get(p.held); if (moving) me.emote = 0;
+  let f = (has('KeyW') ? 1 : 0) - (has('KeyS') ? 1 : 0) + inp.move.f, s = (has('KeyD') ? 1 : 0) - (has('KeyA') ? 1 : 0) + inp.move.s; if (p.down || paused) f = s = 0;
+  const push = Math.hypot(f, s), l = push || 1, moving = f || s, sneak = has('KeyC') && p.a, it = items.get(p.held); if (moving) me.emote = 0;
   if (me.stam <= 0) me.winded = true; if (me.stam > .35) me.winded = false;
   const run = has('ShiftLeft', 'ShiftRight') && f > 0 && !sneak && !me.winded; me.stam = clamp(me.stam + (run && p.a ? -dt / (5 + meta.up.corsa * 1.5) : dt / 4), 0, 1);
   let v = !p.a ? 7 : sneak ? K.SNEAK : run ? K.RUN * (1 + meta.up.corsa * .06) : K.WALK; if (p.a && it) v *= it.cargo ? K.cartFactor(it.cargo.length + (snap.p.some(o => o.ri === it.id) ? 2 : 0), meta.up.forza) : K.loadFactor(ITEMS[it.kind].mass, it.by.length, meta.up.forza);
+  if (moving) v *= Math.min(1, push);
   if (it?.kind === 'estintore' && it.ch && has('KeyR') && (me.spray = (me.spray || 0) - dt) <= 0) { me.spray = .45; act({ t: 'use' }); }
   // sbornia: la rotta serpeggia e l'orso scarroccia
   const wob = dr > .15 ? (Math.sin(t * 1.35) + Math.sin(t * 2.3 + 1) * .6) * dr : 0; if (moving) me.yaw += wob * dt * .9;
@@ -348,10 +362,10 @@ let heroB = null; function hero() { if (heroB) { heroB.root.removeFromParent(); 
 const cast = [{ fur: 'cenere', suit: 'azzurro', hat: 'tirolese', face: 'baffi', belly: 'enorme' }, { fur: 'miele', suit: 'vinaccia', hat: 'lana', face: 'nessuno', belly: 'tonda' }].map(l => { const b = makeBear(l); b.root.add(groundShadow(1.7)); scene.add(b.root); return b; });
 let idleT = 5; function demo() { setLevel(20 + (Math.random() * 900 | 0) * 3, 1, 1); puds.set([]); }
 function showroom(dt) {
-  const T = lv.truck, wide = innerWidth > 860, wear = ui.view === 'guardaroba', inn = !!meta; heroB.root.visible = !inn; cast.forEach((b, i) => { b.root.visible = !inn && !wear; b.root.position.set(T.x + [2.05, -1.75][i], 0, T.z - [3.1, 2.8][i]); b.root.rotation.y = [-.3, .35][i]; b.update(dt, { t: t + i * 2, seed: i, drunk: [55, 0][i], mug: !i }); });
+  const T = lv.truck, wide = innerWidth > innerHeight * 1.25, wear = ui.view === 'guardaroba', inn = !!meta; heroB.root.visible = !inn; cast.forEach((b, i) => { b.root.visible = !inn && !wear; b.root.position.set(T.x + [2.05, -1.75][i], 0, T.z - [3.1, 2.8][i]); b.root.rotation.y = [-.3, .35][i]; b.update(dt, { t: t + i * 2, seed: i, drunk: [55, 0][i], mug: !i }); });
   if (!inn) { heroB.root.position.set(T.x, 0, T.z - 3.9); heroB.root.rotation.y = .1 + heroYaw; heroB.update(dt, { t }); if ((idleT -= dt) < 0) { idleT = 7 + Math.random() * 6; const l = [heroB, ...cast]; l[Math.random() * (wear ? 1 : 3) | 0].play(EMOTES[Math.random() * 4 | 0].id); } } if (!drag && !wear) heroYaw *= Math.exp(-dt * 1.5);
-  camp += ((wear ? 1 : 0) - camp) * Math.min(1, dt * 4); const n = inn ? meta.players.length : 3, r = 4.75 - camp * .9, a = Math.sin(t * .13) * .1 * (1 - camp), crowd = inn && n > 2 && !wear, sh = wide ? (inn && n > 1 && !wear ? 2.15 : 1.55) - camp * .45 : 0, cx = T.x + sh; // il pannello è a sinistra: la scena si sposta a destra
-  cam.position.set(cx + Math.sin(a) * r, 1.6, T.z - 3.9 - Math.cos(a) * r); cam.lookAt(cx, wide ? 1.22 : .55, T.z - 3.4); const fv = crowd ? 58 : 52 - camp * 6; if (Math.abs(cam.fov - fv) > .01) { cam.fov = fv; cam.updateProjectionMatrix(); }
+  camp += ((wear ? 1 : 0) - camp) * Math.min(1, dt * 4); const n = inn ? meta.players.length : 3, r = (4.75 - camp * .9) * (wide ? 1 : 1.55), a = Math.sin(t * .13) * .1 * (1 - camp), crowd = inn && n > 2 && !wear, sh = wide ? (inn && n > 1 && !wear ? 2.15 : 1.55) - camp * .45 : 0, cx = T.x + sh; // il pannello è a sinistra: la scena si sposta a destra
+  cam.position.set(cx + Math.sin(a) * r, 1.6, T.z - 3.9 - Math.cos(a) * r); cam.lookAt(cx, wide ? 1.22 : -.75, T.z - 3.4); const fv = crowd ? 58 : 52 - camp * 6; if (Math.abs(cam.fov - fv) > .01) { cam.fov = fv; cam.updateProjectionMatrix(); }
   torch.position.set(T.x + 3.4, 4.2, T.z - 9.5); torch.target.position.set(T.x, .9, T.z - 3.4); torch.intensity = 15; paws.visible = belly.visible = false; for (const k of ['drunk', 'hurt', 'ghost', 'sip']) post[k].value = 0;
 }
 // se il PC fatica, la qualità scende da sola alla prossima apertura
@@ -360,7 +374,7 @@ const perf = { t: 0, n: 0, done: false }; function watch(dt, raw) { if (perf.don
 let prev = performance.now();
 function frame(now) {
   requestAnimationFrame(frame); const raw = (now - prev) / 1000, dt = Math.min(.05, raw); prev = now; if (!paused || !conn?.solo) t += dt; if (!lv) return;
-  if (toastT > 0 && (toastT -= dt) <= 0) $('toast').classList.remove('on'); voice.update(); pct2('mic', voice.vol); $('mic').classList.toggle('on', voice.on);
+  inp.poll(dt); if (toastT > 0 && (toastT -= dt) <= 0) $('toast').classList.remove('on'); voice.update(); pct2('mic', voice.vol); $('mic').classList.toggle('on', voice.on);
   chat.update((id) => { const o = playing() && snap?.p.find(p => p.id === id); return o ? { x: o.x, z: o.z, wall: !seesMe(o.x, o.z), drunk: o.dr / 100, ghost: !o.a } : null; }); if (snd.amb) snd.amb.gain.value += ((playing() ? .5 : .1) - snd.amb.gain.value) * .02; post.t.value = t; makeGhost.t.value = t;
   const p = mine(), live = playing() && p; if (live) { heroB.root.visible = false; cast.forEach(b => { b.root.visible = false; }); } else { setTarget(null); glint.visible = false; }
   if (live) { glint.visible = true; watch(dt, raw); control(dt); if ((sendT -= dt) <= 0) { sendT = .045; act({ t: 'in', x: me.x, z: me.z, yaw: me.yaw, pitch: me.pitch, sneak: me.sneak, vol: voice.vol }); } view(dt, p); prompt(p); introduce(dt); } else showroom(dt);
@@ -372,4 +386,4 @@ async function boot() {
   await acc.load(); dressMe(); hero(); demo(); ui.go('gioca'); requestAnimationFrame(frame); setTimeout(() => { ui.img = portraits(makeMonster, Object.keys(FOES)); if (ui.view === 'guida') ui.draw(); }, 300);
 }
 boot();
-window.__bb = { me, renderer, scene, cam, ui, acc, get snap() { return snap; }, get meta() { return meta; }, get lv() { return lv; }, get conn() { return conn; }, items, event, opt, chat, voice }; // per i test nel browser
+window.__bb = { me, renderer, scene, cam, ui, acc, get snap() { return snap; }, get meta() { return meta; }, get lv() { return lv; }, get conn() { return conn; }, items, event, opt, chat, voice, inp }; // per i test nel browser

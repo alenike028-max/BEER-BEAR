@@ -9,13 +9,13 @@ function ticker(cb) {
   try { const url = URL.createObjectURL(new Blob(['setInterval(()=>postMessage(0),16)'], { type: 'text/javascript' })), w = new Worker(url); w.onmessage = cb; w.onerror = () => { w.terminate(); plain(); }; stop = () => w.terminate(); } catch { plain(); }
   return () => { stop?.(); clearInterval(h); };
 }
-function runRoom(code, send) {
-  const room = new Room(code, send, Math.random() * 1e9 | 0), c = { room, paused: false }; let prev = performance.now(), acc = 0;
+function runRoom(code, send, day) {
+  const room = new Room(code, send, Math.random() * 1e9 | 0, day), c = { room, paused: false }; let prev = performance.now(), acc = 0;
   c.stop = ticker(() => { const n = performance.now(); acc = Math.min(.5, acc + (n - prev) / 1000); prev = n; if (c.paused) { acc = 0; return; } while (acc >= TICK) { acc -= TICK; room.tick(TICK); } }); return c;
 }
 /** Da soli: la simulazione gira qui nel browser. */
-export function connectLocal(me, onMsg) {
-  const c = runRoom('SOLO', (id, m) => onMsg(JSON.parse(JSON.stringify(m)))); onMsg({ t: 'you', id: 'io' }); c.room.join('io', me.name, me.look);
+export function connectLocal(me, onMsg, day = null) {
+  const c = runRoom('SOLO', (id, m) => onMsg(JSON.parse(JSON.stringify(m))), day); onMsg({ t: 'you', id: 'io' }); c.room.join('io', me.name, me.look);
   return Object.assign(c, { solo: true, send: (m) => c.room.msg('io', m), close: () => c.stop() });
 }
 /** Server dedicato (Node), quando c'è. */

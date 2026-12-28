@@ -1,6 +1,8 @@
 # BEER BEAR
 
-Orsi ciccioni svaligiano bar, birrerie e magazzini infestati. Co-op horror comico per 1-4 giocatori, nel browser del PC.
+Orsi ciccioni svaligiano bar, birrerie e magazzini infestati. Co-op horror comico per 1-4 giocatori, nel browser di PC e telefono, anche con il controller.
+
+La sfida del giorno è una partita da soli con la stessa mappa per tutti (`src/shared/daily.js`): cambia a mezzanotte, ora italiana, e la domenica c'è un boss. I punti arrivano dal browser e il server li limita, quindi la classifica non è a prova di imbroglioni. I comandi di telefono e controller stanno in `src/client/input.js`.
 
 Ogni quinta notte c'è un boss: Re della Spina (5), Capitan Sbornia (10), DJ Doppio Malto (15), poi si ricomincia con boss più robusti. I locali sono sei: bar, birreria, magazzino, discoteca, castello e nave. In lobby il capo può partire direttamente dalla notte 5, 10 o 15: è una partita di prova, fuori classifica. Le regole dei boss sono in `src/shared/boss.js`, l'aspetto in `src/client/bosses.js`.
 

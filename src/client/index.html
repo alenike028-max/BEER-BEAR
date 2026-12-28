@@ -1,21 +1,22 @@
 <!DOCTYPE html>
 <html lang="it">
 <head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>BEER BEAR</title>
 <meta name="description" content="Orsi ciccioni svaligiano bar infestati. Gioco 3D in squadra, da 1 a 4, direttamente nel browser.">
-<meta name="claude:search" content="Gioco 3D horror comico in prima persona per PC. Un orso ciccione svaligia bar, birrerie e magazzini infestati: carica birra e bottino sul furgone entro 12 minuti, evita tre mostri e può ubriacarsi. Orso personalizzabile. Genere co-op horror di recupero oggetti, in italiano.">
+<meta name="claude:search" content="Gioco 3D horror comico in prima persona per PC, telefono e controller. Un orso ciccione svaligia bar, birrerie e magazzini infestati: carica birra e bottino sul furgone entro 12 minuti, evita tre mostri e può ubriacarsi. Orso personalizzabile. Genere co-op horror di recupero oggetti, in italiano.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230d3b33'/%3E%3Crect x='7' y='12' width='14' height='14' rx='2' fill='%23f6a81c'/%3E%3Cpath d='M21 15h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2h-3' fill='none' stroke='%23fff3d6' stroke-width='2.4'/%3E%3Ccircle cx='10' cy='11' r='4' fill='%23fff3d6'/%3E%3Ccircle cx='15' cy='9' r='4.6' fill='%23fff3d6'/%3E%3Ccircle cx='19' cy='11.5' r='3.6' fill='%23fff3d6'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="main.css">
 </head>
 <body>
 <canvas id="view" aria-label="Vista di gioco"></canvas>
 <div id="tags"></div>
+<div id="touch"><div id="stick"><i id="knob"></i></div></div>
 <div id="hud" hidden>
   <section id="goal" aria-label="Obiettivo"><div id="glass"><i id="beer"></i></div>
     <div class="nums"><p><b id="litres"></b><span>di birra</span></p><p><b id="money"></b><span>d'incasso</span></p><div class="bar"><i id="moneybar"></i></div></div></section>
   <div id="clock"><b id="time"></b><span id="place"></span><p id="evt" hidden></p><div id="boss" hidden><b id="bossname"></b><div class="bar red"><i id="bosshp"></i></div></div></div>
-  <aside id="nav"><canvas id="mini" width="360" height="360" aria-label="Mappa"></canvas><p id="way"></p></aside>
+  <aside id="nav"><canvas id="mini" data-key="Map" width="360" height="360" aria-label="Mappa"></canvas><p id="way"></p></aside>
   <ul id="crew"></ul>
   <div id="cross"></div><div id="prompt"></div><div id="toast" role="status"></div><div id="floats"></div>
   <div id="intro" hidden></div>
@@ -25,10 +26,13 @@
     <div class="meter"><span>Sbornia</span><div class="bar"><i id="drunk"></i></div><em id="drunkword"></em></div>
     <div class="meter" id="noise"><span>Rumore</span><div class="bar steps"><i id="noisebar"></i></div><em id="noiseword"></em></div>
   </section>
-  <section id="skills"><div class="skill" id="sk-luce"><i></i><kbd>1</kbd><b>Luce</b></div><div class="skill" id="sk-spingi"><i></i><kbd>2</kbd><b>Spingi</b></div><div class="skill" id="sk-fiuta"><i></i><kbd>F</kbd><b>Fiuta</b></div><div class="skill" id="mic"><i></i><kbd>M</kbd><b>Micro</b></div></section>
-  <div id="bigmap" hidden><canvas id="big" width="1100" height="1300"></canvas></div>
+  <section id="skills"><div class="skill" id="sk-luce" data-key="Digit1"><i></i><kbd>1</kbd><b>Luce</b></div><div class="skill" id="sk-spingi" data-key="Digit2"><i></i><kbd>2</kbd><b>Spingi</b></div><div class="skill" id="sk-fiuta" data-key="KeyF"><i></i><kbd>F</kbd><b>Fiuta</b></div><div class="skill" id="mic" data-key="KeyM"><i></i><kbd>M</kbd><b>Micro</b></div><div class="skill tch" data-key="KeyC" data-hold><b>Piano</b></div><div class="skill tch" data-key="Digit4"><b>Balla</b></div><div class="skill tch" data-key="KeyV"><b>Segnala</b></div><div class="skill tch" id="t-H" data-key="KeyH"><b>Clacson</b></div></section>
+  <section id="acts" class="tch"><button id="t-Q" data-key="KeyQ">Bevi</button><button id="t-R" data-key="KeyR">Usa</button><button id="t-Clic" data-key="Fire">Panciata</button><button id="t-E" data-key="KeyE">Prendi</button></section>
+  <button id="t-pause" class="tch" data-key="KeyP">Pausa</button>
+  <div id="bigmap" data-key="Map" hidden><canvas id="big" width="1100" height="1300"></canvas></div>
 </div>
 <div id="ui"><header id="top"></header><main id="panel"></main><div id="dock"></div></div>
+<div id="turn"><p class="big">Gira il telefono</p><p>Si gioca in orizzontale.</p></div>
 <div id="pause" hidden></div>
 <script type="module" src="main.js"></script>
 </body>

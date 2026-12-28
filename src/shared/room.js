@@ -6,6 +6,7 @@ import * as Chaos from './chaos.js';
 import * as Boss from './boss.js';
 import { generateLevel } from './level.js';
 import { Nav } from './nav.js';
+import { score } from './daily.js';
 
 const { ITEMS, fwd, W, D } = K;
 const num = (v, lo, hi) => typeof v === 'number' && Number.isFinite(v) ? Math.max(lo, Math.min(hi, v)) : null;
@@ -18,10 +19,10 @@ const inHouse = (p) => p.z < D - 0.2 && p.x > 0 && p.x < W;
  * Fasi: lobby -> playing -> shop -> playing ... oppure over -> lobby.
  */
 export class Room {
-  constructor(code, send, seed = Date.now()) {
+  constructor(code, send, seed = Date.now(), day = null) {
     this.code = code; this.send = send; this.rnd = mulberry(seed);
     this.players = new Map(); this.phase = 'lobby'; this.now = 0; this.host = null; this.events = [];
-    this.from = 1; this.resetRun(); this.newLevel();
+    this.day = day; this.from = day?.night || 1; this.resetRun(); this.newLevel();
   }
   resetRun() { this.night = this.from; this.coins = 0; this.up = Object.fromEntries(Object.keys(K.UPGRADES).map(k => [k, Math.floor(this.from / 5)])); }
   all(msg) { for (const id of this.players.keys()) this.send(id, msg); }
@@ -29,7 +30,8 @@ export class Room {
   maxHp() { return 100 + this.up.pancia * 25; }
 
   newLevel() {
-    this.seed = this.rnd() * 1e9 | 0;
+    if (this.day) this.rnd = mulberry(this.day.seed); // ogni tentativo riparte uguale
+    this.seed = this.day ? this.day.seed : this.rnd() * 1e9 | 0;
     this.crew = Math.max(1, this.players.size);
     this.level = generateLevel(this.seed, this.night, this.crew);
     this.cols = this.level.colliders; this.nav = new Nav(this.cols, { x: this.level.doorX, z: D - 1 });
@@ -82,7 +84,7 @@ export class Room {
   stats() { return { carichi: 0, sorsi: 0, rotti: 0, cadute: 0, botte: 0, panciate: 0, fuori: 0 }; }
   levelMsg() { return { t: 'level', seed: this.seed, night: this.night, crew: this.crew, items: [...this.items.values()].map(i => this.packItem(i)), puddles: this.puddles }; }
   meta() {
-    this.all({ t: 'meta', code: this.code, phase: this.phase, host: this.host, night: this.night, from: this.from, coins: this.coins, up: this.up, result: this.result || null,
+    this.all({ t: 'meta', code: this.code, phase: this.phase, host: this.host, night: this.night, from: this.from, day: this.day?.day || null, coins: this.coins, up: this.up, result: this.result || null,
       players: [...this.players.values()].map(p => ({ id: p.id, name: p.name, color: p.color, look: p.look, ready: p.ready })) });
   }
 
@@ -101,7 +103,7 @@ export class Room {
         if (this.phase === 'over') this.resetRun();
         this.result = null; if (this.phase !== 'lobby' || this.crew !== this.players.size) this.newLevel(); this.phase = 'playing'; for (const o of this.players.values()) { o.st = this.stats(); o.ready = false; } this.all(this.levelMsg()); this.meta(); return;
       case 'from': // notte di partenza, la sceglie il capo
-        if (id !== this.host || playing || this.phase === 'shop' || !K.STARTS.includes(m.n)) return;
+        if (id !== this.host || playing || this.day || this.phase === 'shop' || !K.STARTS.includes(m.n)) return;
         this.from = m.n; if (this.phase === 'lobby') { this.resetRun(); this.newLevel(); this.all(this.levelMsg()); } return this.meta();
       case 'ready': if (playing) return; p.ready = !p.ready; return this.meta();
       case 'look': if (playing) return; p.look = cleanLook(m.look, 99, p.color); return this.meta();
@@ -285,7 +287,8 @@ export class Room {
   finish(win, why = '') {
     const q = this.level.quota;
     const gain = win ? 40 + Math.round((this.money - q.money) * 0.25 + (this.litres - q.litres) * 1.5 + q.money * 0.15) + (this.bossDown ? 120 : 0) : 0;
-    this.result = { win, why, night: this.night, prova: this.from > 1, boss: this.level.boss, bossDown: this.bossDown, money: Math.round(this.money), litres: Math.round(this.litres), quota: q, gain, venue: this.level.name, awards: this.awards() };
+    this.result = { win, why, night: this.night, prova: this.from > 1 && !this.day, boss: this.level.boss, bossDown: this.bossDown, money: Math.round(this.money), litres: Math.round(this.litres), quota: q, gain, venue: this.level.name, awards: this.awards() };
+    if (this.day) { this.result.day = this.day.day; this.result.secs = Math.floor(this.time); this.result.score = score(this.result); this.phase = 'over'; return this.meta(); }
     this.coins += gain; this.phase = win ? 'shop' : 'over'; if (win) this.night++;
     this.meta();
   }
