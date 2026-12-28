@@ -1,3 +1,4 @@
+import * as Secret from './secret.js';
 import * as K from './constants.js';
 import { moveCircle, segBlocked, mulberry } from './physics.js';
 import { cleanLook, EMOTES } from './looks.js';
@@ -186,7 +187,14 @@ export class Room {
     this.push(p, big ? 3.3 : 2.1, (big ? 11 : 6) + p.drunk * 0.04, big ? 0 : 0.35, big ? 3 : 1.2, 'panciata'); if (this.evt?.k === 'karaoke' && dist(this.evt, p) < 2.6) Chaos.stop(this);
   }
   /** Spinge tutto attorno a p (cone = coseno minimo rispetto allo sguardo). */
+  /** Dietro la bottigliera finta: il bottino compare solo adesso, così nessun mostro o raggio lo tradisce prima. */
+  reveal(p) {
+    const s = this.level.secret; Secret.unlock(this.level); this.cols = this.level.colliders; this.nav = new Nav(this.cols, { x: this.level.doorX, z: D - 1 });
+    Secret.LOOT.forEach((k, i) => { const a = i * 1.2566 + .4; this.addItem(k, r2(s.cx + (i ? Math.sin(a) * 1.5 : 0)), r2(s.cz + (i ? Math.cos(a) * 1.5 : 0))); });
+    this.ev('segreta', { x: r2(s.x), z: r2(s.z), id: p.id }); this.noise(p.x, p.z, .9);
+  }
   push(p, range, power, cone, stun, how = '') {
+    if (how && this.level.secret && !this.level.secret.open && Secret.hits(p, this.level.secret, range, cone)) this.reveal(p);
     const [fx, fz] = fwd(p.yaw);
     const hit = (o) => {
       const dx = o.x - p.x, dz = o.z - p.z, d = Math.hypot(dx, dz);
@@ -497,7 +505,7 @@ export class Room {
   // ---------------------------------------------------------------- stato per i client
   packItem(i) { return [i.id, i.kind, r2(i.x), r2(i.y), r2(i.z), r2(i.yaw), Math.round(i.value), r2(i.litres), i.loaded ? 1 + i.tk : 0, i.by, r2(i.hp), i.cart || 0, i.fuse > 0 ? 1 : 0, i.ch ?? 0]; }
   snapshot() {
-    return { t: 's', time: Math.ceil(this.time), money: Math.round(this.money), litres: Math.round(this.litres), ok: this.quotaMet(), spare: this.spare, ...(this.mode === 'notte' ? {} : Modes.pack(this)), gu: this.lesson ? Guide.pack(this.guide) : undefined, cl: this.guests.length ? Guests.pack(this) : undefined,
+    return { t: 's', so: this.level.secret?.open ? 1 : undefined, time: Math.ceil(this.time), money: Math.round(this.money), litres: Math.round(this.litres), ok: this.quotaMet(), spare: this.spare, ...(this.mode === 'notte' ? {} : Modes.pack(this)), gu: this.lesson ? Guide.pack(this.guide) : undefined, cl: this.guests.length ? Guests.pack(this) : undefined,
       p: [...this.players.values()].map(p => ({ id: p.id, x: r2(p.x), z: r2(p.z), yaw: r2(p.yaw), pitch: r2(p.pitch), hp: Math.round(p.hp), a: p.alive, held: p.held, dr: Math.round(p.drunk), down: p.down > 0, sn: p.sneak, v: r2(p.vol), g: p.glow > 0, br: p.brew || undefined, bt: p.brew ? Math.ceil(p.brewT * 10) / 10 : undefined, ri: p.ride, gr: Grip.pack(this, p), cd: [r2(p.cds.luce), r2(p.cds.spingi)] })),
       m: this.monsters.map(m => ({ k: m.type, x: r2(m.x), z: r2(m.z), yaw: r2(m.yaw), mv: m.mv ? 1 : 0, h: m.mode === 'hunt' || m.mode === 'caccia' ? 1 : 0, f: m.mode === 'finto' ? 1 : 0, d: m.d ? 1 : 0, st: m.stun > 0 || m.daze > 0 ? 1 : 0, b: m.boss ? { h: Math.max(1, Math.ceil(m.hp / m.max * 100)), a: m.act, z: m.mode === 'dorme' ? 1 : 0 } : undefined, w: m.wind > 0 ? 1 : 0, c: m.carry ? 1 : 0, gb: m.grab || undefined, seen: m.seen ? 1 : 0 })),
       i: [...this.items.values()].filter(i => i.dirty).map(i => this.packItem(i)), gone: this.gone || undefined, fx: this.evt ? { k: this.evt.k, x: r2(this.evt.x), z: r2(this.evt.z), t: Math.ceil(this.evt.t) } : undefined, pd: this.pd ? this.puddles : undefined, ev: this.events };

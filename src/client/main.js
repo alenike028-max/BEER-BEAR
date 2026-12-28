@@ -17,6 +17,7 @@ import { makeGfx, portraits, QUALITY } from './gfx.js';
 import { buildLevel } from './scene.js';
 import { ready as models } from './models.js';
 import { ready as bodies } from './bodies.js';
+import { unlock as unlockRoom, hits as secretHits } from '../shared/secret.js';
 import { Fx, Puddles, groundShadow } from './fx.js';
 import { mug, itemModel } from './props.js';
 import { makeBear, makeGhost, makeMonster } from './characters.js';
@@ -108,7 +109,7 @@ function onMsg(m) {
   else if (m.t === 'imp') { me.ix += m.vx; me.iz += m.vz; me.shake = .5; }
   else if (m.t === 'level') { setLevel(m.seed, m.night, m.crew, m.mode, m.quota); if (m.quota) lesson.start(lv); myTruck(); m.items.forEach(setItem); stock(); puds.set(m.puddles); }
   else if (m.t === 'meta') { const was = meta?.phase; meta = m; myTruck(); chat.ice = acc.cfg.ice || []; chat.sync(myId, m.players.map(p => p.id)); if (was !== m.phase) phase(m.phase, was); ui.draw(); }
-  else if (m.t === 's') { snap = m; m.i.forEach(setItem); m.gone?.forEach(id => { items.get(id)?.obj.removeFromParent(); items.delete(id); }); stock(); if (m.pd) puds.set(m.pd); for (const e of m.ev) event(e); ballot(); if (lesson.show(playing() ? m.gu : null)) snd.play('coin'); hud(); }
+  else if (m.t === 's') { snap = m; if (m.so && lv?.secret && !lv.secret.open) unlockRoom(lv); m.i.forEach(setItem); m.gone?.forEach(id => { items.get(id)?.obj.removeFromParent(); items.delete(id); }); stock(); if (m.pd) puds.set(m.pd); for (const e of m.ev) event(e); ballot(); if (lesson.show(playing() ? m.gu : null)) snd.play('coin'); hud(); }
 }
 const START = { traditore: () => `Riempite il furgone: ${lv.quota.litres} litri e ${lv.quota.money} €. Le votazioni arrivano da sole.`, duello: () => `Sei nei ${K.TEAMS[teamOf(myId)][0]}: riempi il tuo furgone. Un euro vale 1 punto, un litro 10.`, rissa: () => 'Panciate (clic), bottiglie e birre agitate (R). Resta dentro il cerchio!' };
 const vote = new Vote((id) => { act({ t: 'vota', id }); snd.play('tap'); });
@@ -138,6 +139,7 @@ function event(e) {
   switch (e.e) {
     case 'crash': case 'break': snd.play(e.e, e, { vol: .9 }); if (d.litres) { fx.splash(e.x, e.z, e.e === 'break'); if (e.e === 'break' && close) me.wet = 1; } fx.shards(e.x, .4, e.z, e.e === 'break' ? 26 : 7); fx.puff(e.x, .2, e.z, 4, '#c8b79c', { alpha: .25 }); if (e.v > 0) float(e.x, 1.1, e.z, `-${e.v} €`, '#ffa28c'); if (close) loudness(.8); if (e.e === 'break') toast(`In frantumi: ${d.name}.`, 2); break;
     case 'load': snd.play('load', e, { vol: .7, range: 60 }); built.thump(e.tk); fx.ring(e.x, e.z, 2.2, d.litres ? '#ffb52e' : '#5dffb0', .2); fx.burst(e.x, 1, e.z, 20, d.litres ? ['#ffc24d', '#fff4da'] : ['#ffe27a', '#5dffb0'], 3, .04); fx.puff(e.x, .3, e.z - 2.5, 5, '#b9a98e', { alpha: .3, size: .6 }); float(e.x, 1.5, e.z, d.litres ? `+${e.l} l` : `+${e.v} €`, d.litres ? '#ffc24d' : '#7dffb0'); if (e.tk === undefined || e.tk === teamOf(myId)) toast(d.litres ? `Caricato: ${d.name}, ${e.l} litri` : `Caricato: ${d.name}, ${e.v} €`, 2.2); break;
+    case 'segreta': snd.play('break', at, { vol: 1 }); snd.play('creak', at, { vol: 1 }); snd.play('fanfara', null, { vol: .5 }); fx.puff(e.x, 1, e.z, 26, '#b9a98e', { alpha: .5, spread: 1.4 }); fx.shards(e.x, 1.2, e.z, 20); toast('Stanza segreta! Il rumore avrà svegliato qualcuno: svuotatela in fretta.', 5); break;
     case 'bump': snd.play('bump', at); bearOf(e.id)?.play('bump'); if (own) { me.lunge = .35; loudness(.4); } fx.puff(e.x, .8, e.z, 3, '#fff1d0', { alpha: .2, life: .5 }); break;
     case 'throw': snd.play('bump', e, { vol: .3 }); bearOf(e.id)?.play('throw'); if (own) me.lunge = .3; break;
     case 'spell': snd.play(e.s, at, { vol: .7 }); bearOf(e.id)?.play('cast'); if (own) loudness(.8); if (e.s === 'spingi') { for (let i = 1; i < 4; i++) fx.ring(e.x, e.z, i * 2.1, '#7fe0ff', .1 + i * .35); fx.puff(e.x, .5, e.z, 16, '#bfeaff', { alpha: .35, spread: 1.6, size: .8, life: .8 }); me.shake = Math.max(me.shake, own ? .4 : .1); } else { fx.ring(e.x, e.z, 9, '#ffe9a0', .08); fx.puff(e.x, 1.6, e.z, 12, '#fff4c8', { alpha: .6, spread: .9 }); } break;
@@ -240,6 +242,7 @@ function prompt(p) {
   else if (p?.a && !p.down && !me.emote) {
     const h = items.get(p.held), near = Math.hypot(me.x - T.x, me.z - T.z) < 7;
     const kar = snap.fx?.k === 'karaoke' && Math.hypot(me.x - snap.fx.x, me.z - snap.fx.z) < 2.6, crew = meta.players.length > 1;
+    const Q = lv.secret, spot = Q && !Q.open && Math.hypot(Q.x - me.x, Q.z - me.z) < 2.1 && secretHits(self, Q, 2.1, .35);
     const cl = patrons.hint(self, snap.cl, lv.colliders, h, k);
     $('prompt').classList.toggle('card', !!cl);
     if (h && cl) s = cl;
@@ -253,7 +256,7 @@ function prompt(p) {
       else if (kar && !it) s = k('Clic', 'stacca la spina') + '&emsp;' + k('4', 'balla per le mance');
       else if (it?.kind === 'carrello' || !it && cart) { tg = it; const c = it || cart; s = `Carrello, ${c.cargo.length} su 4\n` + [it ? k('E', 'spingi') : '', c.cargo.length ? k('R', 'prendi un pezzo') : crew ? k('R', 'sali') : ''].filter(Boolean).join('&emsp;'); }
       else if (it?.kind === 'estintore') { tg = it; s = `Estintore${it.ch ? '' : ', vuoto'}\n` + k('E', 'prendi'); }
-      else if (it) { tg = it; const d = ITEMS[it.kind], v = [it.litres >= .5 ? `${Math.round(it.litres)} l` : '', it.value ? `${it.value} €` : ''].filter(Boolean).join(', '); s = `${d.name}${v ? `, ${v}` : ''}\n` + k('E', it.loaded ? 'ruba' : d.mass === 3 ? 'solleva (pesante)' : 'prendi') + (K.drinkable(it.kind) ? '&emsp;' + k('Q', 'bevi') : ''); } else if (cl) s = cl; else if (near && snap.ok) s = k('H', 'suona il clacson e parti'); }
+      else if (it) { tg = it; const d = ITEMS[it.kind], v = [it.litres >= .5 ? `${Math.round(it.litres)} l` : '', it.value ? `${it.value} €` : ''].filter(Boolean).join(', '); s = `${d.name}${v ? `, ${v}` : ''}\n` + k('E', it.loaded ? 'ruba' : d.mass === 3 ? 'solleva (pesante)' : 'prendi') + (K.drinkable(it.kind) ? '&emsp;' + k('Q', 'bevi') : ''); } else if (cl) s = cl; else if (spot) s = 'Questa bottigliera suona vuota\n' + k('Clic', 'sfondala a panciate'); else if (near && snap.ok) s = k('H', 'suona il clacson e parti'); }
   }
   if (tch) s = s.replace(/&emsp;/g, '').trim(); inp.verbs(verbs, !p?.a); $('t-H').classList.toggle('ready', !!snap.ok && !!p?.a && Math.hypot(me.x - T.x, me.z - T.z) < 7);
   setTarget(tg); if (prompt.s !== s) $('prompt').innerHTML = prompt.s = s;
@@ -307,7 +310,7 @@ function slide(k, v) {
   if (k === 'dev') { store.set('dev', v); voice.use(v).then(m => { panels.note = m; refresh(); }); } if (k.startsWith('pal:')) { const id = k.slice(4); chat.muted.delete(id); chat.gain.set(id, n); }
 }
 /** Cambio di qualità a gioco aperto: si rifanno luci, effetti e pelo. */
-function quality(q) { if (q === opt.q || !QUALITY[q]) return; opt.q = q; store.set('q', q); setQ(q); lights(); dressMe(); hero(); for (const b of bears.values()) b.root.removeFromParent(); bears.clear(); for (const m of mons) { m.root.removeFromParent(); } mons = []; }
+function quality(q) { if (q === opt.q || !QUALITY[q]) return; opt.q = q; store.set('q', q); setQ(q); lights(); dressMe(); reborn(); }
 const wide = () => document.documentElement.requestFullscreen?.({ navigationUI: 'hide' }).then(() => navigator.keyboard?.lock?.(['Escape'])).catch(() => { panels.note = 'Qui lo schermo intero non è permesso.'; }); document.addEventListener('fullscreenchange', refresh);
 let pauseT = 0; function setPause(v) { v = v && playing() && !voting(); if (v === paused) return; paused = v; pauseT = performance.now(); $('pause').hidden = !paused; if (conn?.solo) conn.paused = paused; if (paused) { keys.clear(); inp.reset(); voice.hold(false); unlock(); panels.open(); } }
 const resume = () => { setPause(false); lock(true); };

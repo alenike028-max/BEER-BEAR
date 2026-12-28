@@ -31,7 +31,7 @@ export const STEPS = [
   { t: 'Carica il bottino', s: 'Segui la scia fino al furgone e posalo nel cassone con {E|Carica}.', to: (r, p) => fetch(r, p, cash(r)), done: (r) => r.money >= QUOTA.money },
   { t: 'Ferma il ladro', s: { mouse: 'Il Procione Sbronzo ha preso una cassa. Vagli vicino, a zampe vuote, e dagli una panciata con {Clic}.', touch: 'Il Procione Sbronzo ha preso una cassa. Vagli vicino, a zampe vuote, e tocca {Clic}.', pad: 'Il Procione Sbronzo ha preso una cassa. Vagli vicino, a zampe vuote, e dagli una panciata con {Clic}.' },
     on: (r) => { const it = r.addItem('cassa', r.guide.front.x, r.guide.front.z); foe(r, 'procione', r.guide.front, { carry: it.id }); }, to: (r) => r.monsters.find(m => m.type === 'procione'), done: (r) => r.monsters.some(m => m.type === 'procione' && (m.mode === 'flee' || m.stun > 0)) },
-  { t: 'Riempi il furgone', s: 'Riprendi la cassa e caricala. In alto a sinistra vedi quanto manca.', to: (r, p) => fetch(r, p, r.money < QUOTA.money ? cash(r) : cassa(r)), done: (r) => r.quotaMet() },
+  { t: 'Riempi il furgone', s: 'Riprendi la cassa e caricala. In alto vedi quanto manca.', to: (r, p) => fetch(r, p, r.money < QUOTA.money ? cash(r) : cassa(r)), done: (r) => r.quotaMet() },
   { t: 'Suona il clacson', s: 'Il furgone è pieno. Restagli vicino e premi {H}: si parte.', to: (r) => ({ x: r.level.truck.x, z: r.level.truck.z - 4 }), done: () => false },
 ];
 

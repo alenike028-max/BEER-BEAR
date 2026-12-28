@@ -76,6 +76,8 @@ export function buildLevel(lv) {
   for (const i in posters) mesh(mergeGeometries(posters[i]), mine(new THREE.MeshStandardMaterial({ map: poster(+i), roughness: .95, transparent: true })));
   for (const n in neons) { const m = add({ map: neon(n, neons[n].c, 'neon' + n), color: '#fff' }); m.color.setScalar(.75); mesh(mergeGeometries(neons[n].l), m).receiveShadow = false; }
 
+  // --- bottigliera finta davanti alla stanza segreta: gira sui cardini quando cede
+  let hatch = null; if (lv.secret) { const s = lv.secret, p = new Parts(), w = DOOR_W; p.at(w / 2, 0); furnitureInto(p.at(w / 2, .02), 'bottigliera', rnd); p.at(w / 2, 0); for (let i = 0; i < 6; i++) p.rbox(w / 6 - .015, 2.56, .07, .01, (i - 2.5) * w / 6, 1.29, -.27, i % 2 ? '#3a281b' : '#2f2016'); for (const y of [.5, 2.1]) p.rbox(w - .1, .14, .05, .01, 0, y, -.33, '#241811'); p.rbox(w, .24, .5, .02, 0, 2.46, 0, th.trim); hatch = p.group(); hatch.position.set(s.x - Math.cos(s.rot * HX) * w / 2, 0, s.z + Math.sin(s.rot * HX) * w / 2); hatch.rotation.y = s.rot * HX; hatch.userData.a = lv.secret.open ? 1 : 0; root.add(hatch); }
   // --- cortile
   const y = new Parts(), yd = lv.yard, X = lv.doorX;
   for (const f of lv.fence) { const lx = f.x1 - f.x0, lz = f.z1 - f.z0, al = lx > lz, n = Math.ceil(Math.max(lx, lz) / .42); for (let i = 0; i < n; i++) { const k = (i + .5) / n; y.rbox(al ? .38 : .06, 2.1 + rnd() * .16, al ? .06 : .38, .015, f.x0 + (al ? lx * k : lx / 2), 1.08, f.z0 + (al ? lz / 2 : lz * k), rnd() < .5 ? '#6b4630' : '#573726'); } }
@@ -97,6 +99,6 @@ export function buildLevel(lv) {
   return { root, lamps, trucks, truck: trucks[0], color: new THREE.Color(th.lamp), fog: th.fog, room: (x, zz) => x > 0 && x < W && zz > 0 && zz < D ? room(Math.floor(x / S), Math.floor(zz / S)) : null, edge, other,
     power(k) { if (beam[0]) { beam[0].opacity = .035 * k; beam[1].opacity = .07 * k; } },
     thump(i = 0) { (trucks[i] || trucks[0]).v -= 1.3; },
-    update(dt, t, holding) { for (const q of trucks) { q.v += (-q.b * 190 - q.v * 7) * dt; q.b += q.v * dt; q.root.position.y = Math.max(-.14, q.b); q.root.rotation.z = q.b * .12 + Math.sin(t * 38) * .0009; } for (const m of zoneMats) m.opacity = holding ? .35 + Math.sin(t * 3) * .12 : .08; for (const b of beams) b.material.opacity = .09 + Math.sin(t * 31) * .008; },
+    update(dt, t, holding) { if (hatch && lv.secret.open && hatch.userData.a < 1) { const a = hatch.userData.a = Math.min(1, hatch.userData.a + dt * 1.1); hatch.rotation.y = lv.secret.rot * HX + (1 - (1 - a) ** 3) * 1.62; } for (const q of trucks) { q.v += (-q.b * 190 - q.v * 7) * dt; q.b += q.v * dt; q.root.position.y = Math.max(-.14, q.b); q.root.rotation.z = q.b * .12 + Math.sin(t * 38) * .0009; } for (const m of zoneMats) m.opacity = holding ? .35 + Math.sin(t * 3) * .12 : .08; for (const b of beams) b.material.opacity = .09 + Math.sin(t * 31) * .008; },
     dispose() { for (const m of own) m.dispose(); atlas.dispose(); dispose(root); root.removeFromParent(); } };
 }

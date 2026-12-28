@@ -1,3 +1,4 @@
+import { unlock } from '../src/shared/secret.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { generateLevel } from '../src/shared/level.js';
@@ -17,7 +18,7 @@ test('ogni stanza e ogni oggetto si raggiungono dalla porta', () => {
       const e = p[p.length - 1];
       assert.ok(Math.hypot(e.x - it.x, e.z - it.z) < 1.5, `seed ${s}: ${it.kind} lontano dal percorso`);
     }
-    for (const r of l.rooms) { const g = { x: r.cx + 3.2, z: r.cz }, e = nav.path(door, g).at(-1); assert.ok(Math.hypot(e.x - g.x, e.z - g.z) < 2.5, `seed ${s} stanza ${r.name}`); }
+    const open = l.secret ? (unlock(l), new Nav(l.colliders, door)) : nav; for (const r of l.rooms) { const g = { x: r.cx + 3.2, z: r.cz }, e = open.path(door, g).at(-1); assert.ok(Math.hypot(e.x - g.x, e.z - g.z) < 2.5, `seed ${s} stanza ${r.name}`); }
   }
   assert.equal(venues.size, 6);
 });

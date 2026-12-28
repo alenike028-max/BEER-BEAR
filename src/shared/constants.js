@@ -38,6 +38,7 @@ export const ITEMS = {
   carrello:   { name: 'Carrello',           r: 0.48, mass: 2, frag: 0,    litres: 0,  value: 0, tool: true },
   estintore:  { name: 'Estintore',          r: 0.22, mass: 1, frag: 0,    litres: 0,  value: 0, tool: true },
   corona:     { name: 'Corona del boss',    r: 0.26, mass: 1, frag: 0,    litres: 0,  value: 400 },
+  oro:        { name: 'Boccale d\'oro',     r: 0.24, mass: 1, frag: 0.03, litres: 0,  value: 350 },
   gigante:    { name: 'Birra del Gigante',  r: 0.18, mass: 1, frag: 0.25, litres: 0,  value: 60, brew: true },
   raggi:      { name: 'Birra a Raggi X',    r: 0.18, mass: 1, frag: 0.25, litres: 0,  value: 60, brew: true },
   storta:     { name: 'Birra Storta',       r: 0.18, mass: 1, frag: 0.25, litres: 0,  value: 60, brew: true },
