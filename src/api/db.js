@@ -13,7 +13,9 @@ create table if not exists rooms (code text primary key, key text not null, host
 create table if not exists signals (ticket text primary key, code text not null references rooms(code) on delete cascade, offer text not null, answer text, taken boolean not null default false, at timestamptz not null default now());
 create index if not exists signals_code on signals(code);`;
 let ready = null;
-const url = () => process.env.DATABASE_URL || process.env.POSTGRES_URL;
+/** Vercel può mettere un prefisso davanti al nome della variabile (es. STORAGE_DATABASE_URL): si accetta anche quello. */
+export const findUrl = (env) => env.DATABASE_URL || env.POSTGRES_URL || env[Object.keys(env).sort().find(k => /_(DATABASE|POSTGRES)_URL$/.test(k) && /^postgres(ql)?:\/\//.test(env[k]))];
+const url = () => findUrl(process.env);
 export const hasDb = () => !!url() || process.env.DEV_DB === '1';
 export function db() {
   return ready ||= (async () => {

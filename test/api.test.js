@@ -49,3 +49,9 @@ test('due browser si trovano con il codice', async () => {
   assert.equal((await call('GET', 'rooms')).body.rooms.length, 0); assert.equal((await call('POST', `rooms/${code}/join`, { offer: 'x' })).status, 409);
   await call('POST', `rooms/${code}/close`, { key }); assert.equal((await call('POST', `rooms/${code}/wait`, { ticket })).status, 404);
 });
+
+test('la variabile del database si trova anche con un prefisso', async () => {
+  const { findUrl } = await import('../src/api/db.js');
+  assert.equal(findUrl({ STORAGE_DATABASE_URL: 'postgres://a' }), 'postgres://a'); assert.equal(findUrl({ DATABASE_URL: 'postgres://b', X_POSTGRES_URL: 'postgres://a' }), 'postgres://b');
+  assert.equal(findUrl({ ALTRO_DATABASE_URL: 'mysql://x', PATH: '/bin' }), undefined);
+});
