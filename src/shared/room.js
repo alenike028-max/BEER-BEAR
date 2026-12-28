@@ -1,5 +1,6 @@
 import * as K from './constants.js';
 import { moveCircle, segBlocked, mulberry } from './physics.js';
+import { reach } from './reach.js';
 import { generateLevel } from './level.js';
 import { Nav } from './nav.js';
 
@@ -87,7 +88,7 @@ export class Room {
       case 'start':
         if (id !== this.host || playing) return;
         if (this.phase === 'over') this.resetRun();
-        this.result = null; this.newLevel(); this.phase = 'playing'; this.all(this.levelMsg()); this.meta(); return;
+        this.result = null; if (this.phase !== 'lobby' || this.crew !== this.players.size) this.newLevel(); this.phase = 'playing'; this.all(this.levelMsg()); this.meta(); return;
       case 'buy': {
         if (this.phase !== 'shop' || !Object.hasOwn(this.up, m.id) || this.up[m.id] >= K.UP_MAX) return;
         const c = K.upgradeCost(m.id, this.up[m.id]); if (c > this.coins) return;
@@ -115,18 +116,7 @@ export class Room {
   }
 
   // ---------------------------------------------------------------- azioni
-  reach(p, filter) {
-    const [fx, fz] = fwd(p.yaw); let best = null, bs = 1e9;
-    for (const it of this.items.values()) {
-      if (it.loaded || !filter(it)) continue;
-      const dx = it.x - p.x, dz = it.z - p.z, d = Math.hypot(dx, dz), r = ITEMS[it.kind].r;
-      if (d > 2.1 + r) continue;
-      const dot = d > 0.01 ? (dx * fx + dz * fz) / d : 1; if (dot < 0.45 && d > 0.7 + r) continue;
-      if (segBlocked(p.x, p.z, it.x, it.z, this.cols, 0.7)) continue;
-      const s = d * (1.6 - dot); if (s < bs) { bs = s; best = it; }
-    }
-    return best;
-  }
+  reach(p, filter) { return reach(p, this.items.values(), this.cols, filter); }
   grab(p) {
     if (p.held) { const o = this.drop(p); if (o) { o.soft = true; o.vx *= .3; o.vz *= .3; } return; } // posato con cura
     const it = this.reach(p, i => i.by.length < (ITEMS[i.kind].mass === 3 ? 2 : 1)); if (!it) return;
@@ -192,7 +182,7 @@ export class Room {
   }
   boo(p) { if (p.cds.boo > 0) return; p.cds.boo = 5; this.ev('boo', { x: p.x, z: p.z }); this.noise(p.x, p.z, 0.95); this.push(p, 3, 3, -1, 0); }
   horn(p) {
-    const t = this.level.truck; if (Math.hypot(p.x - t.x, p.z - t.z) > 6.5) return;
+    const t = this.level.truck; if (Math.hypot(p.x - t.x, p.z - t.z) > 7) return;
     this.ev('horn', { x: t.x, z: t.z }); if (this.quotaMet()) this.finish(true);
   }
   quotaMet() { return this.money >= this.level.quota.money && this.litres >= this.level.quota.litres; }
@@ -372,7 +362,7 @@ export class Room {
     if (m.type === 'mastro') {
       const p = this.prey(m, 1.5);
       if (p && m.cd <= 0 && (!p.sneak || dist(p, m) < 1) && !segBlocked(m.x, m.z, p.x, p.z, this.cols)) {
-        if (this.hurt(p, 40, 'mastro')) { m.cd = 2; const d = dist(p, m) || 1; this.shove(p, (p.x - m.x) / d * 8, (p.z - m.z) / d * 8); m.stun = 1; }
+        if (this.hurt(p, Math.min(45, 27 + this.night * 3), 'mastro')) { m.cd = 2; const d = dist(p, m) || 1; this.shove(p, (p.x - m.x) / d * 8, (p.z - m.z) / d * 8); m.stun = 1; }
         return;
       }
       if (m.mode === 'hunt') {
@@ -391,7 +381,7 @@ export class Room {
       if (!p) return this.wander(m, 2 * hard, dt);
       m.mode = 'hunt'; m.goal = { x: p.x, z: p.z };
       if (dist(p, m) < 1.15 && m.cd <= 0) {
-        if (this.hurt(p, 45, 'gnomo')) { // colpisce e sparisce in una stanza lontana
+        if (this.hurt(p, Math.min(50, 29 + this.night * 3), 'gnomo')) { // colpisce e sparisce in una stanza lontana
           m.cd = 3; const far = this.level.rooms.filter(r => Math.hypot(r.cx - p.x, r.cz - p.z) > 18), r = far[this.rnd() * far.length | 0] || this.level.rooms[0];
           Object.assign(m, this.nav.pos(this.nav.cell({ x: r.cx + 2.6, z: r.cz + 2.6 })), { mode: 'done', goal: null, path: null, stun: 6 });
         }

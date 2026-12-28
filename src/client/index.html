@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>BEER BEAR</title>
+<link rel="stylesheet" href="main.css">
+</head>
+<body>
+<canvas id="view" aria-label="Vista di gioco"></canvas>
+<div id="vig"></div>
+<div id="hud" hidden>
+  <section id="goal" aria-label="Obiettivo">
+    <div id="glass"><i id="foamline"></i><i id="beer"></i></div>
+    <div><h2>Birra</h2><p id="litres"></p><h2>Incasso</h2><p id="money"></p><div class="bar"><i id="moneybar"></i></div></div>
+  </section>
+  <div id="clock"><b id="time"></b><span id="way"><i id="arrow"></i><span id="dist"></span></span></div>
+  <ul id="crew"></ul>
+  <div id="cross"></div><div id="prompt"></div><div id="toast" role="status"></div><div id="floats"></div>
+  <section id="body">
+    <div class="meter"><label>Vita</label><div class="bar red"><i id="hp"></i></div></div>
+    <div class="meter"><label>Sbornia</label><div class="bar amber"><i id="drunk"></i></div><em id="drunkword"></em></div>
+  </section>
+  <section id="skills">
+    <div class="skill" id="sk-luce"><kbd>1</kbd><b>Luce</b><i></i></div><div class="skill" id="sk-spingi"><kbd>2</kbd><b>Spingi</b><i></i></div>
+    <div class="skill" id="mic"><kbd>M</kbd><b>Micro</b><i></i></div>
+  </section>
+</div>
+<main id="menu" class="screen">
+  <h1>Beer<br>Bear</h1>
+  <p class="lead">Orsi ciccioni, bar infestati, birra da portare via.</p>
+  <form id="join">
+    <label for="name">Nome dell'orso</label><input id="name" maxlength="14" autocomplete="off" placeholder="Orso">
+    <button type="button" id="solo" class="main">Gioca da solo</button>
+    <div id="online"><button type="button" id="create">Crea squadra</button>
+      <div class="row"><input id="code" maxlength="4" autocomplete="off" placeholder="Codice" aria-label="Codice squadra"><button type="submit">Entra</button></div></div>
+    <p id="err" role="alert"></p>
+  </form>
+</main>
+<main id="panel" class="screen" hidden></main>
+<main id="pause" class="screen" hidden>
+  <div class="card"><h2>Pausa</h2><button id="resume" class="main">Riprendi</button>
+    <div class="row"><button id="p-mic"></button><button id="p-words"></button></div>
+    <div class="row"><button id="p-snd"></button><button id="p-calm"></button></div>
+    <p class="note" id="p-note">I mostri sentono il volume del microfono. Al server del gioco arriva solo il volume, mai la voce. Per riconoscere le parole il browser può usare un servizio esterno (Chrome usa Google).</p>
+    <dl id="keys"></dl><button id="quit" class="quiet">Esci dalla partita</button></div>
+</main>
+<script type="module" src="main.js"></script>
+</body>
+</html>

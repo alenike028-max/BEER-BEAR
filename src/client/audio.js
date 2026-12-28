@@ -1,0 +1,47 @@
+/** Tutti i suoni sono sintetizzati: nessun file audio. */
+export class Sound {
+  constructor() { this.ctx = null; this.ear = { x: 0, z: 0, yaw: 0 }; this.muted = false; }
+  start() {
+    if (this.ctx) return void this.ctx.resume();
+    const C = window.AudioContext || window.webkitAudioContext; if (!C) return;
+    const c = this.ctx = new C(); this.out = c.createGain(); this.out.gain.value = .7; const k = c.createDynamicsCompressor(); this.out.connect(k).connect(c.destination);
+    this.buf = c.createBuffer(1, c.sampleRate * 2, c.sampleRate); const d = this.buf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    const n = c.createBufferSource(), f = c.createBiquadFilter(); n.buffer = this.buf; n.loop = true; f.type = 'lowpass'; f.frequency.value = 130; this.amb = c.createGain(); this.amb.gain.value = 0; n.connect(f).connect(this.amb).connect(this.out); n.start();
+  }
+  toggle() { this.muted = !this.muted; if (this.out) this.out.gain.value = this.muted ? 0 : .7; return this.muted; }
+  /** Volume e posizione stereo di un punto del mondo. */
+  bus(vol, at, range = 22) {
+    const g = this.ctx.createGain(); let v = vol, pan = 0;
+    if (at) { const dx = at.x - this.ear.x, dz = at.z - this.ear.z, d = Math.hypot(dx, dz); v *= Math.max(0, 1 - d / range) ** 1.6; pan = d > .3 ? (dx * Math.cos(this.ear.yaw) - dz * Math.sin(this.ear.yaw)) / d * .8 : 0; }
+    if (v < .004) return null; g.gain.value = v; const p = this.ctx.createStereoPanner(); p.pan.value = Math.max(-1, Math.min(1, pan)); g.connect(p).connect(this.out); return g;
+  }
+  env(dst, t, a, peak, dur) { const g = this.ctx.createGain(); g.gain.setValueAtTime(.0001, t); g.gain.linearRampToValueAtTime(peak, t + a); g.gain.exponentialRampToValueAtTime(.0001, t + dur); g.connect(dst); return g; }
+  tone(b, type, f0, f1, dur, vol = 1, delay = 0) { const t = this.ctx.currentTime + delay, o = this.ctx.createOscillator(); o.type = type; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t + dur); o.connect(this.env(b, t, .008, vol, dur)); o.start(t); o.stop(t + dur + .02); return o; }
+  hiss(b, freq, dur, vol = 1, delay = 0, q = 1, type = 'bandpass') { const t = this.ctx.currentTime + delay, s = this.ctx.createBufferSource(), f = this.ctx.createBiquadFilter(); s.buffer = this.buf; f.type = type; f.frequency.value = freq; f.Q.value = q; s.connect(f).connect(this.env(b, t, .004, vol, dur)); s.start(t, Math.random()); s.stop(t + dur + .02); }
+  play(name, at, o = {}) {
+    if (!this.ctx || this.muted) return; const b = this.bus(o.vol ?? .6, at, o.range); if (!b) return; const r = Math.random;
+    ({
+      step: () => { this.hiss(b, 140 + r() * 60, .12, .9, 0, 1, 'lowpass'); this.tone(b, 'sine', 90, 50, .1, .5); },
+      grab: () => this.tone(b, 'triangle', 240, 380, .09, .4), drop: () => this.tone(b, 'sine', 140, 60, .15, .7),
+      crash: () => { this.hiss(b, 2600, .22, .8); this.tone(b, 'square', 420, 120, .1, .2); for (let i = 0; i < 3; i++) this.tone(b, 'sine', 1800 + r() * 2200, 1500, .16, .18, .03 + i * .05); },
+      break: () => { this.hiss(b, 3600, .5, 1, 0, .6); this.hiss(b, 900, .3, .7); for (let i = 0; i < 8; i++) this.tone(b, 'sine', 1500 + r() * 3500, 1200, .2, .2, r() * .35); },
+      thud: () => { this.tone(b, 'sine', 120, 38, .3, 1); this.hiss(b, 200, .2, .8, 0, 1, 'lowpass'); }, bump: () => { this.tone(b, 'sine', 180, 55, .22, 1); this.tone(b, 'triangle', 90, 260, .18, .35, .05); },
+      load: () => [523, 659, 784].forEach((f, i) => this.tone(b, 'triangle', f, f, .22, .4, i * .08)), coin: () => [988, 1319].forEach((f, i) => this.tone(b, 'square', f, f, .14, .12, i * .07)),
+      drink: () => { for (let i = 0; i < 3; i++) this.tone(b, 'sine', 210, 420, .11, .6, i * .17); if (r() < .5) this.burp(b, .7); }, hic: () => { this.tone(b, 'sawtooth', 300, 720, .08, .35); if (r() < .4) this.burp(b, .15); },
+      growl: () => { this.tone(b, 'sawtooth', 75, 48, 1.1, .7); this.tone(b, 'square', 58, 40, 1.1, .3); this.hiss(b, 320, 1, .4); }, sniff: () => { for (let i = 0; i < 2; i++) this.hiss(b, 1400, .2, .35, i * .28); },
+      hurt: () => { this.tone(b, 'sawtooth', 320, 110, .35, .5); this.hiss(b, 500, .2, .7); }, death: () => { this.tone(b, 'sawtooth', 260, 50, 1.1, .5); [392, 370, 349, 311].forEach((f, i) => this.tone(b, 'triangle', f, f * .97, .34, .35, .3 + i * .3)); },
+      luce: () => [660, 990, 1320].forEach((f, i) => this.tone(b, 'sine', f, f * 1.5, .5, .25, i * .06)), spingi: () => { this.hiss(b, 420, .6, 1, 0, .5); this.tone(b, 'sine', 260, 40, .5, .9); },
+      boo: () => { this.tone(b, 'sine', 300, 180, .8, .5); this.tone(b, 'sine', 304, 176, .8, .5); }, steal: () => { for (let i = 0; i < 4; i++) this.tone(b, 'square', 700 + (i % 2) * 260, 640, .07, .15, i * .08); },
+      horn: () => { for (const f of [233, 294, 349]) this.tone(b, 'sawtooth', f, f, .7, .22); }, revive: () => [392, 523, 659, 784].forEach((f, i) => this.tone(b, 'triangle', f, f, .3, .4, i * .1)),
+      scrape: () => this.hiss(b, 700 + r() * 300, .16, .35, 0, 4), heart: () => { this.tone(b, 'sine', 62, 40, .14, 1); this.tone(b, 'sine', 55, 36, .16, .8, .2); }, creak: () => this.tone(b, 'sawtooth', 160 + r() * 90, 110, .7, .12), tick: () => this.tone(b, 'square', 900, 900, .04, .2),
+      win: () => [523, 659, 784, 1047, 784, 1047].forEach((f, i) => this.tone(b, 'triangle', f, f, .26, .4, i * .13)), lose: () => [330, 311, 294, 196].forEach((f, i) => this.tone(b, 'sawtooth', f, f * .96, .5, .2, i * .32)),
+    })[name]?.();
+  }
+  burp(b, delay) { const t = this.ctx.currentTime + delay, o = this.tone(b, 'sawtooth', 110, 62, .55, .5, delay), l = this.ctx.createOscillator(), g = this.ctx.createGain(); l.frequency.value = 27; g.gain.value = 28; l.connect(g).connect(o.frequency); l.start(t); l.stop(t + .6); }
+  /** Polchetta originale in 2/4 per il menu e il negozio. */
+  music(on) {
+    if (!on) { clearInterval(this.mt); this.mt = null; return; } if (this.mt || !this.ctx) return;
+    const chords = [[131, 330, 392], [98, 294, 392], [98, 294, 349], [131, 330, 392]], tune = [659, 0, 784, 659, 587, 0, 494, 0, 587, 0, 698, 587, 523, 494, 523, 0]; let i = 0;
+    this.mt = setInterval(() => { if (this.muted || this.ctx.state !== 'running') return; const b = this.bus(.13), c = chords[(i >> 2) & 3]; if (i % 2 === 0) this.tone(b, 'triangle', i % 4 ? c[0] * 1.5 : c[0], c[0], .22, 1); else for (const f of c.slice(1)) this.tone(b, 'square', f, f, .09, .14); const n = tune[i & 15]; if (n) this.tone(b, 'triangle', n, n, .2, .5); i++; }, 210);
+  }
+}

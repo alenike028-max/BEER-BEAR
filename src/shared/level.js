@@ -42,7 +42,7 @@ const ROOMS = {
 
 export function quotas(night, players) {
   const n = Math.min(night, 14), k = 0.7 + 0.3 * players;
-  return { money: Math.round((500 + 220 * (n - 1)) * k / 10) * 10, litres: Math.round(40 + 16 * (n - 1)) * 1 * k | 0 };
+  return { money: Math.round((900 + 280 * (n - 1)) * k / 10) * 10, litres: Math.round((70 + 20 * (n - 1)) * k) };
 }
 
 export function generateLevel(seed, night = 1, players = 1) {
@@ -102,11 +102,13 @@ export function generateLevel(seed, night = 1, players = 1) {
     furniture.push({ kind, x, z, rot, h, x0: x - sw / 2, x1: x + sw / 2, z0: z - sd / 2, z1: z + sd / 2 });
   };
   for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) {
-    const type = r === ROWS - 1 && c === fc ? ROOMS[venue][0] : pick(ROOMS[venue]);
     const cx = (c + .5) * S, cz = (r + .5) * S;
-    rooms.push({ c, r, cx, cz, name: type.name, lit: rnd() < 0.5 || (r === ROWS - 1 && c === fc), flicker: rnd() < 0.4 });
     const side = { n: r === 0 ? 'wall' : edges.get(key(id(c, r - 1), id(c, r))), s: r === ROWS - 1 ? 'wall' : edges.get(key(id(c, r), id(c, r + 1))),
       w: c === 0 ? 'wall' : edges.get(key(id(c - 1, r), id(c, r))), e: c === COLS - 1 ? 'wall' : edges.get(key(id(c, r), id(c + 1, r))) };
+    const hallRoom = Object.values(side).includes('open');
+    let type = r === ROWS - 1 && c === fc ? ROOMS[venue][0] : pick(ROOMS[venue]);
+    while (hallRoom && type.wall.includes('wc')) type = pick(ROOMS[venue]); // niente water in mezzo ai saloni
+    rooms.push({ c, r, cx, cz, name: type.name, lit: rnd() < 0.5 || (r === ROWS - 1 && c === fc), flicker: rnd() < 0.4 });
     for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
       if (rnd() < 0.12) continue;
       const kind = pick(type.wall), [w, d] = FURN[kind], a = sz < 0 ? 'n' : 's', b = sx < 0 ? 'w' : 'e';
@@ -116,17 +118,18 @@ export function generateLevel(seed, night = 1, players = 1) {
       else put(kind, cx + sx * off, cz + sz * along, q === 'w' ? 1 : 3);
     }
     if (type.mid.length === 1) put(type.mid[0], cx, cz, rnd() * 2 | 0);
+    else if (hallRoom && type.mid[0] === 'tavolo') for (const x of [-1.9, 1.9]) for (const z of [-1.9, 1.9]) put('tavolo', cx + x, cz + z, 0);
     else type.mid.forEach((k, i) => put(k, cx + (i ? 1.5 : -1.5), cz, FURN[k][0] > FURN[k][1] ? 1 : 0));
   }
 
   // --- cortile e furgone (cassone aperto verso il locale)
-  const tz = D + 7, truck = { x: doorX, z: tz, w: 3.4, d: 5.2 };
+  const tz = D + 9, truck = { x: doorX, z: tz, w: 3.4, d: 5.2 };
   const zone = { x0: doorX - 1.6, x1: doorX + 1.6, z0: tz - 2.5, z1: tz + 2.4 };
   const body = [
     { x0: doorX - 1.9, x1: doorX - 1.7, z0: tz - 2.6, z1: tz + 2.6, h: 2.6 },
     { x0: doorX + 1.7, x1: doorX + 1.9, z0: tz - 2.6, z1: tz + 2.6, h: 2.6 },
     { x0: doorX - 1.9, x1: doorX + 1.9, z0: tz + 2.5, z1: tz + 4.9, h: 2.4 }];
-  const yard = { x0: doorX - 11, x1: doorX + 11, z1: D + 15 };
+  const yard = { x0: doorX - 11, x1: doorX + 11, z1: D + 17 };
   const fence = [
     { x0: yard.x0 - .3, x1: yard.x0, z0: D, z1: yard.z1, h: 2.2 }, { x0: yard.x1, x1: yard.x1 + .3, z0: D, z1: yard.z1, h: 2.2 },
     { x0: yard.x0, x1: yard.x1, z0: yard.z1, z1: yard.z1 + .3, h: 2.2 },
