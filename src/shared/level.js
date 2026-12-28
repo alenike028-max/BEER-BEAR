@@ -1,0 +1,159 @@
+import { S, COLS, ROWS, W, D, WALL_T, WALL_H, DOOR_W, ITEMS, VENUES } from './constants.js';
+import { mulberry, resolve } from './physics.js';
+import { Nav } from './nav.js';
+
+// [larghezza, profondità, altezza]
+export const FURN = {
+  bancone: [2.8, 0.9, 1.1], bottigliera: [2.2, 0.5, 2.3], tavolo: [1.3, 1.3, 0.8], biliardo: [2.6, 1.5, 0.9],
+  botte: [1.6, 1.6, 2.1], tino: [1.8, 1.8, 2.9], scaffale: [2.8, 0.9, 2.8], casse: [1.4, 1.4, 1.6],
+  pallet: [1.4, 1.4, 0.6], cucina: [2.0, 0.75, 0.95], frigo: [0.95, 0.8, 2.1], wc: [0.6, 0.75, 0.9],
+  scrivania: [1.7, 0.8, 0.8], divano: [2.1, 0.95, 0.85], jukebox: [1.0, 0.7, 1.7], slot: [0.8, 0.7, 1.8],
+};
+const R = (name, wall, mid) => ({ name, wall, mid });
+const ROOMS = {
+  bar: [
+    R('Sala', ['divano', 'jukebox', 'tavolo', 'slot'], ['tavolo', 'tavolo']),
+    R('Bancone', ['bottigliera', 'bottigliera', 'frigo'], ['bancone']),
+    R('Biliardo', ['divano', 'slot', 'jukebox'], ['biliardo']),
+    R('Cucina', ['cucina', 'frigo', 'cucina'], ['tavolo']),
+    R('Cantina', ['botte', 'casse', 'bottigliera'], ['pallet', 'pallet']),
+    R('Sala giochi', ['slot', 'slot', 'jukebox'], ['slot', 'slot']),
+    R('Bagno', ['wc', 'wc'], []),
+  ],
+  birreria: [
+    R('Sala dei tini', ['tino', 'tino', 'botte'], ['tino', 'tino']),
+    R('Barricaia', ['botte', 'botte', 'botte'], ['botte', 'botte']),
+    R('Salone', ['divano', 'bottigliera'], ['tavolo', 'tavolo']),
+    R('Imbottigliamento', ['casse', 'pallet', 'scaffale'], ['bancone']),
+    R('Mescita', ['bottigliera', 'frigo'], ['bancone']),
+    R('Ufficio', ['scrivania', 'scaffale', 'divano'], []),
+    R('Dispensa del malto', ['pallet', 'casse', 'scaffale'], ['pallet']),
+  ],
+  magazzino: [
+    R('Corsia', ['scaffale', 'scaffale', 'casse'], ['scaffale']),
+    R('Corsia', ['scaffale', 'scaffale', 'pallet'], ['casse', 'casse']),
+    R('Deposito botti', ['botte', 'botte', 'pallet'], ['botte', 'botte']),
+    R('Zona pallet', ['pallet', 'casse', 'pallet'], ['pallet', 'pallet']),
+    R('Cella frigo', ['frigo', 'frigo', 'frigo'], ['casse']),
+    R('Ufficio', ['scrivania', 'scaffale', 'divano'], []),
+    R('Spogliatoio', ['frigo', 'divano', 'wc'], ['tavolo']),
+  ],
+};
+
+export function quotas(night, players) {
+  const n = Math.min(night, 14), k = 0.7 + 0.3 * players;
+  return { money: Math.round((500 + 220 * (n - 1)) * k / 10) * 10, litres: Math.round(40 + 16 * (n - 1)) * 1 * k | 0 };
+}
+
+export function generateLevel(seed, night = 1, players = 1) {
+  const rnd = mulberry(seed), pick = (a) => a[rnd() * a.length | 0];
+  const kinds = Object.keys(VENUES);
+  const venue = kinds[(night - 1) % 3];
+  const name = pick(VENUES[venue].names);
+  const fc = 1 + (rnd() * 3 | 0), doorX = (fc + .5) * S;
+
+  // --- bordi tra stanze: 'wall' | 'door' | 'open'
+  const id = (c, r) => r * COLS + c, edges = new Map();
+  const key = (a, b) => a < b ? a + '-' + b : b + '-' + a;
+  const nb = (c, r) => [[c + 1, r], [c - 1, r], [c, r + 1], [c, r - 1]].filter(([a, b]) => a >= 0 && b >= 0 && a < COLS && b < ROWS);
+  for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) for (const [a, b] of nb(c, r)) edges.set(key(id(c, r), id(a, b)), 'wall');
+  const seen = new Set([id(fc, ROWS - 1)]), stack = [[fc, ROWS - 1]];
+  while (stack.length) {
+    const [c, r] = stack[stack.length - 1], opts = nb(c, r).filter(([a, b]) => !seen.has(id(a, b)));
+    if (!opts.length) { stack.pop(); continue; }
+    const [a, b] = pick(opts); seen.add(id(a, b)); edges.set(key(id(c, r), id(a, b)), 'door'); stack.push([a, b]);
+  }
+  for (const [k, v] of edges) if (v === 'wall' && rnd() < 0.42) edges.set(k, 'door');
+  const hall = (c, r) => { // salone 2x2
+    const q = [id(c, r), id(c + 1, r), id(c, r + 1), id(c + 1, r + 1)];
+    for (const [a, b] of [[0, 1], [2, 3], [0, 2], [1, 3]]) edges.set(key(q[a], q[b]), 'open');
+  };
+  hall(Math.min(fc, COLS - 2), ROWS - 2);
+  hall(rnd() * (COLS - 1) | 0, rnd() * (ROWS - 3) | 0);
+  const ek = [...edges.keys()];
+  for (let i = 0; i < 4; i++) edges.set(pick(ek), 'open');
+
+  // --- muri
+  const walls = [], t = WALL_T / 2;
+  const seg = (vert, line, a, b) => walls.push(vert ? { x0: line - t, x1: line + t, z0: a, z1: b, h: WALL_H } : { x0: a, x1: b, z0: line - t, z1: line + t, h: WALL_H });
+  const wallEdge = (vert, line, start, type) => {
+    const m = start + S / 2, g = DOOR_W / 2;
+    if (type === 'wall') seg(vert, line, start - t, start + S + t);
+    else if (type === 'door') { seg(vert, line, start - t, m - g); seg(vert, line, m + g, start + S + t); }
+  };
+  const doors = [{ x: doorX, z: D, vert: false }];
+  for (let r = 0; r < ROWS; r++) for (let c = 0; c <= COLS; c++) {
+    const type = c === 0 || c === COLS ? 'wall' : edges.get(key(id(c - 1, r), id(c, r)));
+    wallEdge(true, c * S, r * S, type);
+    if (type === 'door') doors.push({ x: c * S, z: (r + .5) * S, vert: true });
+  }
+  for (let c = 0; c < COLS; c++) for (let r = 0; r <= ROWS; r++) {
+    const type = r === 0 ? 'wall' : r === ROWS ? (c === fc ? 'door' : 'wall') : edges.get(key(id(c, r - 1), id(c, r)));
+    wallEdge(false, r * S, c * S, type);
+    if (type === 'door' && r < ROWS) doors.push({ x: (c + .5) * S, z: r * S, vert: false });
+  }
+  const pillars = [];
+  for (let c = 1; c < COLS; c++) for (let r = 1; r < ROWS; r++) pillars.push({ x0: c * S - .3, x1: c * S + .3, z0: r * S - .3, z1: r * S + .3, h: WALL_H });
+
+  // --- stanze e arredi
+  const rooms = [], furniture = [];
+  const put = (kind, x, z, rot) => {
+    const [w, d, h] = FURN[kind], sw = rot % 2 ? d : w, sd = rot % 2 ? w : d;
+    furniture.push({ kind, x, z, rot, h, x0: x - sw / 2, x1: x + sw / 2, z0: z - sd / 2, z1: z + sd / 2 });
+  };
+  for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) {
+    const type = r === ROWS - 1 && c === fc ? ROOMS[venue][0] : pick(ROOMS[venue]);
+    const cx = (c + .5) * S, cz = (r + .5) * S;
+    rooms.push({ c, r, cx, cz, name: type.name, lit: rnd() < 0.5 || (r === ROWS - 1 && c === fc), flicker: rnd() < 0.4 });
+    const side = { n: r === 0 ? 'wall' : edges.get(key(id(c, r - 1), id(c, r))), s: r === ROWS - 1 ? 'wall' : edges.get(key(id(c, r), id(c, r + 1))),
+      w: c === 0 ? 'wall' : edges.get(key(id(c - 1, r), id(c, r))), e: c === COLS - 1 ? 'wall' : edges.get(key(id(c, r), id(c + 1, r))) };
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+      if (rnd() < 0.12) continue;
+      const kind = pick(type.wall), [w, d] = FURN[kind], a = sz < 0 ? 'n' : 's', b = sx < 0 ? 'w' : 'e';
+      const opt = [a, b].filter(q => side[q] !== 'open'); if (!opt.length) continue;
+      const q = pick(opt), off = S / 2 - t - 0.06 - d / 2, along = S / 2 - 0.5 - w / 2;
+      if (q === 'n' || q === 's') put(kind, cx + sx * along, cz + sz * off, q === 'n' ? 0 : 2);
+      else put(kind, cx + sx * off, cz + sz * along, q === 'w' ? 1 : 3);
+    }
+    if (type.mid.length === 1) put(type.mid[0], cx, cz, rnd() * 2 | 0);
+    else type.mid.forEach((k, i) => put(k, cx + (i ? 1.7 : -1.7), cz, FURN[k][0] > FURN[k][1] ? 1 : 0));
+  }
+
+  // --- cortile e furgone (cassone aperto verso il locale)
+  const tz = D + 7, truck = { x: doorX, z: tz, w: 3.4, d: 5.2 };
+  const zone = { x0: doorX - 1.6, x1: doorX + 1.6, z0: tz - 2.5, z1: tz + 2.4 };
+  const body = [
+    { x0: doorX - 1.9, x1: doorX - 1.7, z0: tz - 2.6, z1: tz + 2.6, h: 2.6 },
+    { x0: doorX + 1.7, x1: doorX + 1.9, z0: tz - 2.6, z1: tz + 2.6, h: 2.6 },
+    { x0: doorX - 1.9, x1: doorX + 1.9, z0: tz + 2.5, z1: tz + 4.9, h: 2.4 }];
+  const yard = { x0: doorX - 11, x1: doorX + 11, z1: D + 15 };
+  const fence = [
+    { x0: yard.x0 - .3, x1: yard.x0, z0: D, z1: yard.z1, h: 2.2 }, { x0: yard.x1, x1: yard.x1 + .3, z0: D, z1: yard.z1, h: 2.2 },
+    { x0: yard.x0, x1: yard.x1, z0: yard.z1, z1: yard.z1 + .3, h: 2.2 },
+    { x0: yard.x0 - .3, x1: 0, z0: D - .3, z1: D, h: 2.2 }, { x0: W, x1: Math.max(W, yard.x1) + .3, z0: D - .3, z1: D, h: 2.2 }].filter(f => f.x1 > f.x0);
+  const colliders = [...walls, ...pillars, ...furniture, ...body, ...fence];
+
+  // --- oggetti: sempre almeno il doppio delle quote
+  const q = quotas(night, players), items = [], nav = new Nav(colliders, { x: doorX, z: D - 1 });
+  const place = (kind) => {
+    const r = ITEMS[kind].r;
+    for (let i = 0; i < 80; i++) {
+      const rm = pick(rooms); if (rm.r === ROWS - 1 && rm.c === fc && kind !== 'boccale') continue;
+      const p = { x: rm.cx + (rnd() - .5) * (S - 1.6), z: rm.cz + (rnd() - .5) * (S - 1.6) };
+      const free = { ...p }; if (resolve(free, r + 0.2, colliders)) continue;
+      const n = nav.pos(nav.cell(p)); if (Math.hypot(n.x - p.x, n.z - p.z) > 1.2) continue; // niente oggetti incastrati
+      if (items.some(o => Math.hypot(o.x - p.x, o.z - p.z) < r + ITEMS[o.kind].r + 0.15)) continue;
+      items.push({ kind, ...p }); return ITEMS[kind];
+    }
+    return null;
+  };
+  let L = 0, M = 0;
+  for (const k of ['fusto', 'cassa', 'cassa']) L += place(k)?.litres || 0;
+  for (let g = 0; g < 200 && L < q.litres * 2.4; g++) L += place(pick(['fusto', 'fusto', 'cassa', 'cassa', 'cassa', 'bottiglia']))?.litres || 0;
+  const loot = ['liquore', 'liquore', 'registratore', 'insegna', 'trofeo', 'gramofono', 'spillatore', 'flipper', 'alambicco'];
+  for (let g = 0; g < 200 && M < q.money * 2.4; g++) M += place(pick(loot))?.value || 0;
+  for (let i = 0; i < 10; i++) place(i % 2 ? 'boccale' : 'bottiglia');
+
+  return { seed, night, venue, name, rooms, walls, pillars, furniture, doors, colliders, items, truck, zone, yard, fence, doorX, quota: q,
+    spawn: [0, 1, 2, 3].map(i => ({ x: doorX + (i - 1.5) * 1.3, z: D + 2.6 })) };
+}
