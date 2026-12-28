@@ -62,17 +62,17 @@ export class Photo {
     c.toBlob((b) => { if (!b || !this.job) return; if (this.url) URL.revokeObjectURL(this.url); this.blob = b; this.url = URL.createObjectURL(b); done(); }, 'image/jpeg', .92);
   }
   frame(x, r, players, l, at) {
-    const y = H - BAND, font = (s, f) => f === BB ? `${s}px ${BB}` : BC.replace('SZ', s), fit = (t, s, f, w) => { do x.font = font(s, f); while (x.measureText(t).width > w && (s -= 2) > 14); return s; };
-    const g = x.createRadialGradient(W / 2, y * .5, y * .45, W / 2, y * .5, W * .62); g.addColorStop(0, 'rgba(4,16,20,0)'); g.addColorStop(1, 'rgba(4,16,20,.6)'); x.fillStyle = g; x.fillRect(0, 0, W, y);
-    // targa: verde bottiglia, filo color schiuma
-    x.fillStyle = '#0d3b33'; x.fillRect(0, y, W, BAND); x.fillStyle = '#fff3d6'; x.fillRect(0, y, W, 8);
-    x.strokeStyle = '#07231e'; x.lineWidth = TOP; x.strokeRect(TOP / 2, TOP / 2, W - TOP, H - TOP); x.strokeStyle = '#fff3d6'; x.lineWidth = 8; x.beginPath(); x.roundRect(TOP, TOP, W - TOP * 2, H - TOP * 2, 26); x.stroke();
-    const [title, sub] = caption(r, players); x.textBaseline = 'alphabetic'; x.textAlign = 'left'; x.fillStyle = '#f6a81c'; fit(title, 82, BB, W - 560); x.fillText(title, 84, y + 118); x.fillStyle = '#fff3d6'; fit(sub, 46, BC, W - 560); x.fillText(sub, 86, y + 182);
-    x.textAlign = 'right'; x.fillStyle = '#f6a81c'; x.font = font(50, BB); x.fillText('Beer', W - 84, y + 96); x.fillText('Bear', W - 84, y + 142); x.fillStyle = '#b9cfba'; x.font = font(32, BC); x.fillText(SOLO ? 'Orsi da trasloco' : location.host, W - 84, y + 190);
+    const y = H - BAND, font = (s, f) => f === BB ? `700 ${s}px ${BB}` : BC.replace('SZ', s), fit = (t, s, f, w) => { do x.font = font(s, f); while (x.measureText(t).width > w && (s -= 2) > 14); return s; };
+    const g = x.createRadialGradient(W / 2, y * .5, y * .45, W / 2, y * .5, W * .62); g.addColorStop(0, 'rgba(5,4,3,0)'); g.addColorStop(1, 'rgba(5,4,3,.6)'); x.fillStyle = g; x.fillRect(0, 0, W, y);
+    // targa: legno scuro, filo color schiuma
+    x.fillStyle = '#14110e'; x.fillRect(0, y, W, BAND); x.fillStyle = '#dcd2bb'; x.fillRect(0, y, W, 8);
+    x.strokeStyle = '#0a0807'; x.lineWidth = TOP; x.strokeRect(TOP / 2, TOP / 2, W - TOP, H - TOP); x.strokeStyle = '#dcd2bb'; x.lineWidth = 8; x.beginPath(); x.roundRect(TOP, TOP, W - TOP * 2, H - TOP * 2, 26); x.stroke();
+    const [title, sub] = caption(r, players); x.textBaseline = 'alphabetic'; x.textAlign = 'left'; x.fillStyle = '#cf9240'; fit(title, 82, BB, W - 560); x.fillText(title, 84, y + 118); x.fillStyle = '#dcd2bb'; fit(sub, 46, BC, W - 560); x.fillText(sub, 86, y + 182);
+    x.textAlign = 'right'; x.fillStyle = '#cf9240'; x.font = font(50, BB); x.fillText('Beer', W - 84, y + 96); x.fillText('Bear', W - 84, y + 142); x.fillStyle = '#a0957f'; x.font = font(32, BC); x.fillText(SOLO ? 'Orsi da trasloco' : location.host, W - 84, y + 190);
     // nomi sotto gli orsi, con il premio
     const gap = l.length > 1 ? Math.min(...at.slice(1).map((v, i) => Math.abs(v - at[i]))) : 460;
     x.textAlign = 'center'; l.forEach((c, i) => { const w = Math.min(440, gap - 10), s = fit(c.name, 44, BB, w - 50), nw = x.measureText(c.name).width; let lw = 0, ls = 32; if (c.line) { ls = fit(c.line, 32, BC, w - 50); lw = x.measureText(c.line).width; } const bw = Math.max(nw, lw) + 48, bh = c.line ? 98 : 64, cx = Math.max(TOP + 16 + bw / 2, Math.min(W - TOP - 16 - bw / 2, at[i])), by = y - bh - 14;
-      x.fillStyle = 'rgba(7,35,30,.9)'; x.beginPath(); x.roundRect(cx - bw / 2, by, bw, bh, 14); x.fill(); x.fillStyle = '#fff3d6'; x.font = font(s, BB); x.fillText(c.name, cx, by + 46); if (c.line) { x.fillStyle = '#ffc75e'; x.font = font(ls, BC); x.fillText(c.line, cx, by + 82); } });
+      x.fillStyle = 'rgba(10,8,7,.88)'; x.beginPath(); x.roundRect(cx - bw / 2, by, bw, bh, 14); x.fill(); x.fillStyle = '#dcd2bb'; x.font = font(s, BB); x.fillText(c.name, cx, by + 46); if (c.line) { x.fillStyle = '#cf9240'; x.font = font(ls, BC); x.fillText(c.line, cx, by + 82); } });
   }
   get file() { return new File([this.blob], 'beer-bear.jpg', { type: 'image/jpeg' }); }
   get canShare() { try { return !!navigator.canShare?.({ files: [new File([''], 'a.jpg', { type: 'image/jpeg' })] }); } catch { return false; } }

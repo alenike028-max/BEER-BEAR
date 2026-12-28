@@ -125,7 +125,7 @@ const jukebox = () => { const f = snap.fx; return f?.k === 'karaoke' && Math.hyp
 function phase(p, was) {
   $('hud').hidden = p !== 'playing'; if (p === 'playing') tune.start(lv.venue); else tune.menu(); ui.view = 'gioca'; ballot(); drawInvite(); social.ping(); if (p !== 'playing') role = null;
   if (p === 'playing') { photo.clear(); $('bigpic').close(); ui.picErr = ''; hud.c = null; me.stam = 1; me.pitch = 0; met.clear(); $('intro').hidden = true; introT = 0; document.documentElement.dataset.mode = mode(); if (role) { $('intro').innerHTML = `<div class="sign">${inp.hint(roleHtml(role))}</div>`; $('intro').hidden = false; introT = 12; snd.play('sting'); } if (!meta.guide) toast(START[mode()]?.() || `${lv.name}: ${lv.quota.litres} litri e ${lv.quota.money} € da portare al furgone.${lv.boss ? ` Prima però va battuto ${K.BOSSES[lv.boss].name}: è nella sala segnata in oro sulla mappa (Tab).` : ''}${lv.mod !== 'niente' ? ' ' + K.MODS[lv.mod].desc : ''}`, 8); lock(); }
-  else { unlock(); setPause(false); keys.clear(); inp.reset(); bigMap = false; if (was === 'playing' && meta.result) { snd.play(p === 'shop' || meta.result.winners?.includes(myId) ? 'win' : 'lose'); gained = 0; acc.won = []; if (meta.guide) return void store.set('guidato', 1); photo.book(meta, foes()); acc.result(meta.result, myId).then(async g => { gained = g; if (acc.won.length) snd.play('coin'); if (meta?.day) await ui.loadDay(); ui.draw(); }); } }
+  else { unlock(); freeSoon(300); freeSoon(1200); setPause(false); keys.clear(); inp.reset(); bigMap = false; if (was === 'playing' && meta.result) { snd.play(p === 'shop' || meta.result.winners?.includes(myId) ? 'win' : 'lose'); gained = 0; acc.won = []; if (meta.guide) return void store.set('guidato', 1); photo.book(meta, foes()); acc.result(meta.result, myId).then(async g => { gained = g; if (acc.won.length) snd.play('coin'); if (meta?.day) await ui.loadDay(); ui.draw(); }); } }
 }
 
 // --------------------------------------------------------------- eventi
@@ -339,12 +339,14 @@ function quit(msg = '') { $('ask').open && $('ask').close('no'); if (voice.on) v
 // --------------------------------------------------------------- comandi
 // Dopo ESC il browser rifiuta di riprendere il mouse per poco più di un secondo, e senza un clic lo rifiuta sempre: si aspetta e si riprova, senza arrendersi.
 let everLocked = false, escT = -9e9, relockT = 0, byMe = false;
+/** La cattura del mouse arriva in ritardo: se intanto la partita è finita, nei menu il mouse va restituito. */
+const freeSoon = (ms) => setTimeout(() => { if (locked && (!playing() || paused || voting())) unlock(); }, ms);
 function unlock() { if (document.pointerLockElement) { byMe = true; document.exitPointerLock?.(); } }
 function lock(click = false) {
   if (inp.mode === 'touch') return fullscreen(); if (locked || free || inp.mode === 'pad') return; clearTimeout(relockT); const left = 1300 - (performance.now() - escT); if (left > 0) { relockT = setTimeout(() => { if (playing() && !paused && !voting()) lock(click); }, left); return; }
   const no = () => { if (click && !everLocked) free = true; }; try { const r = $('view').requestPointerLock?.(); if (r?.catch) r.catch(no); else if (!$('view').requestPointerLock) free = true; } catch { no(); } // in alcuni riquadri il blocco del mouse è vietato: lì si gioca a mouse libero
 }
-document.addEventListener('pointerlockchange', () => { const was = locked; locked = document.pointerLockElement === $('view'); if (locked) everLocked = true; if (was && !locked) { if (!byMe) escT = performance.now(); byMe = false; if (playing() && !voting()) setPause(true); } });
+document.addEventListener('pointerlockchange', () => { const was = locked; locked = document.pointerLockElement === $('view'); if (locked) { everLocked = true; freeSoon(2500); } if (was && !locked) { if (!byMe) escT = performance.now(); byMe = false; if (playing() && !voting()) setPause(true); } });
 let edge = 0, drag = 0, heroYaw = 0;
 addEventListener('mousemove', (e) => { if (!playing() || paused || voting() || inp.mode !== 'mouse' || (!locked && !free)) return; const s = .0023 * opt.sens; me.yaw -= clamp(e.movementX, -90, 90) * s; me.pitch = clamp(me.pitch - e.movementY * s, -1.45, 1.45); const f = e.clientX / innerWidth; edge = free ? (f < .1 ? 1 : f > .9 ? -1 : 0) : 0; });
 addEventListener('pointerdown', (e) => { if (!playing() && !e.target.closest('#panel,#top,#dock')) drag = 1; }); addEventListener('pointerup', () => { drag = 0; }); addEventListener('pointermove', (e) => { if (drag) heroYaw += e.movementX * .01; });
