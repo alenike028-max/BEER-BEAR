@@ -14,7 +14,13 @@ create table if not exists signals (ticket text primary key, code text not null 
 create index if not exists signals_code on signals(code);`;
 let ready = null;
 /** Vercel può mettere un prefisso davanti al nome della variabile (es. STORAGE_DATABASE_URL): si accetta anche quello. */
-export const findUrl = (env) => env.DATABASE_URL || env.POSTGRES_URL || env[Object.keys(env).sort().find(k => /_(DATABASE|POSTGRES)_URL$/.test(k) && /^postgres(ql)?:\/\//.test(env[k]))];
+const isPg = (v) => /^\s*["']?postgres(ql)?:\/\//.test(v || ''), clean = (v) => v.trim().replace(/^["']|["']$/g, '');
+export function findUrl(env) {
+  const keys = Object.keys(env).filter(k => /(DATABASE|POSTGRES|NEON|PG)/i.test(k) && isPg(env[k])), rank = (k) => ['DATABASE_URL', 'POSTGRES_URL'].indexOf(k) + 1 || (/(DATABASE|POSTGRES)_URL$/.test(k) ? 3 : 4);
+  const k = keys.sort((a, b) => rank(a) - rank(b) || (a < b ? -1 : 1))[0]; return k && clean(env[k]);
+}
+/** Perché il database manca, senza rivelare nomi né valori: 'assente' (nessuna variabile), 'vuota' o 'formato' (non è un indirizzo Postgres). */
+export function whyNoDb(env) { const l = Object.keys(env).filter(k => /(DATABASE|POSTGRES)\w*URL/i.test(k)); return !l.length ? 'assente' : l.every(k => !env[k]?.trim()) ? 'vuota' : 'formato'; }
 const url = () => findUrl(process.env);
 export const hasDb = () => !!url() || process.env.DEV_DB === '1';
 export function db() {

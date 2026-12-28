@@ -55,3 +55,8 @@ test('la variabile del database si trova anche con un prefisso', async () => {
   assert.equal(findUrl({ STORAGE_DATABASE_URL: 'postgres://a' }), 'postgres://a'); assert.equal(findUrl({ DATABASE_URL: 'postgres://b', X_POSTGRES_URL: 'postgres://a' }), 'postgres://b');
   assert.equal(findUrl({ ALTRO_DATABASE_URL: 'mysql://x', PATH: '/bin' }), undefined);
 });
+
+test('la diagnosi del database distingue assente, vuota e formato sbagliato', async () => {
+  const { whyNoDb, findUrl } = await import('../src/api/db.js'); assert.equal(whyNoDb({ PATH: 'x' }), 'assente'); assert.equal(whyNoDb({ DATABASE_URL: '' }), 'vuota'); assert.equal(whyNoDb({ DATABASE_URL: 'https://x' }), 'formato');
+  assert.equal(findUrl({ DATABASE_URL: ' "postgresql://a" ' }), 'postgresql://a'); assert.equal(findUrl({ POSTGRES_PRISMA_URL: 'postgres://p' }), 'postgres://p');
+});

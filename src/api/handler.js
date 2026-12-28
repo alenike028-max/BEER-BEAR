@@ -1,6 +1,6 @@
 import { createHash, randomBytes, scrypt as scryptCb, timingSafeEqual } from 'node:crypto';
 import { promisify } from 'node:util';
-import { db, hasDb } from './db.js';
+import { db, hasDb, whyNoDb } from './db.js';
 import { cleanLook, levelOf } from '../shared/looks.js';
 
 const scrypt = promisify(scryptCb), DAYS = 60;
@@ -50,7 +50,7 @@ async function roomOf(q, code, key) {
 function iceServers() { try { const l = JSON.parse(process.env.ICE_SERVERS || ''); if (Array.isArray(l)) return l; } catch { /* non impostato */ } return [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun.cloudflare.com:3478'] }]; }
 
 const routes = {
-  'GET config': async (req) => ({ accounts: hasDb(), mode: req.ws ? 'ws' : process.env.GAME_SERVER ? 'ws' : hasDb() ? 'p2p' : 'off', server: process.env.GAME_SERVER || null, ice: iceServers() }),
+  'GET config': async (req) => ({ accounts: hasDb(), ...(hasDb() ? {} : { db: whyNoDb(process.env), ambiente: process.env.VERCEL_ENV || 'locale' }), mode: req.ws ? 'ws' : process.env.GAME_SERVER ? 'ws' : hasDb() ? 'p2p' : 'off', server: process.env.GAME_SERVER || null, ice: iceServers() }),
   'GET me': async (req, q) => { const u = await me(q, req, false); return { user: u ? pub(u) : null }; },
   'POST signup': async (req, q) => {
     const name = cleanName(req.body.name); need(okName(name), 400, 'Il nome deve avere da 3 a 14 lettere o numeri, senza spazi.');
