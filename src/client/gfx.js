@@ -38,7 +38,8 @@ const FINAL = {
     a+=(h(vUv*917.+fract(t))-.5)*(.032-.02*smoothstep(.0,.6,l));
     gl_FragColor=vec4(a,1.);}`,
 };
-export const QUALITY = { bassa: { pr: 1, lights: 3, shells: 6, bloom: false, aa: 0, shadow: 512, lamp: 0, moon: 0, ao: 0 }, media: { pr: 1.25, lights: 4, shells: 10, bloom: true, aa: 2, shadow: 1024, lamp: 512, moon: 1024, ao: 8 }, alta: { pr: 1.75, lights: 6, shells: 15, bloom: true, aa: 4, shadow: 2048, lamp: 1024, moon: 2048, ao: 14 } };
+// px: quanti pixel al massimo. Su uno schermo grande è questo che decide la fluidità.
+export const QUALITY = { minima: { pr: 1, px: 23e4, lite: 2, lights: 2, shells: 4, bloom: false, aa: 0, shadow: 0, lamp: 0, moon: 0, ao: 0 }, bassa: { pr: 1, px: 6e5, lite: 1, lights: 3, shells: 6, bloom: false, aa: 0, shadow: 512, lamp: 0, moon: 0, ao: 0 }, media: { pr: 1.25, px: 13e5, lights: 4, shells: 10, bloom: true, aa: 2, shadow: 1024, lamp: 512, moon: 1024, ao: 8 }, alta: { pr: 1.75, px: 28e5, lights: 6, shells: 15, bloom: true, aa: 4, shadow: 2048, lamp: 1024, moon: 2048, ao: 14 } };
 
 const VS = 'varying vec2 vUv;void main(){vUv=uv;gl_Position=vec4(position.xy,0.,1.);}';
 const full = (fragmentShader, uniforms, defines = {}) => new THREE.ShaderMaterial({ vertexShader: VS, fragmentShader, uniforms, defines, depthTest: false, depthWrite: false });
@@ -68,30 +69,32 @@ class ScenePass extends Pass {
   dispose() { this.rt.depthTexture.dispose(); this.rt.dispose(); this.a.dispose(); this.b.dispose(); this.ao.dispose(); this.blur.dispose(); this.mix.dispose(); this.fsq.dispose(); }
 }
 
-export function makeGfx(canvas, quality) {
-  let q = QUALITY[quality], scale = 1; const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
+const NONE = () => {}, PLAIN = () => 'liscio';
+export function makeGfx(canvas, pick) {
+  let quality;
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.32; renderer.debug.checkShaderErrors = !!window.BB_DEBUG;
+  const card = gpu(renderer); let q = QUALITY[quality = pick(card)], scale = 1;
   const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(74, 1, .05, 220); scene.fog = new THREE.Fog('#070808', 3, 34); scene.background = new THREE.Color('#040506'); scene.add(cam);
-  const pm = new THREE.PMREMGenerator(renderer); scene.environment = pm.fromScene(new RoomEnvironment(), .04).texture; scene.environmentIntensity = .15; pm.dispose();
+  const pm = new THREE.PMREMGenerator(renderer); const sky = pm.fromScene(new RoomEnvironment(), .04).texture; scene.environmentIntensity = .15; pm.dispose();
   let comp = null; const fin = new ShaderPass(FINAL);
-  const resize = () => { const w = innerWidth, h = innerHeight; renderer.setPixelRatio(Math.min(devicePixelRatio, q.pr) * scale); renderer.setSize(w, h, false); comp.setPixelRatio(renderer.getPixelRatio()); comp.setSize(w, h); cam.aspect = w / h; cam.updateProjectionMatrix(); fin.uniforms.asp.value = w / h; const p = renderer.getPixelRatio(); fin.uniforms.px.value.set(1 / (w * p), 1 / (h * p)); };
+  const resize = () => { const w = innerWidth, h = innerHeight; renderer.setPixelRatio(Math.min(devicePixelRatio, q.pr, Math.sqrt(q.px / Math.max(1, w * h))) * scale); renderer.setSize(w, h, false); comp.setPixelRatio(renderer.getPixelRatio()); comp.setSize(w, h); cam.aspect = w / h; cam.updateProjectionMatrix(); fin.uniforms.asp.value = w / h; const p = renderer.getPixelRatio(); fin.uniforms.px.value.set(1 / (w * p), 1 / (h * p)); };
   const build = () => {
-    furQuality.shells = q.shells; if (comp) { for (const p of comp.passes) if (p !== fin) p.dispose?.(); comp.dispose(); }
+    furQuality.shells = q.shells; scene.environment = q.lite ? null : sky; if (comp) { for (const p of comp.passes) if (p !== fin) p.dispose?.(); comp.dispose(); }
     comp = new EffectComposer(renderer, new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: q.ao ? 0 : q.aa })); comp.addPass(q.ao ? new ScenePass(scene, cam, q) : new RenderPass(scene, cam));
     if (q.bloom) comp.addPass(new UnrealBloomPass(new THREE.Vector2(4, 4), .3, .55, 1.3)); comp.addPass(new OutputPass()); comp.addPass(fin); resize();
   };
   addEventListener('resize', resize); build();
-  return { renderer, scene, cam, post: fin.uniforms, render: () => comp.render(), resize, set(name) { q = QUALITY[name]; scale = 1; build(); }, get scale() { return scale; }, setScale(k) { if (Math.abs(k - scale) < .01) return; scale = k; resize(); } };
+  /** Nelle grafiche leggere i materiali perdono riflessi e, in Minima, anche i rilievi. Vale pure per chi arriva dopo. */
+  const full = new WeakMap(), lighten = (root = scene) => { const L = q.lite || 0; root.traverse(o => { if (!o.isMesh) return; for (const m of Array.isArray(o.material) ? o.material : [o.material]) {
+    if ((full.get(m)?.lite || 0) === L || !(m.isMeshStandardMaterial || m.isMeshLambertMaterial)) continue; if (!full.has(m)) full.set(m, { n: m.normalMap, r: m.roughnessMap, e: m.metalnessMap, a: m.aoMap, k: m.metalness }); const f = full.get(m); f.lite = L;
+    if (m.userData.det) { f.b ||= [m.onBeforeCompile, m.customProgramCacheKey]; m.onBeforeCompile = L > 1 ? NONE : f.b[0]; m.customProgramCacheKey = L > 1 ? PLAIN : f.b[1]; } m.defines = { ...m.defines }; if (L) m.defines.LITE = 1; else delete m.defines.LITE; if (m.isMeshStandardMaterial) { const s = L > 1; m.normalMap = s ? null : f.n; m.roughnessMap = s ? null : f.r; m.metalnessMap = s ? null : f.e; m.aoMap = s ? null : f.a; m.metalness = s && f.e ? 0 : L ? f.k * .35 : f.k; } m.needsUpdate = true;
+  } }); };
+  return { renderer, scene, cam, lighten, card, quality, post: fin.uniforms, render: () => comp.render(), resize, set(name) { q = QUALITY[name]; scale = 1; build(); }, get scale() { return scale; }, setScale(k) { if (Math.abs(k - scale) < .01) return; scale = k; resize(); } };
 }
-const idle = () => new Promise(r => setTimeout(() => (window.requestIdleCallback || setTimeout)(r, window.requestIdleCallback ? { timeout: 1500 } : 60), 250));
-/** Ritratti dei mostri per le schede: uno alla volta, nei momenti liberi, così il menu non si blocca. */
-export async function portraits(make, kinds, out) {
-  let r;
-  try {
-    r = new THREE.WebGLRenderer({ alpha: true, antialias: true, preserveDrawingBuffer: true }); r.setSize(300, 300, false); r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = 1.05; r.debug.checkShaderErrors = false;
-    const s = new THREE.Scene(), c = new THREE.PerspectiveCamera(30, 1, .1, 20); s.add(new THREE.HemisphereLight('#8a98a8', '#2a1c12', .35)); const k = new THREE.DirectionalLight('#ffcf98', 3.4); k.position.set(2, 3, -4); const b = new THREE.DirectionalLight('#8fb0c4', 2.2); b.position.set(-3, 2, 3); s.add(k, b);
-    const V = { mastro: [1.75, 3.5, { mv: 0, h: 1, w: 0 }], gnomo: [1.05, 3.1, { mv: 1, h: 1 }], procione: [.95, 3, { mv: 0 }], mimo: [.72, 2.6, { mv: 1, h: 1 }], buttafuori: [1.7, 3.6, { mv: 0, h: 1 }], ...Object.fromEntries(['re', 'capitano', 'dj'].map(k => [k, [1.95, 4.3, { mv: 0, b: { a: '' } }]])) };
-    for (const n of kinds) { await idle(); const m = make(n), [y, d, st] = V[n]; s.add(m.root); for (let i = 0; i < 40; i++) m.update(.03, st, 1 + i * .03); m.root.rotation.y = .35; c.position.set(0, y + .1, -d); c.lookAt(0, y - .08, 0); r.render(s, c); out[n] = r.domElement.toDataURL('image/png'); s.remove(m.root); }
-  } catch { /* senza ritratti le schede restano leggibili */ }
-  r?.dispose(); r?.forceContextLoss(); return out;
+/** Che scheda video usa il browser. `soft`: nessuna, disegna il processore. `weak`: integrata o da telefono. */
+function gpu(r) {
+  let n = ''; try { const g = r.getContext(), e = g.getExtension('WEBGL_debug_renderer_info'); n = String(g.getParameter(e ? e.UNMASKED_RENDERER_WEBGL : g.RENDERER)); } catch { /* resta sconosciuta */ }
+  const name = (n.match(/ANGLE \([^,]*, ([^,]*?)(?: Direct3D| \(0x|,|\))/)?.[1] || n).trim();
+  return { name, soft: /swiftshader|llvmpipe|softpipe|basic render|software/i.test(n), weak: /intel(?!.*\barc\b)|\buhd\b|iris|radeon(\(tm\)|™)? (graphics|vega \d+ graphics|r[2-7] graphics)|vega \d+ (mobile|graphics)|mali|adreno|powervr/i.test(n) };
 }

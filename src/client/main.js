@@ -7,13 +7,14 @@ import { reach, facing, nearCart } from '../shared/reach.js';
 import { EVENTS } from '../shared/chaos.js';
 import { BREWS } from '../shared/brews.js';
 import { XRay } from './xray.js';
-import { Patrons, say } from './patrons.js';
+import { Patrons, makeGuest, say } from './patrons.js';
 import { Photo } from './photo.js';
 import { GUESTS } from '../shared/guests.js';
 import { Surprise } from './surprise.js';
 import { BossFx } from './bosses.js';
 import { find, EMOTES, BEAR } from '../shared/looks.js';
-import { makeGfx, portraits, QUALITY } from './gfx.js';
+import { makeGfx, QUALITY } from './gfx.js';
+import { FACES } from './faces.js';
 import { buildLevel } from './scene.js';
 import { ready as models } from './models.js';
 import { ready as bodies } from './bodies.js';
@@ -41,10 +42,12 @@ import { connectLocal, connectServer, hostPeer, joinPeer } from './net.js';
 
 const $ = (id) => document.getElementById(id), D = K.D, { ITEMS, fwd } = K;
 const lerpA = (a, b, k) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * k, clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-const opt = { q: QUALITY[store.get('q')] ? store.get('q') : matchMedia('(hover: none) and (pointer: coarse)').matches ? 'bassa' : 'media', sens: clamp(Number(store.get('sens')) || 1, .3, 2.5), calm: store.get('calm') ? store.get('calm') === '1' : matchMedia('(prefers-reduced-motion: reduce)').matches };
+const opt = { q: 'media', sens: clamp(Number(store.get('sens')) || 1, .3, 2.5), calm: store.get('calm') ? store.get('calm') === '1' : matchMedia('(prefers-reduced-motion: reduce)').matches };
 
 // --------------------------------------------------------------- scena
-const gfx = makeGfx($('view'), opt.q), { renderer, scene, cam, post, render, resize, set: setQ } = gfx;
+const STEPS = Object.keys(QUALITY);
+/** La grafica di partenza dipende dalla scheda video. Se l'hai scelta tu nelle Opzioni, resta la tua. */
+const gfx = makeGfx($('view'), (card) => { const old = store.get('q'), best = card.soft ? 'minima' : card.weak || matchMedia('(hover: none) and (pointer: coarse)').matches ? 'bassa' : 'media'; return opt.q = QUALITY[old] ? store.get('qm') === '1' ? old : STEPS[Math.min(STEPS.indexOf(old), STEPS.indexOf(best))] : best; }), { renderer, scene, cam, post, render, resize, set: setQ } = gfx;
 const hemi = new THREE.HemisphereLight('#76899a', '#1c1814', .24); scene.add(hemi);
 const spot = (int, shadow, size) => { const l = new THREE.SpotLight('#fff1da', int, 34, .56, .6, 1.05); l.castShadow = shadow; if (shadow) { l.shadow.mapSize.set(size, size); l.shadow.bias = -.0005; l.shadow.normalBias = .03; l.shadow.camera.near = .25; l.shadow.radius = 3; } scene.add(l, l.target); return l; };
 /** Il fascio di una torcia vera: centro caldo, anelli e bordo irregolare. */
@@ -53,13 +56,13 @@ const torch = spot(12, true, 512), others = [spot(0), spot(0), spot(0)];
 // la lampada più vicina e la luna fanno ombra: danno peso a mobili, orsi e furgone
 const over = spot(0, true, 512); over.angle = 1.15; over.penumbra = .9; over.distance = 12; over.shadow.autoUpdate = false;
 const moon = new THREE.DirectionalLight('#9dbcff', 0); moon.castShadow = true; moon.shadow.autoUpdate = false; moon.shadow.bias = -.0006; moon.shadow.normalBias = .05; moon.shadow.radius = 4; Object.assign(moon.shadow.camera, { left: -15, right: 15, top: 15, bottom: -15, near: 1, far: 60 }); scene.add(moon, moon.target);
-function lights() { const Q = QUALITY[opt.q]; for (const [l, n] of [[torch, Q.shadow], [over, Q.lamp || 512], [moon, Q.moon || 512]]) if (l.shadow.mapSize.x !== n) { l.shadow.mapSize.set(n, n); l.shadow.map?.dispose(); l.shadow.map = null; l.shadow.needsUpdate = true; } over.visible = !!Q.lamp; rim.visible = opt.q !== 'bassa'; lamps.forEach((l, i) => { l.visible = i < Q.lights; if (!l.visible) { l.intensity = 0; l.userData.r = null; } }); over.castShadow = !!Q.lamp; moon.castShadow = !!Q.moon; }
+function lights() { const Q = QUALITY[opt.q]; for (const [l, n] of [[torch, Q.shadow || 512], [over, Q.lamp || 512], [moon, Q.moon || 512]]) if (l.shadow.mapSize.x !== n) { l.shadow.mapSize.set(n, n); l.shadow.map?.dispose(); l.shadow.map = null; l.shadow.needsUpdate = true; } over.visible = !!Q.lamp; rim.visible = !Q.lite; torch.castShadow = !!Q.shadow; yardL[1].visible = !Q.lite; yardL[0].intensity = Q.lite ? 40 : 26; if (glows[1]) glows[1].visible = !Q.lite; lamps.forEach((l, i) => { l.visible = i < Q.lights; if (!l.visible) { l.intensity = 0; l.userData.r = null; } }); over.castShadow = !!Q.lamp; moon.castShadow = !!Q.moon; }
 torch.map = cookie;
 const lamps = Array.from({ length: 6 }, () => { const l = new THREE.PointLight('#fff', 0, 13, 1); scene.add(l); return l; });
 const yardL = [-1, 1].map(() => { const l = new THREE.PointLight('#ffb266', 26, 22, 1.5); scene.add(l); return l; });
 const rim = new THREE.DirectionalLight('#7f97a8', .1); rim.position.set(12, 20, 16); scene.add(rim);
-lights();
 const glows = [0, 1].map(() => { const l = new THREE.PointLight('#fff4c8', 0, 20, 1); scene.add(l); return l; });
+lights();
 const fx = new Fx(scene), snd = new Sound(), puds = new Puddles(scene), map = new MapView(), surprise = new Surprise(scene), bossFx = new BossFx(scene), ringFx = new RingFx(scene), patrons = new Patrons(scene), photo = new Photo({ renderer, scene, torch, resize, done: () => ui.draw() });
 // luccichio sugli oggetti da prendere: ambra la birra, verde acqua i valori
 const GN = 200, gp = new Float32Array(GN * 3), gc = new Float32Array(GN * 4), gg = new THREE.BufferGeometry(); gg.setAttribute('position', new THREE.BufferAttribute(gp, 3)); gg.setAttribute('aC', new THREE.BufferAttribute(gc, 4));
@@ -77,7 +80,7 @@ function dressMe() {
 
 // --------------------------------------------------------------- stato
 let conn = null, myId = null, meta = null, lv = null, built = null, snap = null, t = 0, gained = 0, target = null, bigMap = false, third = 0;
-snd.light = opt.q === 'bassa'; snd.wall = (x, z) => playing() && !seesMe(x, z);
+snd.light = !!QUALITY[opt.q].lite; snd.wall = (x, z) => playing() && !seesMe(x, z);
 const held = new Held(), items = new Map(), bears = new Map(), marks = []; let mons = [];
 const me = { x: 0, z: 0, vx: 0, vz: 0, ix: 0, iz: 0, yaw: 0, pitch: 0, stam: 1, winded: false, step: 0, roll: 0, eye: 1.5, shake: 0, hurt: 0, sip: 0, lunge: 0, noise: 0, speed: 0, emote: 0 };
 let role = null, sabo = 0, saboMax = 1, relock = 0; const mode = () => meta?.mode || 'notte', voting = () => !!snap?.vo && playing(), teamOf = (id) => mode() === 'duello' ? meta.players.find(p => p.id === id)?.team ?? 0 : 0;
@@ -88,8 +91,8 @@ const voice = new Voice((w) => { if (playing()) act({ t: 'spell', id: w }); }, (
 
 function setLevel(seed, night, crew, how, quota) {
   built?.dispose(); lv = generateLevel(seed, night, crew, how); if (quota) lv.quota = quota; built = buildLevel(lv); scene.add(built.root); map.reset(lv); map.edge = built.edge; built.truck.screen(0, lv.quota.litres, 0, lv.quota.money);
-  yardL.forEach((l, i) => l.position.set(lv.doorX + (i ? 6.3 : -6.3), 4.2, D + 4)); lamps.forEach(l => { l.color.copy(built.color); l.intensity = 0; l.userData.r = null; }); over.color.copy(built.color); moon.position.set(lv.doorX + 13, 17, D + 32); moon.target.position.set(lv.doorX, 0, D + 4); moon.shadow.needsUpdate = true; rim.target.position.set(lv.doorX, 0, D); scene.add(rim.target);
-  for (const it of items.values()) it.obj.removeFromParent(); items.clear(); for (const m of mons) { m.root.removeFromParent(); } mons = []; trail.length = 0; bossFx.clear(); patrons.seen.clear();
+  yardL.forEach((l, i) => l.position.set(lv.doorX + (i ? 6.3 : QUALITY[opt.q].lite ? -2 : -6.3), 4.2, D + 4)); lamps.forEach(l => { l.color.copy(built.color); l.intensity = 0; l.userData.r = null; }); over.color.copy(built.color); moon.position.set(lv.doorX + 13, 17, D + 32); moon.target.position.set(lv.doorX, 0, D + 4); moon.shadow.needsUpdate = true; rim.target.position.set(lv.doorX, 0, D); scene.add(rim.target);
+  for (const it of items.values()) it.obj.removeFromParent(); items.clear(); for (const m of mons) { m.root.removeFromParent(); } mons = []; trail.length = 0; bossFx.clear(); patrons.seen.clear(); prep();
 }
 /** I modelli veri arrivano mentre il menu è già aperto: si rifà la stanza senza toccare la partita. */
 models.then((ok) => { if (!ok || !lv) return; const old = built; built = buildLevel(lv); scene.add(built.root); map.edge = built.edge; old.dispose(); for (const it of items.values()) { const o = it.obj; it.obj = itemModel(it.kind, it.tint); it.obj.position.copy(o.position); it.obj.rotation.copy(o.rotation); scene.add(it.obj); o.removeFromParent(); scene.add(it.sh); it.obj.addEventListener('removed', () => it.sh.removeFromParent()); } });
@@ -125,7 +128,8 @@ const jukebox = () => { const f = snap.fx; return f?.k === 'karaoke' && Math.hyp
 function phase(p, was) {
   $('hud').hidden = p !== 'playing'; if (p === 'playing') tune.start(lv.venue); else tune.menu(); ui.view = 'gioca'; ballot(); drawInvite(); social.ping(); if (p !== 'playing') role = null;
   if (p === 'playing') { photo.clear(); $('bigpic').close(); ui.picErr = ''; hud.c = null; me.stam = 1; me.pitch = 0; met.clear(); $('intro').hidden = true; introT = 0; document.documentElement.dataset.mode = mode(); if (role) { $('intro').innerHTML = `<div class="sign">${inp.hint(roleHtml(role))}</div>`; $('intro').hidden = false; introT = 12; snd.play('sting'); } if (!meta.guide) toast(START[mode()]?.() || `${lv.name}: ${lv.quota.litres} litri e ${lv.quota.money} € da portare al furgone.${lv.boss ? ` Prima però va battuto ${K.BOSSES[lv.boss].name}: è nella sala segnata in oro sulla mappa (Tab).` : ''}${lv.mod !== 'niente' ? ' ' + K.MODS[lv.mod].desc : ''}`, 8); lock(); }
-  else { unlock(); freeSoon(300); freeSoon(1200); setPause(false); keys.clear(); inp.reset(); bigMap = false; if (was === 'playing' && meta.result) { snd.play(p === 'shop' || meta.result.winners?.includes(myId) ? 'win' : 'lose'); gained = 0; acc.won = []; if (meta.guide) return void store.set('guidato', 1); photo.book(meta, foes()); acc.result(meta.result, myId).then(async g => { gained = g; if (acc.won.length) snd.play('coin'); if (meta?.day) await ui.loadDay(); ui.draw(); }); } }
+  document.documentElement.toggleAttribute('data-play', p === 'playing');
+  if (p !== 'playing') { unlock(); freeSoon(300); freeSoon(1200); setPause(false); keys.clear(); inp.reset(); bigMap = false; if (was === 'playing' && meta.result) { snd.play(p === 'shop' || meta.result.winners?.includes(myId) ? 'win' : 'lose'); gained = 0; acc.won = []; if (meta.guide) return void store.set('guidato', 1); photo.book(meta, foes()); acc.result(meta.result, myId).then(async g => { gained = g; if (acc.won.length) snd.play('coin'); if (meta?.day) await ui.loadDay(); ui.draw(); }); } }
 }
 
 // --------------------------------------------------------------- eventi
@@ -273,7 +277,7 @@ let introT = 0; function introduce(dt) { // la prima volta che ne incontri uno, 
 const lesson = new Lesson(null), inp = lesson.inp = new Input({ press: (c) => press(c), release: (c) => release(c), playing, voting, paused: () => paused || voting(), sens: () => opt.sens, look: (dx, dy) => { me.yaw -= dx; me.pitch = clamp(me.pitch - dy, -1.45, 1.45); }, back: () => back(), changed: () => { prompt.s = null; if (inp.mode !== 'mouse') edge = 0; if (paused) panels.draw(); else if (!playing() && ui.view === 'guida') ui.draw(); } });
 let camp = 0; const social = new Social({ where: () => ({ code: conn && !conn.solo ? meta?.code || null : null, playing: playing() }), changed: () => { drawInvite(); if (!playing() && ['amici', 'gioca'].includes(ui.view)) ui.draw(); else ui.dot(); }, invited: (i) => { snd.play('coin'); if (playing()) toast(`${i.name} ti invita in squadra. Trovi l'invito nel menu.`, 5); } });
 const framed = SOLO && window.self !== window.top; $('mic').hidden = framed; // nei riquadri incorporati il microfono è vietato
-const panels = new Panels({ opt, snd, tune, voice, chat, inp, framed, meta: () => meta, me: () => myId, nameOf: (id) => nameOf(id), colorOf: (id) => colorOf(id) });
+const panels = new Panels({ gfx, get perf() { return perf; }, opt, snd, tune, voice, chat, inp, framed, meta: () => meta, me: () => myId, nameOf: (id) => nameOf(id), colorOf: (id) => colorOf(id) });
 const settings = () => panels.settings(), refresh = () => { ui.draw(); if (paused) panels.draw(); };
 const ui = new UI({ social, hint: (s) => inp.hint(s), mode: () => inp.mode,
   click: () => { snd.start(); snd.play('tap'); }, state: () => meta && conn ? { ...meta, lv, me: myId, solo: meta.code === 'SOLO', p2p: acc.cfg.mode === 'p2p', gained, won: acc.won, photo: photo.job && { url: photo.url, can: photo.canShare, framed }, canOpen: 'open' in conn, open: conn.open } : null, invite: new URLSearchParams(location.search).get('squadra')?.replace(/[^a-z]/gi, '').slice(0, 4).toUpperCase() || '',
@@ -302,7 +306,7 @@ async function mic() { panels.note = await voice.toggleMic(); if (!panels.note) 
 async function ready() { if (framed || voice.on || store.get('micro') !== '1') return; try { if ((await navigator.permissions.query({ name: 'microphone' })).state === 'granted' && conn && !conn.solo && !voice.on) { await voice.toggleMic(); refresh(); } } catch { /* il browser non lo dice: si accende a mano */ } }
 async function setOpt(v) {
   const [k, x] = v.split(/:(.*)/s); panels.note = '';
-  if (k === 'eco') { panels.note = ''; snd.start(); voice.echo(); return refresh(); } if (k === 'mic') return mic(); if (k === 'tab') panels.tab = x; if (k === 'q') quality(x); if (k === 'full') { if (document.fullscreenElement) await document.exitFullscreen(); else await wide(); }
+  if (k === 'eco') { panels.note = ''; snd.start(); voice.echo(); return refresh(); } if (k === 'mic') return mic(); if (k === 'tab') panels.tab = x; if (k === 'q') { store.set('qm', '1'); quality(x); } if (k === 'full') { if (document.fullscreenElement) await document.exitFullscreen(); else await wide(); }
   if (k === 'calm') { opt.calm = !opt.calm; store.set('calm', opt.calm ? 1 : 0); } if (k === 'ptt') { voice.setPtt(!voice.ptt); store.set('ptt', voice.ptt ? 1 : 0); }
   if (k === 'voci') { chat.toggle(); store.set('voci', chat.on ? 1 : 0); } if (k === 'zitto') chat.mute(x); if (k === 'words') panels.note = voice.toggleWords(); refresh();
 }
@@ -311,7 +315,7 @@ function slide(k, v) {
   if (k === 'dev') { store.set('dev', v); voice.use(v).then(m => { panels.note = m; refresh(); }); } if (k.startsWith('pal:')) { const id = k.slice(4); chat.muted.delete(id); chat.gain.set(id, n); }
 }
 /** Cambio di qualità a gioco aperto: si rifanno luci, effetti e pelo. */
-function quality(q) { if (q === opt.q || !QUALITY[q]) return; opt.q = q; store.set('q', q); setQ(q); lights(); dressMe(); reborn(); }
+function quality(q) { if (q === opt.q || !QUALITY[q]) return; opt.q = q; store.set('q', q); setQ(q); lights(); dressMe(); reborn(); prep(); }
 const wide = () => document.documentElement.requestFullscreen?.({ navigationUI: 'hide' }).then(() => navigator.keyboard?.lock?.(['Escape'])).catch(() => { panels.note = 'Qui lo schermo intero non è permesso.'; }); document.addEventListener('fullscreenchange', refresh);
 let pauseT = 0; function setPause(v) { v = v && playing() && !voting(); if (v === paused) return; paused = v; pauseT = performance.now(); $('pause').hidden = !paused; if (conn?.solo) conn.paused = paused; if (paused) { keys.clear(); inp.reset(); voice.hold(false); unlock(); panels.open(); } }
 const resume = () => { setPause(false); lock(true); };
@@ -462,12 +466,20 @@ function menace() { const gr = mine()?.gr; if (gr && HELP[gr[0]]) return `${HELP
 const xray = new XRay(), GLINT = Object.fromEntries(Object.entries(BREWS).map(([k, w]) => [k, new THREE.Color(w.color).toArray()]));
 /** Prima di disegnare: via le stanze dietro i muri, e chi ci sta dentro. Con i Raggi X restano oggetti e mostri. */
 const tiny = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType });
-let warm = null, warmed = 0; // a ogni locale nuovo: un'immagine con tutto acceso, così nessuna stanza dà uno scatto la prima volta che la si vede
+/** Prepara i programmi della scheda video mentre il menu resta vivo: senza, il primo disegno bloccherebbe lo schermo e ogni mostro nuovo darebbe uno scatto. */
+let shown = false, settled = false, prepN = 0, box = null;
+async function prep() {
+  if (!settled) return; const n = ++prepN, wait = (ms) => new Promise(r => setTimeout(r, ms)), make = (root) => { gfx.lighten(root); renderer.setRenderTarget(tiny); try { return renderer.compileAsync(root, cam, scene); } catch (e) { console.warn('preparazione', e); } finally { renderer.setRenderTarget(null); } };
+  shown = false; $('wait').hidden = false; await Promise.race([make(scene), wait(playing() ? 8000 : 40000)]); if (n !== prepN) return;
+  shown = true; $('wait').hidden = true; perf.t = perf.n = 0; perf.skip = 1.5; if (box?.q === opt.q) return;
+  // il resto si prepara di nascosto, un pezzo alla volta: mostri, clienti e oggetti che ancora non si vedono
+  const q = opt.q, all = [...Object.keys(FOES).map(k => () => makeMonster(k).root), ...Object.keys(GUESTS).map(k => () => makeGuest(k).root), ...Object.keys(ITEMS).map(k => () => itemModel(k, '#ffffff'))]; box = { q };
+  for (const f of all) { await wait(30); if (opt.q !== q) return; await Promise.race([make(f()), wait(6000)]); }
+}
+/** Una torcia per ogni compagno. Cambiare il numero di luci rifà i programmi: in partita possono solo aumentare. */
+function crewLights() { const n = Math.min(3, (meta?.players.length || 1) - 1), now = others.filter(l => l.visible).length; if (n === now || n < now && playing()) return; others.forEach((l, i) => { l.visible = i < n; }); prep(); }
+/** Prima di disegnare: via le stanze dietro i muri, e chi ci sta dentro. Con i Raggi X restano oggetti e mostri. */
 function cull(live) {
-  const w = live ? 2 : 1; if (warm !== built || w > warmed) { // due volte: appena c'è il locale, e quando ci sono anche mostri, clienti e oggetti
-    warm = built; warmed = w; built.look(0, 0, 0, true); const cut = [], off = []; scene.traverse(o => { if (o.isLight) return; if (o.frustumCulled) { o.frustumCulled = false; cut.push(o); } if (!o.visible) { o.visible = true; off.push(o); } });
-    renderer.setRenderTarget(tiny); renderer.render(scene, cam); renderer.setRenderTarget(null); cut.forEach(o => { o.frustumCulled = true; }); off.forEach(o => { o.visible = false; });
-  }
   built.look(cam.position.x, cam.position.z, cam.position.z > D ? 40 : 31); if (!live || brewOf() === 'raggi') return;
   const v = cam.getWorldDirection(lookV), far = (o) => { const x = o.position.x, z = o.position.z, dx = x - cam.position.x, dz = z - cam.position.z; return !built.sees(x, z) || dx * dx + dz * dz > 25 && dx * v.x + dz * v.z < -3; };
   for (const it of items.values()) if (it.obj.visible && !it.by.includes(myId) && far(it.obj)) it.obj.visible = it.sh.visible = false;
@@ -498,9 +510,9 @@ function drawWorld(dt) {
   { const i = snap && playing() ? snap.m.findIndex(m => m.b) : -1; bossFx.update(dt, t, i < 0 ? null : snap.m[i], mons[i]?.root, lv.colliders, fx, snd); }
   patrons.update(dt, t, playing() ? snap?.cl : null, cam, fx);
   ringFx.update(dt, t, playing() ? snap?.ri : 0, lv.arena, fx); if (role && !snap?.vo) sabo = Math.max(0, sabo - dt);
-  surprise.update(dt, t, playing() ? snap?.fx : null, snd, fx, glows[1]); built.power(surprise.power); { const o = clamp((cam.position.z - D + 1) / 5, 0, 1); hemi.intensity = (.34 + o * .36) * (.5 + .5 * surprise.power); scene.fog.near = 2 + o * 8; scene.fog.far = 27 + o * 55; }
+  surprise.update(dt, t, playing() ? snap?.fx : null, snd, fx, glows[1].visible ? glows[1] : glows[0]); built.power(surprise.power); { const o = clamp((cam.position.z - D + 1) / 5, 0, 1); hemi.intensity = (1 + (QUALITY[opt.q].lite || 0) * .35) * (.34 + o * .36) * (.5 + .5 * surprise.power); scene.fog.near = 2 + o * 8; scene.fog.far = 27 + o * 55; }
   // sei luci vere, assegnate alle lampade più vicine
-  others.forEach((l, i) => { l.visible = i < (meta?.players.length || 1) - 1; }); const pool = lamps.filter(l => l.visible);
+  crewLights(); const pool = lamps.filter(l => l.visible);
   const near = built.lamps.filter(l => built.lit(l.r)).map(l => [l, Math.hypot(l.x - cam.position.x, l.z - cam.position.z)]).filter(q => q[1] < 28).sort((a, b) => a[1] - b[1]).slice(0, pool.length).map(q => q[0]);
   for (const l of lamps) if (l.userData.r && !near.includes(l.userData.r)) { l.intensity *= Math.exp(-dt * 7); if (l.intensity < .4) l.userData.r = null; }
   for (const r of near) if (!pool.some(l => l.userData.r === r)) { const l = pool.find(l => !l.userData.r); if (l) { l.userData.r = r; l.position.set(r.x, 2.25, r.z); l.intensity = 0; } }
@@ -533,16 +545,19 @@ function showroom(dt) {
   cam.position.set(cx + Math.sin(a) * r, 1.6, T.z - 3.9 - Math.cos(a) * r); cam.lookAt(cx, wide ? 1.22 : -.75 + camp * .8, T.z - 3.4); const fv = crowd ? 58 : 52 - camp * (wide ? 6 : -22); if (Math.abs(cam.fov - fv) > .01) { cam.fov = fv; cam.updateProjectionMatrix(); }
   torch.position.set(T.x + 3.4, 4.2, T.z - 9.5); torch.target.position.set(T.x, .9, T.z - 3.4); torch.intensity = 30; paws.visible = belly.visible = false; for (const k of ['drunk', 'hurt', 'ghost', 'sip', 'tin', 'dark']) post[k].value = 0;
 }
-// se il PC fatica, la qualità scende da sola alla prossima apertura
-/** Tiene il gioco fluido: prima abbassa la risoluzione a piccoli passi, poi la qualità. Quando c'è margine, la rialza. */
-const perf = { t: 0, n: 0, ok: 0, low: 0, up: 1 };
+/** Tiene il gioco fluido, anche nel menu: prima abbassa la risoluzione in un colpo solo, poi la qualità. Quando c'è margine, la rialza. */
+const perf = { t: 0, n: 0, ok: 0, low: 0, up: 1, skip: 1.5, fps: 0 }, still = store.get('fix') === '1';
 function watch(raw) {
-  if (document.hidden || paused || raw > .5) return; perf.t += raw; perf.n++; if (perf.t < 2.5) return; const fps = perf.n / perf.t, k = gfx.scale; perf.t = perf.n = 0;
-  if (fps < 44) {
-    perf.ok = 0; if (k > .62) { gfx.setScale(Math.max(.6, k - (fps < 28 ? .2 : .1))); perf.up = Math.min(8, perf.up * 2); }
-    else if (fps < 32 && ++perf.low > 2 && opt.q !== 'bassa') { perf.low = 0; quality(opt.q === 'alta' ? 'media' : 'bassa'); toast('Il gioco andava a scatti: ho scelto una grafica più leggera. Si cambia nelle Opzioni.', 5); }
-  } else { perf.low = 0; if (fps > 56 && k < 1 && ++perf.ok >= 4 * perf.up) { perf.ok = 0; gfx.setScale(Math.min(1, k + .1)); } }
+  if (document.hidden || paused) return; if (perf.skip > 0) { perf.skip -= Math.min(raw, .5); return; } perf.t += Math.min(raw, 2); perf.n++; if (perf.t < 1.6) return;
+  const fps = perf.fps = perf.n / perf.t, k = gfx.scale, i = STEPS.indexOf(opt.q), min = i ? .62 : .75; perf.t = perf.n = 0; if (still) return;
+  if (fps < 47) {
+    perf.ok = 0; if (i && (fps < 14 || k <= min + .01 && fps < 38 && ++perf.low > 1)) { perf.low = 0; quality(STEPS[i - 1]); toast('Ho scelto una grafica più leggera, per non andare a scatti. Si cambia nelle Opzioni.', 5); }
+    else if (k > min + .01) { gfx.setScale(Math.max(min, Math.min(k - .08, k * Math.sqrt(fps / 58)))); perf.up = Math.min(8, perf.up * 2); perf.skip = .4; }
+  } else { perf.low = 0; if (fps > 56 && k < 1 && ++perf.ok >= 5 * perf.up) { perf.ok = 0; gfx.setScale(Math.min(1, k + .1)); perf.skip = .4; } }
 }
+// se la scheda video cede, si riparte dalla grafica più leggera invece di restare al buio
+$('view').addEventListener('webglcontextlost', (e) => { e.preventDefault(); if (sessionStorage.getItem('bb-perso') === '1') { $('wait').hidden = false; $('wait').textContent = 'La scheda video si è fermata. Chiudi le altre schede e ricarica la pagina.'; return; } sessionStorage.setItem('bb-perso', '1'); store.set('q', 'minima'); store.set('qm', ''); setTimeout(() => location.reload(), 600); });
+$('tip').querySelector('button').addEventListener('click', () => { $('tip').hidden = true; store.set('tip', '1'); });
 
 let prev = performance.now();
 function frame(now) {
@@ -551,14 +566,14 @@ function frame(now) {
   chat.update((id) => { const o = playing() && snap?.p.find(p => p.id === id); return o ? { x: o.x, z: o.z, wall: !seesMe(o.x, o.z), drunk: o.dr / 100, ghost: !o.a } : null; }); if (snd.amb) { snd.amb.gain.value += ((playing() ? .5 : .1) - snd.amb.gain.value) * .02; const r = playing() && built?.room(me.x, me.z); snd.where(!r, r ? 1.15 : .8, meta?.players.some(q => q.id !== myId && chat.talk(q.id) > .12)); } post.t.value = t; makeGhost.t.value = t;
   tune.update(raw, playing() && snap && !(paused && conn?.solo) ? mood(snap, { id: myId, x: me.x, z: me.z }, { mode: mode(), guide: meta.guide, jukebox: jukebox(), arena: inArena(), talk: Math.max(0, ...snap.p.filter(p => p.id !== myId).map(p => p.v)) * 2 }) : null);
   const p = mine(), live = playing() && p; if (live) { heroB.root.visible = false; cast.forEach(b => { b.root.visible = false; }); } else { setTarget(null); glint.visible = false; }
-  if (live) { glint.visible = true; watch(raw); control(dt); if ((sendT -= dt) <= 0) { sendT = .045; act({ t: 'in', x: me.x, z: me.z, yaw: me.yaw, pitch: me.pitch, sneak: me.sneak, vol: voice.vol }); } view(dt, p); prompt(p); introduce(dt); } else showroom(dt);
-  dressTrucks(); drawCrew(dt); drawWorld(dt); if (photo.due && !live) { try { built.look(lv.doorX, D + 4, 40); photo.shoot({ lv, low: opt.q === 'bassa', hide: [heroB.root, ...cast.map(b => b.root), ...[...bears.values()].map(b => b.root), ...mons.filter(Boolean).map(m => m.root), paws, belly, glint] }); } catch (e) { console.warn(e); photo.clear(); ui.draw(); } }
-  seeThrough(); cull(live); puds.update(dt); fx.update(dt, t, cam.position); render();
+  if (live) { glint.visible = true; control(dt); if ((sendT -= dt) <= 0) { sendT = .045; act({ t: 'in', x: me.x, z: me.z, yaw: me.yaw, pitch: me.pitch, sneak: me.sneak, vol: voice.vol }); } view(dt, p); prompt(p); introduce(dt); } else showroom(dt);
+  dressTrucks(); drawCrew(dt); drawWorld(dt); if (photo.due && !live) { try { built.look(lv.doorX, D + 4, 40); photo.shoot({ lv, low: !!QUALITY[opt.q].lite, hide: [heroB.root, ...cast.map(b => b.root), ...[...bears.values()].map(b => b.root), ...mons.filter(Boolean).map(m => m.root), paws, belly, glint] }); } catch (e) { console.warn(e); photo.clear(); ui.draw(); } }
+  seeThrough(); cull(live); puds.update(dt); fx.update(dt, t, cam.position); if (!shown) return; if (QUALITY[opt.q].lite) gfx.lighten(); watch(raw); render();
 }
 async function boot() {
   try { await Promise.all([document.fonts.load('700 20px "Grenze Gotisch"'), document.fonts.load('600 20px "Barlow Condensed"')]); } catch { /* si usa il carattere di riserva */ }
   if (document.documentElement.dataset.build !== BUILD && sessionStorage.getItem('build') !== BUILD) { sessionStorage.setItem('build', BUILD); setTimeout(() => location.reload(), 2500); return; } // pagina e codice di due versioni diverse
-  await acc.load(); dressMe(); let late = true; await Promise.race([bodies.then(() => { late = false; }), new Promise(r => setTimeout(r, 2500))]); reborn(); if (late) bodies.then(ok => ok && reborn()); demo(); ui.go('gioca'); social.reset(); requestAnimationFrame(frame); ui.img = {}; bodies.then(() => models).then(() => portraits(makeMonster, Object.keys(FOES), ui.img)).then(() => { if (ui.view === 'guida') ui.draw(); });
+  await acc.load(); dressMe(); let late = true; await Promise.race([bodies.then(() => { late = false; }), new Promise(r => setTimeout(r, 2500))]); reborn(); if (late) bodies.then(ok => ok && reborn()); demo(); ui.go('gioca'); social.reset(); requestAnimationFrame(frame); ui.img = FACES; if (gfx.card.soft && store.get('tip') !== '1') $('tip').hidden = false; await Promise.race([Promise.all([bodies, models]), new Promise(r => setTimeout(r, 9000))]); settled = true; prep(); models.then(() => prep());
 }
 boot();
 window.__bb = { bears, get mons() { return mons; }, held, tune, photo, social, snd, me, renderer, scene, cam, ui, acc, get snap() { return snap; }, get meta() { return meta; }, get lv() { return lv; }, get conn() { return conn; }, items, event, opt, chat, voice, inp }; // per i test nel browser

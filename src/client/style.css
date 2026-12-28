@@ -290,3 +290,6 @@ html:not([data-input=touch]) {
 }
 html[data-input=touch] { .vital b { font-size: 1.5rem; } #fiato b { font-size: 1.25rem; } .vital small { font-size: .85rem; } #body .meter.vital { grid-template-columns: 2.8rem auto; } #body .meter.vital .bar { width: 7rem; height: 3px; margin: 0 0 .1rem; } .nums b { font-size: 1.45rem; } #crew { top: 14.6rem; } #hud:has(#brew:not([hidden])) #crew { top: 15.9rem; } }
 @media (max-height: 640px) { html:not([data-input=touch]) { #mini { width: 128px; height: 128px; } } }
+#wait { position: fixed; inset: 0; margin: 0; display: grid; place-items: center; background: var(--deep); color: var(--mute); font-size: 1.3rem; pointer-events: none; } #wait[hidden] { display: none; }
+@media (min-width: 900px) { #wait { padding-left: 27rem; } }
+html[data-play] #tip { display: none; } #tip { position: fixed; z-index: 3; right: 1.4rem; top: 5.4rem; width: min(30rem, calc(100% - 2.8rem)); display: flex; gap: 1rem; align-items: center; padding: .8rem 1rem; background: var(--bottle); border: 1px solid var(--beer); } #tip[hidden] { display: none; } #tip p { margin: 0; } #tip button { flex: none; }
