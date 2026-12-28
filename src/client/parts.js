@@ -24,8 +24,8 @@ function detail(mat, { contact = false, amount = 1 } = {}) {
   mat.customProgramCacheKey = () => `d${contact}${amount}`; return mat;
 }
 const std = (o) => new THREE.MeshStandardMaterial({ vertexColors: true, ...o });
-const glass = new THREE.MeshPhysicalMaterial({ vertexColors: true, transparent: true, opacity: 0.42, roughness: 0.04, metalness: 0, clearcoat: 1, envMapIntensity: 2.4, side: THREE.DoubleSide, depthWrite: false });
-const liquid = std({ roughness: 0.12, emissive: '#c26a08', emissiveIntensity: 0.28, envMapIntensity: 1.6 });
+const glass = new THREE.MeshPhysicalMaterial({ vertexColors: true, transparent: true, opacity: 0.17, roughness: 0.05, metalness: 0, clearcoat: 1, envMapIntensity: 1.5, depthWrite: false });
+const liquid = std({ roughness: 0.12, emissive: '#d97a06', emissiveIntensity: 0.42, envMapIntensity: .7 });
 const glow = new THREE.MeshBasicMaterial({ vertexColors: true }); glow.color.setScalar(2.1); // sopra 1: accende il bloom
 const lamp = new THREE.MeshBasicMaterial({ vertexColors: true });
 const soft = { glass, liquid, glow, lamp };

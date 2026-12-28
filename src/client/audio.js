@@ -34,6 +34,8 @@ export class Sound {
       boo: () => { this.tone(b, 'sine', 300, 180, .8, .5); this.tone(b, 'sine', 304, 176, .8, .5); }, steal: () => { for (let i = 0; i < 4; i++) this.tone(b, 'square', 700 + (i % 2) * 260, 640, .07, .15, i * .08); },
       horn: () => { for (const f of [233, 294, 349]) this.tone(b, 'sawtooth', f, f, .7, .22); }, revive: () => [392, 523, 659, 784].forEach((f, i) => this.tone(b, 'triangle', f, f, .3, .4, i * .1)),
       scrape: () => this.hiss(b, 700 + r() * 300, .16, .35, 0, 4), heart: () => { this.tone(b, 'sine', 62, 40, .14, 1); this.tone(b, 'sine', 55, 36, .16, .8, .2); }, creak: () => this.tone(b, 'sawtooth', 160 + r() * 90, 110, .7, .12), tick: () => this.tone(b, 'square', 900, 900, .04, .2),
+      tap: () => this.tone(b, 'triangle', 520, 700, .05, .25), clink: () => { this.tone(b, 'sine', 2300, 2250, .5, .3); this.tone(b, 'sine', 3150, 3100, .4, .2, .02); }, drum: () => { for (let i = 0; i < 8; i++) this.tone(b, 'sine', i % 2 ? 120 : 95, 55, .16, .9, i * .21); },
+      giggle: () => { for (let i = 0; i < 5; i++) this.tone(b, 'square', 900 - i * 60, 700 - i * 50, .06, .12, i * .09); }, drip: () => this.tone(b, 'sine', 900, 1500, .06, .3), sting: () => [220, 233, 311].forEach((f) => this.tone(b, 'sawtooth', f, f * .98, .9, .16)),
       win: () => [523, 659, 784, 1047, 784, 1047].forEach((f, i) => this.tone(b, 'triangle', f, f, .26, .4, i * .13)), lose: () => [330, 311, 294, 196].forEach((f, i) => this.tone(b, 'sawtooth', f, f * .96, .5, .2, i * .32)),
     })[name]?.();
   }

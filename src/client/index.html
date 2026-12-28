@@ -3,48 +3,33 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>BEER BEAR</title>
-<meta name="claude:search" content="Gioco 3D horror comico in prima persona per PC. Un orso ciccione svaligia bar, birrerie e magazzini infestati: carica birra e bottino sul furgone entro 12 minuti, evita tre mostri e può ubriacarsi. Genere co-op horror di recupero oggetti, in italiano.">
+<meta name="description" content="Orsi ciccioni svaligiano bar infestati. Gioco 3D in squadra, da 1 a 4, direttamente nel browser.">
+<meta name="claude:search" content="Gioco 3D horror comico in prima persona per PC. Un orso ciccione svaligia bar, birrerie e magazzini infestati: carica birra e bottino sul furgone entro 12 minuti, evita tre mostri e può ubriacarsi. Orso personalizzabile. Genere co-op horror di recupero oggetti, in italiano.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230d3b33'/%3E%3Crect x='7' y='12' width='14' height='14' rx='2' fill='%23f6a81c'/%3E%3Cpath d='M21 15h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2h-3' fill='none' stroke='%23fff3d6' stroke-width='2.4'/%3E%3Ccircle cx='10' cy='11' r='4' fill='%23fff3d6'/%3E%3Ccircle cx='15' cy='9' r='4.6' fill='%23fff3d6'/%3E%3Ccircle cx='19' cy='11.5' r='3.6' fill='%23fff3d6'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="main.css">
 </head>
 <body>
 <canvas id="view" aria-label="Vista di gioco"></canvas>
-<div id="vig"></div>
+<div id="tags"></div>
 <div id="hud" hidden>
-  <section id="goal" aria-label="Obiettivo">
-    <div id="glass"><i id="foamline"></i><i id="beer"></i></div>
-    <div><h2>Birra</h2><p id="litres"></p><h2>Incasso</h2><p id="money"></p><div class="bar"><i id="moneybar"></i></div></div>
-  </section>
-  <div id="clock"><b id="time"></b><span id="way"><i id="arrow"></i><span id="dist"></span></span></div>
+  <section id="goal" aria-label="Obiettivo"><div id="glass"><i id="beer"></i></div>
+    <div class="nums"><p><b id="litres"></b><span>di birra</span></p><p><b id="money"></b><span>d'incasso</span></p><div class="bar"><i id="moneybar"></i></div></div></section>
+  <div id="clock"><b id="time"></b><span id="place"></span></div>
+  <aside id="nav"><canvas id="mini" width="360" height="360" aria-label="Mappa"></canvas><p id="way"></p></aside>
   <ul id="crew"></ul>
   <div id="cross"></div><div id="prompt"></div><div id="toast" role="status"></div><div id="floats"></div>
+  <div id="intro" hidden></div>
   <section id="body">
-    <div class="meter"><label>Vita</label><div class="bar red"><i id="hp"></i></div></div>
-    <div class="meter"><label>Sbornia</label><div class="bar amber"><i id="drunk"></i></div><em id="drunkword"></em></div>
+    <div class="meter"><span>Vita</span><div class="bar red"><i id="hp"></i></div></div>
+    <div class="meter"><span>Fiato</span><div class="bar pale"><i id="stam"></i></div></div>
+    <div class="meter"><span>Sbornia</span><div class="bar"><i id="drunk"></i></div><em id="drunkword"></em></div>
+    <div class="meter" id="noise"><span>Rumore</span><div class="bar steps"><i id="noisebar"></i></div><em id="noiseword"></em></div>
   </section>
-  <section id="skills">
-    <div class="skill" id="sk-luce"><kbd>1</kbd><b>Luce</b><i></i></div><div class="skill" id="sk-spingi"><kbd>2</kbd><b>Spingi</b><i></i></div>
-    <div class="skill" id="mic"><kbd>M</kbd><b>Micro</b><i></i></div>
-  </section>
+  <section id="skills"><div class="skill" id="sk-luce"><i></i><kbd>1</kbd><b>Luce</b></div><div class="skill" id="sk-spingi"><i></i><kbd>2</kbd><b>Spingi</b></div><div class="skill" id="sk-fiuta"><i></i><kbd>F</kbd><b>Fiuta</b></div><div class="skill" id="mic"><i></i><kbd>M</kbd><b>Micro</b></div></section>
+  <div id="bigmap" hidden><canvas id="big" width="1100" height="1300"></canvas></div>
 </div>
-<main id="menu" class="screen">
-  <h1>Beer<br>Bear</h1>
-  <p class="lead">Orsi ciccioni, bar infestati, birra da portare via.</p>
-  <form id="join">
-    <label for="name">Nome dell'orso</label><input id="name" maxlength="14" autocomplete="off" placeholder="Orso">
-    <button type="button" id="solo" class="main">Gioca da solo</button>
-    <div id="online"><button type="button" id="create">Crea squadra</button>
-      <div class="row"><input id="code" maxlength="4" autocomplete="off" placeholder="Codice" aria-label="Codice squadra"><button type="submit">Entra</button></div></div>
-    <p id="err" role="alert"></p>
-  </form>
-</main>
-<main id="panel" class="screen" hidden></main>
-<main id="pause" class="screen" hidden>
-  <div class="card"><h2>Pausa</h2><button id="resume" class="main">Riprendi</button>
-    <div class="row"><button id="p-mic"></button><button id="p-words"></button></div>
-    <div class="row"><button id="p-snd"></button><button id="p-calm"></button></div>
-    <p class="note" id="p-note">I mostri sentono il volume del microfono. Al server del gioco arriva solo il volume, mai la voce. Per riconoscere le parole il browser può usare un servizio esterno (Chrome usa Google).</p>
-    <dl id="keys"></dl><button id="quit" class="quiet">Esci dalla partita</button></div>
-</main>
+<div id="ui"><header id="top"></header><main id="panel"></main><div id="dock"></div></div>
+<div id="pause" hidden></div>
 <script type="module" src="main.js"></script>
 </body>
 </html>

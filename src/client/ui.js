@@ -1,0 +1,103 @@
+import * as K from '../shared/constants.js';
+import { PARTS, EMOTES, xpFor } from '../shared/looks.js';
+import { me, api, store } from './account.js';
+
+const $ = (id) => document.getElementById(id);
+export const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+export const FOES = {
+  mastro: ['Mastro Birraio', 'Cieco, ma sente passi, botte e voci. Quando alza il martello, sta per colpire.', 'Stai fermo o vai in punta di zampe (C).'],
+  gnomo: ['Gnomo della Spina', 'Si muove solo quando nessuno lo guarda, e corre.', 'Fissalo e indietreggia. Abbaglialo con Luce (1).'],
+  procione: ['Procione Sbronzo', 'Non morde: ruba il bottino lasciato a terra e se lo porta nella tana.', 'Dagli una panciata (clic) e molla tutto.'],
+};
+const KEYS = [['W A S D', 'cammina'], ['Mouse', 'guarda attorno'], ['Shift', 'corri, ma fai rumore'], ['C', 'punta di zampe, in silenzio'], ['E', 'prendi o posa'], ['Clic', 'lancia; a zampe vuote, panciata'], ['Q', 'bevi: cura, ma ubriaca'], ['F', 'fiuta la strada per il furgone'], ['Tab', 'mappa grande'], ['V', 'segnala un punto alla squadra'], ['1  2', 'magie: Luce e Spingi'], ['3 4 5 6', 'saluta, balla, brinda, tamburella'], ['H', 'clacson: si parte, a quota raggiunta']];
+export const keysHtml = () => `<dl class="keys">${KEYS.map(([a, b]) => `<dt><kbd>${a}</kbd></dt><dd>${b}</dd>`).join('')}</dl>`;
+export const foeHtml = (k, img, tag = 'h3') => { const [n, a, b] = FOES[k]; return `<div class="foe">${img ? `<img src="${img}" alt="">` : '<span class="ph"></span>'}<div><${tag}>${n}</${tag}><p>${a}</p><p class="do">${b}</p></div></div>`; };
+
+const ACC = SOLO ? [] : [['classifica', 'Classifica']], TABS = [['gioca', 'Gioca'], ['guardaroba', 'Guardaroba'], ...ACC, ['guida', 'Come si gioca'], ['opzioni', 'Opzioni']];
+const PART = { fur: 'Pelo', suit: 'Salopette', hat: 'Cappello', face: 'Muso', belly: 'Pancia' };
+
+/** Menu: disegna le schermate e chiama `h` per le azioni. */
+export class UI {
+  constructor(h) {
+    this.h = h; this.view = 'gioca'; this.part = 'fur'; this.form = 'login'; this.err = ''; this.img = {}; this.busy = false; this.note = '';
+    $('ui').addEventListener('click', (e) => { const b = e.target.closest('[data-do]'); if (b && !b.disabled) this.act(b.dataset.do, b.dataset.v, b); });
+    $('ui').addEventListener('submit', (e) => { e.preventDefault(); this.submit(e.target.id, new FormData(e.target)); });
+    $('ui').addEventListener('input', (e) => { if (e.target.id === 'nm') me.setName(e.target.value.trim()); if (e.target.dataset.opt) h.option(e.target.dataset.opt, e.target.value); });
+  }
+  go(v) { this.view = v; this.err = ''; this.recovery = null; this.draw(); if (v === 'classifica') this.loadTop(); if (v === 'gioca') this.loadRooms(); }
+  async act(a, v, b) {
+    const h = this.h; h.click();
+    if (a === 'go') return this.go(v);
+    if (a === 'part') { this.part = v; return this.draw(); }
+    if (a === 'wear') { me.setLook({ ...me.look, [this.part]: v }); h.dress(); return this.draw(); }
+    if (a === 'form') { this.form = v; this.err = ''; return this.draw(); }
+    if (a === 'logout') { try { await api('logout', {}); me.user = null; h.dress(); } catch (e) { this.err = e.message; } return this.draw(); }
+    if (a === 'copy') { const u = `${location.origin}${location.pathname}?squadra=${v}`; try { await navigator.clipboard.writeText(u); b.textContent = 'Copiato'; } catch { this.err = u; this.draw(); } return; }
+    if (a === 'enter') { this.busy = true; this.err = ''; this.draw(); await h.enter(v, b.dataset.code); this.busy = false; return this.draw(); }
+    h[a]?.(v);
+  }
+  async submit(id, f) {
+    if (id === 'join') { const c = String(f.get('code')).trim().toUpperCase(); if (c.length !== 4) { this.err = 'Il codice ha 4 lettere.'; return this.draw(); } this.busy = true; this.err = ''; this.draw(); await this.h.enter('join', c); this.busy = false; return this.draw(); }
+    const o = Object.fromEntries(f); this.keep = o.name; if (o.password2 !== undefined && o.password !== o.password2) { this.err = 'Le due password non coincidono.'; return this.draw(); }
+    if (id === 'delete' && !this.sure) { this.sure = true; this.err = 'Premi di nuovo per cancellare davvero account e progressi. Non si torna indietro.'; return this.draw(o.password); }
+    this.busy = true; this.err = ''; this.draw(); try { const r = await api(id, { ...o, password2: undefined, look: id === 'signup' ? me.look : undefined }); me.user = id === 'delete' ? null : r.user; this.recovery = r.recovery || null; this.h.dress(); } catch (e) { this.err = e.message; } this.busy = this.sure = false; this.draw();
+  }
+  async loadTop() { try { this.top = (await api('top')).top; } catch (e) { this.err = e.message; } this.draw(); }
+  async loadRooms() { if (me.cfg.mode !== 'p2p' || this.h.state()) return; try { this.rooms = (await api('rooms')).rooms; } catch { this.rooms = []; } if (this.view === 'gioca') this.draw(); }
+
+  draw(keepPw) {
+    const s = this.h.state(), el = $('panel'), a = document.activeElement, fid = a?.id, val = a?.tagName === 'INPUT' ? a.value : null, top = el.scrollTop;
+    $('ui').hidden = s?.phase === 'playing'; if ($('ui').hidden) return;
+    const lobby = !!s, v = this.view, xp0 = xpFor(me.level), xp1 = xpFor(me.level + 1);
+    $('top').innerHTML = `<button class="mark" ${v === 'gioca' && !lobby ? 'hidden' : ''} data-do="go" data-v="gioca" aria-label="Beer Bear, torna a Gioca">Beer<br>Bear</button><nav>${(lobby ? TABS.filter(t => t[0] !== 'classifica') : TABS).map(([k, n]) => `<button data-do="go" data-v="${k}" aria-selected="${v === k}">${lobby && k === 'gioca' ? 'Squadra' : n}</button>`).join('')}</nav>
+      <div id="who"><span class="lv" title="Livello ${me.level}">${me.level}</span>${me.user ? `<button data-do="go" data-v="account">${esc(me.user.name)}</button>` : me.cfg.accounts && !lobby ? '<button data-do="go" data-v="account">Accedi</button>' : `<span>${esc(me.name)}</span>`}</div>`;
+    el.innerHTML = v === 'gioca' && s ? this[s.phase === 'lobby' ? 'lobby' : 'after'](s) : (this[v] || this.gioca).call(this, { s, xp0, xp1 }); this.wrap(el, v, s);
+    $('dock').innerHTML = s && v === 'gioca' ? EMOTES.map(e => `<button data-do="emote" data-v="${e.id}">${e.name}</button>`).join('') : '';
+    if (keepPw) { const i = el.querySelector('#delete [name=password]'); if (i) i.value = keepPw; } if (fid && fid !== 'panel') { const n = $(fid); if (n && val !== null) n.value = val; n?.focus({ preventScroll: true }); } el.scrollTop = top;
+  }
+  wrap(el, v, s) { if (v === 'gioca' && !s) return; el.innerHTML = `<div class="sign">${el.innerHTML}</div>`; }
+
+  gioca() {
+    const c = me.cfg, on = c.mode !== 'off', dis = this.busy ? 'disabled' : '';
+    return `<h1 class="hero">Beer<br>Bear</h1><p class="lead">Orsi ciccioni, bar infestati, birra da portare via prima che faccia giorno.</p><div class="stack">
+      ${me.user ? '' : `<div><label for="nm">Nome dell'orso</label><input type="text" id="nm" maxlength="14" autocomplete="off" placeholder="Orso" value="${esc(me.guest.name)}"></div>`}
+      <button class="pour" data-do="enter" data-v="solo" ${dis}>Gioca da solo</button>
+      ${on ? `<button data-do="enter" data-v="create" ${dis}>${this.busy ? 'Collegamento in corso' : 'Crea una squadra'}</button>
+      <form id="join" class="row"><input type="text" id="code" name="code" maxlength="4" autocomplete="off" placeholder="Codice squadra" aria-label="Codice squadra" value="${esc(this.h.invite || '')}"><button class="fix" ${dis}>Entra</button></form>` : SOLO ? '' : '<p class="soft">Il gioco in squadra si attiva quando il sito è collegato al database.</p>'}
+      <p class="err" role="alert">${esc(this.err)}</p>
+      ${this.rooms?.length ? `<div class="sign"><h3>Squadre aperte</h3><ul class="list">${this.rooms.map(r => `<li><span>${esc(r.host)}, notte ${r.night}</span><span class="soft">${r.players} su 4</span><button data-do="enter" data-v="join" data-code="${esc(r.code)}" ${dis}>Entra</button></li>`).join('')}</ul></div>` : ''}
+      ${matchMedia('(pointer: coarse)').matches ? '<p class="soft">Per giocare servono mouse e tastiera. Da qui puoi vestire il tuo orso.</p>' : ''}</div>`;
+  }
+  guardaroba() {
+    const l = me.look, P = this.part, col = P === 'fur' || P === 'suit';
+    return `<h2>Guardaroba</h2><p class="soft">Trascina l'orso per girarlo.</p><div class="tabs">${Object.entries(PART).map(([k, n]) => `<button data-do="part" data-v="${k}" aria-selected="${P === k}">${n}</button>`).join('')}</div>
+      <div class="opts ${col ? 'sw' : ''}">${PARTS[P].map(o => { const lock = (o.lv || 1) > me.level; return `<button data-do="wear" data-v="${o.id}" aria-pressed="${l[P] === o.id}" aria-label="${o.name || o.id}" ${lock ? 'disabled' : ''} ${o.c ? `style="--c:${o.c}"` : ''}>${col ? '' : o.name}${lock ? `<small>livello ${o.lv}</small>` : ''}</button>`; }).join('')}</div>
+      <p class="soft">${me.user ? 'Le modifiche si salvano nel tuo account.' : me.cfg.accounts ? 'Per ritrovare l\'orso su altri computer, crea un account.' : 'Le modifiche restano in questo browser.'}</p>`;
+  }
+  guida() { return `<h2>Come si gioca</h2><p>Entrate nel locale, prendete birra e roba di valore, portatele nel furgone. Raggiunte le due quote, suonate il clacson (H).</p><p>Ogni botta rompe la merce. Bere cura, ma l'orso sbanda, singhiozza e si ribalta. Sopra le porte c'è scritto dove portano: seguite <b>USCITA</b>.</p><h3>I mostri</h3><div class="foes">${Object.keys(FOES).map(k => foeHtml(k, this.img[k])).join('')}</div><h3>Comandi</h3>${keysHtml()}`; }
+  opzioni() { return `<h2>Opzioni</h2>${this.h.settings()}`; }
+  classifica() { return `<h2>Classifica</h2><p class="err">${esc(this.err)}</p>${!me.cfg.accounts ? '<p>La classifica si attiva con gli account.</p>' : !this.top ? '<p>Carico i punteggi.</p>' : this.top.length ? `<ol class="list">${this.top.map(t => `<li><span class="lv">${t.level}</span><span>${esc(t.name)}</span><span>notte ${t.best}, ${t.litres} l</span></li>`).join('')}</ol>` : '<p>Nessuno ha ancora superato una notte. Il primo posto è libero.</p>'}`; }
+  account({ xp0, xp1 }) {
+    const e = `<p class="err" role="alert">${esc(this.err)}</p>`, dis = this.busy ? 'disabled' : '', u = me.user;
+    if (this.recovery) return `<h2>Codice di recupero</h2><p>Conservalo: è l'unico modo per rientrare se dimentichi la password.</p><p class="code" style="font-size:1.5rem;letter-spacing:.04em">${esc(this.recovery)}</p><button class="pour" data-do="go" data-v="guardaroba">L'ho salvato</button>`;
+    if (u) return `<h2>${esc(u.name)}</h2><div><p>Livello ${u.level}, ${u.xp - xp0} di ${xp1 - xp0} punti per il prossimo</p><div class="bar xp"><i style="width:${(u.xp - xp0) / (xp1 - xp0) * 100}%"></i></div></div><div class="stats"><p><b>${u.nights}</b>notti superate</p><p><b>${u.best}</b>notte più alta</p><p><b>${u.litres}</b>litri caricati</p><p><b>${u.money} €</b>incassati</p></div><button data-do="logout">Esci dall'account</button><hr><form id="delete" class="stack"><div><label for="dpw">Per cancellare l'account scrivi la password</label><input type="password" id="dpw" name="password" autocomplete="current-password" required></div>${e}<button ${dis}>Cancella account</button></form>`;
+    if (!me.cfg.accounts) return '<h2>Account</h2><p>Gli account si attivano quando il sito è collegato al database.</p>';
+    const f = this.form, nm = `<div><label for="un">Nome utente</label><input type="text" id="un" name="name" maxlength="14" autocomplete="username" required value="${esc(this.keep || '')}"></div>`, pw = (l, ac) => `<div><label for="pw">${l}</label><input type="password" id="pw" name="password" minlength="8" autocomplete="${ac}" required></div>`;
+    if (f === 'signup') return `<h2>Crea il tuo account</h2><p class="soft">Bastano un nome e una password. Livello, orso e record ti seguono su ogni computer.</p><form id="signup" class="stack">${nm}${pw('Password, almeno 8 caratteri', 'new-password')}<div><label for="pw2">Ripeti la password</label><input type="password" id="pw2" name="password2" autocomplete="new-password" required></div>${e}<button class="pour" ${dis}>Crea account</button></form><button class="link" data-do="form" data-v="login">Ho già un account</button>`;
+    if (f === 'recover') return `<h2>Password dimenticata</h2><form id="recover" class="stack">${nm}<div><label for="rc">Codice di recupero</label><input type="text" id="rc" name="recovery" autocomplete="off" required></div>${pw('Nuova password', 'new-password')}${e}<button class="pour" ${dis}>Cambia password</button></form><button class="link" data-do="form" data-v="login">Torna all'accesso</button>`;
+    return `<h2>Accedi</h2><form id="login" class="stack">${nm}${pw('Password', 'current-password')}${e}<button class="pour" ${dis}>Accedi</button></form><div class="row"><button class="link" data-do="form" data-v="signup">Crea un account</button><button class="link" data-do="form" data-v="recover">Password dimenticata</button></div>`;
+  }
+  job(s) { const q = s.lv.quota, m = K.MODS[s.lv.mod]; return `<div><h3>Notte ${s.night}: ${esc(s.lv.name)}</h3><p>${q.litres} litri di birra e ${q.money} € di roba, in ${K.NIGHT_TIME / 60} minuti.</p>${m.name ? `<p class="do" style="color:var(--beer)">${m.name}: ${m.desc}</p>` : ''}</div>`; }
+  crew(s) { return s.solo ? '' : `<ul class="list">${s.players.map(p => `<li><i class="dot" style="background:${K.COLORS[p.color]}"></i><span>${esc(p.name)}${p.id === s.me ? ' (tu)' : ''}</span><span class="soft">${p.id === s.host ? 'capo' : p.ready ? 'pronto' : 'si prepara'}</span></li>`).join('')}${s.players.length < 4 ? '<li class="soft">Posto libero</li>' : ''}</ul>`; }
+  start(s, label) { const mine = s.players.find(p => p.id === s.me), wait = s.players.filter(p => p.id !== s.host && !p.ready).length; return s.host === s.me ? `<button class="pour" data-do="start">${label}</button>${wait ? `<p class="soft">${wait === 1 ? 'Un orso non è' : wait + ' orsi non sono'} ancora pronti. Puoi partire lo stesso.</p>` : ''}` : `<button class="pour" data-do="ready">${mine?.ready ? 'Aspetta, non sono pronto' : 'Sono pronto'}</button><p class="soft">Il via lo dà il capo.</p>`; }
+  lobby(s) {
+    return `${s.solo ? '<h2>Pronto a partire?</h2>' : `<h2>La squadra</h2><div class="row" style="align-items:center"><span class="code">${esc(s.code)}</span><button class="fix" data-do="copy" data-v="${esc(s.code)}">Copia l'invito</button></div>${s.canOpen ? `<button data-do="open" aria-pressed="${s.open}">${s.open ? 'Aperta a tutti: visibile nella lista' : 'Solo su invito'}</button>` : ''}`}
+      ${this.crew(s)}${this.job(s)}${this.start(s, 'Andiamo')}<p class="err">${esc(this.err)}</p><button class="link" data-do="quit">${s.solo ? 'Torna al menu' : 'Lascia la squadra'}</button>`;
+  }
+  after(s) {
+    const r = s.result, win = s.phase === 'shop', aw = r.awards.length ? `<div><h3>${s.solo ? 'La tua notte' : 'Premi della notte'}</h3><ul class="list">${r.awards.map(a => `<li><span>${a.title}${s.solo ? '' : `: <b style="color:var(--beer)">${esc(a.name)}</b>`}</span><span class="soft">${a.n} ${a.unit}</span></li>`).join('')}</ul></div>` : '';
+    const g = s.gained ? `<p>+${s.gained} punti esperienza, livello ${me.level}</p>` : '';
+    if (win) return `<h2>Notte ${r.night} superata</h2><p>${r.litres} litri e ${r.money} € da ${esc(r.venue)}.</p>${g}${aw}<div><h3>Officina: ${s.coins} monete</h3><div class="shop">${Object.entries(K.UPGRADES).map(([id, u]) => { const l = s.up[id], c = K.upgradeCost(id, l), mx = l >= K.UP_MAX; return `<div><b>${u.name} <span class="pips" aria-label="${l} su ${K.UP_MAX}">${'●'.repeat(l)}${'○'.repeat(K.UP_MAX - l)}</span></b><span>${u.desc}</span><button data-do="buy" data-v="${id}" ${mx || c > s.coins ? 'disabled' : ''}>${mx ? 'Al massimo' : c + ' monete'}</button></div>`; }).join('')}</div></div>${this.crew(s)}${this.job(s)}${this.start(s, 'Prossimo locale')}<button class="link" data-do="quit">Esci</button>`;
+    return `<h2>${r.why === 'morti' ? 'Tutti al tappeto' : 'È già mattina'}</h2><p>Arrivati alla notte ${r.night} con ${r.litres} litri su ${r.quota.litres} e ${r.money} € su ${r.quota.money}.</p>${g}${aw}${this.crew(s)}${this.start(s, 'Riprova dalla prima notte')}<button class="link" data-do="quit">Esci</button>`;
+  }
+}

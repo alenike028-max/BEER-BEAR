@@ -37,12 +37,12 @@ export const QUALITY = { bassa: { pr: 1, shells: 6, bloom: false, aa: 0, shadow:
 
 export function makeGfx(canvas, quality) {
   const q = QUALITY[quality], renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
-  renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.2;
+  renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.08;
   furQuality.shells = q.shells;
   const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(74, 1, .05, 220); scene.fog = new THREE.Fog('#14203a', 14, 66); scene.background = new THREE.Color('#0b1428'); scene.add(cam);
   const pm = new THREE.PMREMGenerator(renderer); scene.environment = pm.fromScene(new RoomEnvironment(), .04).texture; scene.environmentIntensity = .22; pm.dispose();
   const comp = new EffectComposer(renderer, new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: q.aa })); comp.addPass(new RenderPass(scene, cam));
-  let bloom = null; if (q.bloom) comp.addPass(bloom = new UnrealBloomPass(new THREE.Vector2(4, 4), .42, .55, 1.05)); comp.addPass(new OutputPass());
+  let bloom = null; if (q.bloom) comp.addPass(bloom = new UnrealBloomPass(new THREE.Vector2(4, 4), .26, .5, 1.35)); comp.addPass(new OutputPass());
   const fin = new ShaderPass(FINAL); comp.addPass(fin);
   const resize = () => { const w = innerWidth, h = innerHeight; renderer.setPixelRatio(Math.min(devicePixelRatio, q.pr)); renderer.setSize(w, h, false); comp.setPixelRatio(renderer.getPixelRatio()); comp.setSize(w, h); cam.aspect = w / h; cam.updateProjectionMatrix(); fin.uniforms.asp.value = w / h; };
   addEventListener('resize', resize); resize();

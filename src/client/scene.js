@@ -39,6 +39,7 @@ export function buildLevel(lv) {
     if (lv.venue === 'magazzino') { for (const z of [-3, 3]) { p.box(S, .24, .1, 0, 3.46, z, '#59656a', { m: 'shiny' }); p.box(S, .03, .26, 0, 3.33, z, '#59656a', { m: 'shiny' }); } p.cyl(.16, .16, S, -2, 3.38, 0, '#8c979a', { m: 'shiny', rx: HX }); for (const s of [-1, 1]) { p.rbox(.24, .1, 1.9, .03, s * .9, 3.02, 0, '#d8dedb'); p.cap(.045, 1.6, s * .9, 2.95, 0, on ? '#eafff0' : '#5d6763', { m: on ? 'glow' : 'matte', rx: HX }); for (const z of [-.7, .7]) p.cyl(.01, .01, .5, s * .9, 3.3, z, '#222', {}, 5); } }
     else { for (const z of [-3, 0, 3]) p.rbox(S, .22, .26, .02, 0, WALL_H - .1, z, th.trim); if (lv.venue === 'birreria') { p.cyl(.1, .1, S, 3.4, 3.3, 0, '#c9783a', { m: 'shiny', rx: HX }); for (const z of [-2.4, 2.4]) p.cyl(.14, .14, .16, 3.4, 3.3, z, '#8a4a20', { m: 'shiny', rx: HX }); }
       p.cyl(.012, .012, .8, 0, 3.05, 0, '#111', {}, 5); p.lat([[.05, .28], [.09, .24], [.12, .18], [.42, .02], [.44, 0]], 0, 2.42, 0, lv.venue === 'bar' ? '#1c6b45' : '#c9783a', { m: lv.venue === 'bar' ? 'gloss' : 'shiny' }, 30); p.lat([[.42, .015], [.1, .17]], 0, 2.42, 0, on ? '#ffd9a0' : '#5b4c3c', { m: on ? 'lamp' : 'matte' }, 30); p.sph(.1, 0, 2.47, 0, on ? '#fff0c8' : '#4a3c30', { m: on ? 'glow' : 'matte' }, 14); }
+    for (const s of [-1, 1]) { p.box(S - .4, .045, .03, 0, 3.36, s * (S / 2 - .19), r.tint, { m: 'glow' }); p.box(.03, .045, S - .4, s * (S / 2 - .19), 3.36, 0, r.tint, { m: 'glow' }); }
     root.add(p.group()); if (!on) continue; lamps.push({ x: r.cx, z: r.cz, flicker: r.flicker, ph: rnd() * 9 });
     const c = new THREE.CylinderGeometry(.4, 2.5, 2.45, 28, 1, true); c.translate(r.cx, 1.22, r.cz); shafts.push(c); pools.push(plane(r.cx - 4.2, r.cx + 4.2, r.cz - 4.2, r.cz + 4.2, .016, false, 0));
   }
@@ -47,7 +48,7 @@ export function buildLevel(lv) {
 
   // --- cartelli: il nome della stanza oltre la porta e la via d'uscita
   const names = [...new Set(lv.rooms.map(r => r.name))], RH = 64, H = Math.ceil((names.length + 1) / 2) * RH, slot = (i) => [(i % 2) / 2, 1 - ((i / 2 | 0) + 1) * RH / H, (i % 2) / 2 + .5, 1 - (i / 2 | 0) * RH / H];
-  const atlas = label(1024, H, (c) => { [null, ...names].forEach((n, i) => { const x = (i % 2) * 512, y = (i / 2 | 0) * RH; c.fillStyle = n ? '#f4e3b8' : '#0b8a50'; c.fillRect(x, y, 512, RH); c.strokeStyle = n ? '#7a2a1c' : '#d8ffe9'; c.lineWidth = 5; c.strokeRect(x + 6, y + 6, 500, RH - 12); c.fillStyle = n ? '#2a1510' : '#eafff2'; fit(c, n ? n.toUpperCase() : 'USCITA  >>  FURGONE', x + 256, y + 34, 460, 38); }); });
+  const atlas = label(1024, H, (c) => { [null, ...names].forEach((n, i) => { const x = (i % 2) * 512, y = (i / 2 | 0) * RH; c.fillStyle = n ? '#f4e3b8' : '#0b8a50'; c.fillRect(x, y, 512, RH); c.strokeStyle = n ? '#7a2a1c' : '#d8ffe9'; c.lineWidth = 5; c.strokeRect(x + 6, y + 6, 500, RH - 12); c.fillStyle = n ? '#2a1510' : '#eafff2'; fit(c, n ? n.toUpperCase() : 'USCITA  >>  FURGONE', x + (n ? 280 : 256), y + 34, n ? 410 : 460, 38); if (n) { c.fillStyle = lv.rooms.find(r => r.name === n).tint; c.fillRect(x + 14, y + 14, 44, RH - 28); } }); });
   const plates = [], exits = [], back = new Parts(), room = (c, r) => lv.rooms[r * COLS + c];
   const put = (list, uv, side, r, w, h, y, off) => { const [dx, dz, ry] = FACE[side]; list.push(quad(w, h, r.cx + dx * (S / 2 - off), y, r.cz + dz * (S / 2 - off), ry, uv)); back.at(r.cx + dx * (S / 2 - off + .035), r.cz + dz * (S / 2 - off + .035), ry).rbox(w + .08, h + .08, .06, .02, 0, y, 0, '#1a1210'); };
   const other = (r, s) => { const [dx, dz] = FACE[s]; return r.c + dx < 0 || r.c + dx >= COLS || r.r + dz < 0 || r.r + dz >= ROWS ? null : room(r.c + dx, r.r + dz); };
@@ -55,8 +56,8 @@ export function buildLevel(lv) {
   const posters = {}, neons = {};
   for (const r of lv.rooms) for (const s of 'nswe') {
     const e = edge(r, s), o = other(r, s);
-    if (e === 'door' && o) put(plates, slot(1 + names.indexOf(o.name)), s, r, 1.9, .24, 2.62, .27 );
-    if (r.out === s) put(exits, slot(0), s, r, 2.3, .29, 3.02, e === 'open' ? .02 : .21);
+    if (e === 'door' && o) put(plates, slot(1 + names.indexOf(o.name)), s, r, 2.3, .3, 2.66, .3);
+    if (r.out === s) put(exits, slot(0), s, r, 2.3, .29, 3.06, e === 'open' ? .02 : .21);
     if (e === 'wall') { const [dx, dz, ry] = FACE[s], x = r.cx + dx * (S / 2 - .17), z = r.cz + dz * (S / 2 - .17), k = rnd(); const px = dz ? .55 : 0, pz = dx ? .55 : 0;
       if (k < .5) { const i = rnd() * 5 | 0; (posters[i] ||= []).push(quad(.86, 1.2, x - px, 1.85, z - pz, ry)); if (rnd() < .6) (posters[(i + 2) % 5] ||= []).push(quad(.86, 1.2, x + px, 1.8, z + pz, ry)); }
       else if (k < .82) { const n = NEON[(r.c * 3 + r.r * 5 + (rnd() * 2 | 0)) % NEON.length]; (neons[n[0]] ||= { c: n[1], l: [] }).l.push(quad(2.5, .55, x - dx * .06, 2.25, z - dz * .06, ry)); } }
@@ -73,8 +74,8 @@ export function buildLevel(lv) {
   for (let i = 0; i <= 26; i++) { const k = i / 26, yy = 4.7 - Math.sin(k * Math.PI) * .75; y.sph(.065, X - 7 + k * 14, yy, D + 4, ['#ffcf6a', '#ff7a4a', '#7fe0c0'][i % 3], { m: 'glow' }, 8); y.box(.56, .015, .015, X - 7 + k * 14, yy + .07, D + 4, '#111', { rz: -Math.cos(k * Math.PI) * -.16 }); }
   furnitureInto(y.at(X - 9, D + 3, 1.2), 'casse', rnd); furnitureInto(y.at(X + 9.5, D + 8, 0), 'pallet', rnd); furnitureInto(y.at(X + 9.6, D + 2, 0), 'botte', rnd); y.at();
   for (let i = 0; i < 34; i++) { const a = -1.35 + i / 33 * 2.7, R = 62 + rnd() * 20, h = 6 + rnd() * 17, w = 5 + rnd() * 5, x = X + Math.sin(a) * R, z = D + 4 + Math.cos(a) * R; y.box(w, h, w, x, h / 2, z, '#0e1a30'); for (let j = 0; j < 7; j++) if (rnd() < .6) y.box(.5, .7, .1, x + (rnd() - .5) * w * .7, 1 + rnd() * (h - 2), z - Math.cos(a) * (w / 2 + .3), '#ffc66b', { m: 'lamp' }); }
-  root.add(y.group()); mesh(boxUV(0, W, WALL_H, WALL_H + 2, D - .3, D + .12), wallMat(lv.venue));
-  const sg = mesh(quad(8.4, 1.84, X, 4.6, D + .3, 0), add({ map: neon(lv.name.toUpperCase(), '#ffa12b', null), color: '#fff' })); own.push(sg.material.map); sg.material.color.setScalar(1.9); root.add(new Parts().rbox(8.8, 1.5, .1, .05, X, 4.6, D + .2, '#14101a', { m: 'gloss' }).group());
+  root.add(y.group()); mesh(mergeGeometries([boxUV(0, X - g - .16, 0, WALL_H, D + .15, D + .2), boxUV(X + g + .16, W, 0, WALL_H, D + .15, D + .2), boxUV(X - g - .2, X + g + .2, 2.7, WALL_H, D + .15, D + .2), boxUV(0, W, WALL_H, WALL_H + 2, D - .3, D + .2)]), wallMat(lv.venue === 'magazzino' ? 'magazzino' : 'birreria')); // facciata
+  const sg = mesh(quad(8.4, 1.84, X, 4.6, D + .4, 0), add({ map: neon(lv.name.toUpperCase(), '#ffa12b', null), color: '#fff' })); own.push(sg.material.map); sg.material.color.setScalar(1.9); root.add(new Parts().rbox(8.8, 1.5, .1, .05, X, 4.6, D + .28, '#14101a', { m: 'gloss' }).group());
   const sky = mesh(new THREE.SphereGeometry(150, 24, 16), mine(new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, fog: false, vertexShader: 'varying vec3 v;void main(){v=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}', fragmentShader: 'varying vec3 v;float h(vec3 p){return fract(sin(dot(p,vec3(12.98,78.23,37.7)))*43758.5);}void main(){vec3 d=normalize(v);float y=max(d.y,0.);vec3 c=mix(vec3(.085,.075,.13),vec3(.008,.018,.06),smoothstep(0.,.5,y));vec3 g=floor(d*110.);float s=step(.9965,h(g))*smoothstep(.5,.0,length(fract(d*110.)-.5));c+=s*vec3(.9,.95,1.)*smoothstep(.05,.3,y);float m=dot(d,normalize(vec3(.42,.5,.9)));c+=vec3(1.5,1.3,.95)*smoothstep(.9975,.998,m)+vec3(.22,.2,.17)*pow(max(m,0.),60.);gl_FragColor=vec4(c,1.);}' }))); sky.position.set(X, 0, D); sky.receiveShadow = false;
   // --- furgone con zona di carico
   const truck = makeTruck(); truck.root.position.set(lv.truck.x, 0, lv.truck.z); root.add(truck.root);

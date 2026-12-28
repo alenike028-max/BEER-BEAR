@@ -8,6 +8,9 @@ export const WALL_T = 0.3, WALL_H = 3.6, DOOR_W = 2.4;
 export const BEAR_R = 0.45;
 export const WALK = 3.8, RUN = 5.8, SNEAK = 1.7;
 
+/** Colore al neon di ogni stanza: entra nel nome, sui cartelli e sulla mappa. Aggettivi invariabili. */
+export const TINTS = [['blu', '#3f8cff'], ['rosa', '#ff5f9e'], ['turchese', '#22d8c0'], ['arancio', '#ff9a2e'], ['viola', '#a868ff'], ['lime', '#a4e02e'], ['corallo', '#ff5a48'], ['oro', '#ffd23e']];
+
 export const COLORS = ['#e0812b', '#4f9fd6', '#d65a7c', '#7fb34a'];
 
 // mass: 1 leggero, 2 medio, 3 pesante (meglio in due). frag: quanto soffre le botte.

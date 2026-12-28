@@ -2,258 +2,320 @@ import './style.css';
 import * as THREE from 'three';
 import * as K from '../shared/constants.js';
 import { generateLevel } from '../shared/level.js';
-import { moveCircle } from '../shared/physics.js';
+import { moveCircle, segBlocked } from '../shared/physics.js';
 import { reach } from '../shared/reach.js';
-import { buildLevel, Fx } from './scene.js';
-import { itemModel, makeBear, makeGhost, makeMonster } from './models.js';
-import { Parts } from './parts.js';
+import { find, EMOTES } from '../shared/looks.js';
+import { makeGfx, portraits, QUALITY } from './gfx.js';
+import { buildLevel } from './scene.js';
+import { Fx, Puddles, groundShadow } from './fx.js';
+import { itemModel } from './props.js';
+import { makeBear, makeGhost, makeMonster } from './characters.js';
+import { Parts, MATC, fur, outlineMat } from './parts.js';
 import { Sound } from './audio.js';
 import { Voice } from './voice.js';
-import { connectLocal, connectRemote } from './net.js';
+import { MapView, pct, text } from './hud.js';
+import { UI, esc, foeHtml, keysHtml, FOES } from './ui.js';
+import { me as acc, store } from './account.js';
+import { connectLocal, connectServer, hostPeer, joinPeer } from './net.js';
 
 const $ = (id) => document.getElementById(id), D = K.D, { ITEMS, fwd } = K;
-const store = { get: (k) => { try { return localStorage.getItem('bb-' + k); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem('bb-' + k, v); } catch { /* navigazione privata */ } } };
-const lerpA = (a, b, k) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * k;
+const lerpA = (a, b, k) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * k, clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const opt = { q: QUALITY[store.get('q')] ? store.get('q') : 'media', sens: clamp(Number(store.get('sens')) || 1, .3, 2.5), calm: store.get('calm') ? store.get('calm') === '1' : matchMedia('(prefers-reduced-motion: reduce)').matches };
 
 // --------------------------------------------------------------- scena
-const renderer = new THREE.WebGLRenderer({ canvas: $('view'), antialias: true, powerPreference: 'high-performance' });
-renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5)); renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
-renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.15;
-const scene = new THREE.Scene(); scene.background = new THREE.Color('#111b30'); scene.fog = new THREE.Fog('#111b30', 12, 62);
-const cam = new THREE.PerspectiveCamera(74, 1, .05, 140); scene.add(cam);
-scene.add(new THREE.HemisphereLight('#8fa6d8', '#4a3322', .75));
-const spot = (int, shadow) => { const l = new THREE.SpotLight('#ffe9c4', int, 34, .6, .6, 1.05); l.castShadow = shadow; if (shadow) { l.shadow.mapSize.set(1024, 1024); l.shadow.bias = -.0006; l.shadow.normalBias = .03; l.shadow.camera.near = .3; } scene.add(l, l.target); return l; };
-const torch = spot(34, true), others = [spot(0), spot(0), spot(0)];
-const lamps = Array.from({ length: 5 }, () => { const l = new THREE.PointLight('#fff', 0, 13, 1.4); scene.add(l); return l; });
-const yardL = [-1, 1].map(() => { const l = new THREE.PointLight('#ffd08a', 45, 20, 1.5); scene.add(l); return l; });
+const { renderer, scene, cam, q: Q, post, render } = makeGfx($('view'), opt.q);
+const hemi = new THREE.HemisphereLight('#a9bfe8', '#5a3d26', .95); scene.add(hemi);
+const spot = (int, shadow, size) => { const l = new THREE.SpotLight('#ffe9c4', int, 38, .62, .75, .8); l.castShadow = shadow; if (shadow) { l.shadow.mapSize.set(size, size); l.shadow.bias = -.0005; l.shadow.normalBias = .03; l.shadow.camera.near = .25; l.shadow.radius = 3; } scene.add(l, l.target); return l; };
+const torch = spot(12, true, Q.shadow), others = [spot(0), spot(0), spot(0)];
+const over = Q.lamp ? spot(0, true, 1024) : null; if (over) { over.angle = 1.15; over.penumbra = .9; over.distance = 12; }
+const lamps = Array.from({ length: 6 }, () => { const l = new THREE.PointLight('#fff', 0, 13, 1); scene.add(l); return l; });
+const yardL = [-1, 1].map(() => { const l = new THREE.PointLight('#ffc678', 60, 24, 1.4); scene.add(l); return l; });
+const rim = new THREE.DirectionalLight('#6fa8ff', .55); rim.position.set(12, 20, 16); scene.add(rim);
 const glows = [0, 1].map(() => { const l = new THREE.PointLight('#fff4c8', 0, 20, 1); scene.add(l); return l; });
-const fx = new Fx(scene), snd = new Sound();
-const resize = () => { renderer.setSize(innerWidth, innerHeight, false); cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix(); };
-addEventListener('resize', resize); resize();
+const fx = new Fx(scene), snd = new Sound(), puds = new Puddles(scene), map = new MapView();
+// luccichio sugli oggetti da prendere: ambra la birra, verde acqua i valori
+const GN = 200, gp = new Float32Array(GN * 3), gc = new Float32Array(GN * 4), gg = new THREE.BufferGeometry(); gg.setAttribute('position', new THREE.BufferAttribute(gp, 3)); gg.setAttribute('aC', new THREE.BufferAttribute(gc, 4));
+const glint = new THREE.Points(gg, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { h: fx.u.h }, vertexShader: 'attribute vec4 aC;varying vec4 c;uniform float h;void main(){c=aC;vec4 m=modelViewMatrix*vec4(position,1.);gl_Position=projectionMatrix*m;gl_PointSize=.3*h/max(.6,-m.z);}', fragmentShader: 'varying vec4 c;void main(){vec2 p=abs(gl_PointCoord-.5)*2.;float a=pow(max(0.,1.-p.x),3.)*exp(-p.y*14.)+pow(max(0.,1.-p.y),3.)*exp(-p.x*14.);gl_FragColor=vec4(c.rgb*1.6,a*c.a);}' })); glint.frustumCulled = false; scene.add(glint);
 
-// zampe e pancia viste in prima persona
-const paws = new THREE.Group(); cam.add(paws); paws.scale.setScalar(.8);
-const paw = (s) => { const p = new Parts(); p.sph(.11, 0, 0, 0, '#8a5530', { sz: 1.9 }); p.sph(.105, 0, 0, -.17, '#8a5530'); for (let i = -1; i <= 1; i++) p.sph(.035, i * .055, .02, -.26, '#6b4023', {}, 8); const g = p.group(false); g.position.set(s * .36, -.36, -.52); paws.add(g); return g; };
-const pawL = paw(-1), pawR = paw(1); const bellyP = new Parts(); const myBelly = new THREE.Group(); scene.add(myBelly);
-bellyP.sph(.5, 0, .82, -.06, '#e0812b', { sy: .85 }, 24); bellyP.sph(.44, 0, .98, -.06, '#e6c594', { sy: .7 }, 24); myBelly.add(bellyP.group(false));
+// zampe e pancia in prima persona
+const paws = new THREE.Group(), belly = new THREE.Group(); cam.add(paws); scene.add(belly); let pawL, pawR;
+function dressMe() {
+  paws.clear(); belly.clear(); const F = find('fur', acc.look.fur).c, C = find('suit', acc.look.suit).c;
+  const paw = (s) => { const g = new THREE.Group(), h = new Parts(MATC), p = new Parts(MATC); h.cap(.085, .3, 0, 0, .1, F, { rx: Math.PI / 2 }); h.sph(.105, 0, 0, -.15, F); for (let i = -1; i <= 1; i++) { h.sph(.043, i * .062, .01, -.24, F, {}, 12); p.cyl(.002, .013, .05, i * .062, .012, -.3, '#1a1210', { m: 'gloss', rx: -Math.PI / 2 - .3 }, 8); } const f = fur(h, .026, 95); f.castShadow = false; g.add(f, p.group(false)); paws.add(g); return g; };
+  pawL = paw(-1); pawR = paw(1); paws.scale.setScalar(.82);
+  const b = new Parts(MATC); b.sph(.52, 0, .8, 0, C, { sy: .85 }, 30); b.sph(.4, 0, 1.02, 0, F, { sy: .6 }, 26); for (const s of [-1, 1]) b.box(.08, .5, .02, s * .17, 1.02, -.36, C, { rx: .55 }); belly.add(b.group(false));
+}
 
 // --------------------------------------------------------------- stato
-let conn = null, myId = null, meta = null, lv = null, built = null, snap = null, t = 0, lastSnap = 0;
-const items = new Map(), bears = new Map(), puddles = new THREE.Group(); let mons = []; scene.add(puddles);
-const me = { x: 0, z: 0, vx: 0, vz: 0, ix: 0, iz: 0, yaw: 0, pitch: 0, stam: 1, winded: false, step: 0, roll: 0, eye: 1.5, shake: 0, hurt: 0 };
-const keys = new Set(); let locked = false, free = false, paused = false, calm = store.get('calm') ? store.get('calm') === '1' : matchMedia('(prefers-reduced-motion: reduce)').matches;
+let conn = null, myId = null, meta = null, lv = null, built = null, snap = null, t = 0, gained = 0, target = null, bigMap = false, third = 0;
+const items = new Map(), bears = new Map(), marks = []; let mons = [];
+const me = { x: 0, z: 0, vx: 0, vz: 0, ix: 0, iz: 0, yaw: 0, pitch: 0, stam: 1, winded: false, step: 0, roll: 0, eye: 1.5, shake: 0, hurt: 0, sip: 0, lunge: 0, noise: 0, speed: 0, emote: 0 };
+const keys = new Set(); let locked = false, free = false, paused = false;
 const mine = () => snap?.p.find(p => p.id === myId), playing = () => meta?.phase === 'playing', act = (m) => conn?.send(m);
 const voice = new Voice((w) => { if (playing()) act({ t: 'spell', id: w }); });
 
 function setLevel(seed, night, crew) {
-  built?.dispose(); lv = generateLevel(seed, night, crew); built = buildLevel(lv); scene.add(built.root);
-  yardL.forEach((l, i) => l.position.set(lv.doorX + (i ? 6.6 : -6.6), 4.3, D + 4)); lamps.forEach(l => { l.color.copy(built.color); l.intensity = 0; l.userData.r = null; });
-  for (const it of items.values()) it.obj.removeFromParent(); items.clear(); for (const m of mons) m.root.removeFromParent(); mons = [];
+  built?.dispose(); lv = generateLevel(seed, night, crew); built = buildLevel(lv); scene.add(built.root); map.reset(lv); map.edge = built.edge; built.truck.screen(0, lv.quota.litres, 0, lv.quota.money);
+  yardL.forEach((l, i) => l.position.set(lv.doorX + (i ? 6.3 : -6.3), 4.2, D + 4)); lamps.forEach(l => { l.color.copy(built.color); l.intensity = 0; l.userData.r = null; }); if (over) over.color.copy(built.color); rim.target.position.set(lv.doorX, 0, D); scene.add(rim.target);
+  for (const it of items.values()) it.obj.removeFromParent(); items.clear(); for (const m of mons) { m.root.removeFromParent(); m.icon.removeFromParent(); } mons = []; trail.length = 0;
 }
 function setItem(a) {
   const [id, kind, x, y, z, yaw, value, litres, loaded, by, hp] = a; let it = items.get(id);
-  if (!it) { const o = snap?.p.find(p => !p.a && Math.hypot(p.x - x, p.z - z) < 3), who = meta?.players.find(p => p.id === o?.id); it = { id, kind, obj: itemModel(kind, kind === 'peluche' ? K.COLORS[who?.color ?? 0] : '#ffffff') }; it.obj.position.set(x, y, z); it.obj.rotation.y = yaw; scene.add(it.obj); items.set(id, it); }
+  if (!it) { const o = snap?.p.find(p => !p.a && Math.hypot(p.x - x, p.z - z) < 3), who = meta?.players.find(p => p.id === o?.id); it = { id, kind, obj: itemModel(kind, kind === 'peluche' ? K.COLORS[who?.color ?? 0] : '#ffffff') }; const s = groundShadow(ITEMS[kind].r * 3.4, .5); it.sh = s; scene.add(s); it.obj.addEventListener('removed', () => s.removeFromParent()); it.obj.position.set(x, y, z); it.obj.rotation.y = yaw; scene.add(it.obj); items.set(id, it); }
   Object.assign(it, { x, y, z, yaw, value, litres, loaded: !!loaded, by, hp });
 }
-const puddleMat = new THREE.MeshStandardMaterial({ color: '#e8a02a', transparent: true, opacity: .62, roughness: .08, depthWrite: false }), foamMat = new THREE.MeshStandardMaterial({ color: '#fff3d6', transparent: true, opacity: .5, depthWrite: false }), disc = new THREE.CircleGeometry(1, 22).rotateX(-Math.PI / 2);
-function setPuddles(l) { puddles.clear(); for (const q of l) { const a = new THREE.Mesh(disc, puddleMat), b = new THREE.Mesh(disc, foamMat); a.scale.setScalar(q.r); a.position.set(q.x, .02, q.z); b.scale.setScalar(q.r * .45); b.position.set(q.x + q.r * .2, .026, q.z); puddles.add(a, b); } }
-
 function onMsg(m) {
   if (m.t === 'you') myId = m.id;
-  else if (m.t === 'err') { $('err').textContent = m.msg; conn?.close(); conn = null; }
+  else if (m.t === 'err') quit(m.msg);
   else if (m.t === 'tp') { me.x = m.x; me.z = m.z; me.ix = me.iz = me.vx = me.vz = 0; if ('yaw' in m) { me.yaw = m.yaw; me.pitch = 0; } }
   else if (m.t === 'imp') { me.ix += m.vx; me.iz += m.vz; me.shake = .5; }
-  else if (m.t === 'level') { setLevel(m.seed, m.night, m.crew); m.items.forEach(setItem); setPuddles(m.puddles); }
-  else if (m.t === 'meta') { const was = meta?.phase; meta = m; if (was !== m.phase) phase(m.phase, was); panel(); }
-  else if (m.t === 's') {
-    snap = m; lastSnap = t; m.i.forEach(setItem); m.gone?.forEach(id => { items.get(id)?.obj.removeFromParent(); items.delete(id); }); if (m.pd) setPuddles(m.pd);
-    for (const e of m.ev) event(e); hud();
-  }
+  else if (m.t === 'level') { setLevel(m.seed, m.night, m.crew); m.items.forEach(setItem); puds.set(m.puddles); }
+  else if (m.t === 'meta') { const was = meta?.phase; meta = m; if (was !== m.phase) phase(m.phase, was); ui.draw(); }
+  else if (m.t === 's') { snap = m; m.i.forEach(setItem); m.gone?.forEach(id => { items.get(id)?.obj.removeFromParent(); items.delete(id); }); if (m.pd) puds.set(m.pd); for (const e of m.ev) event(e); hud(); }
 }
 function phase(p, was) {
-  $('menu').hidden = true; $('hud').hidden = p !== 'playing'; snd.music(p !== 'playing');
-  if (p === 'playing') { me.stam = 1; me.pitch = 0; toast(`${lv.name}. Servono ${lv.quota.litres} litri e ${lv.quota.money} €.`, 6); lock(); }
-  else { document.exitPointerLock?.(); setPause(false); keys.clear(); if (was === 'playing') snd.play(p === 'shop' ? 'win' : 'lose'); }
+  $('hud').hidden = p !== 'playing'; snd.music(p !== 'playing'); ui.view = 'gioca';
+  if (p === 'playing') { me.stam = 1; me.pitch = 0; met.clear(); $('intro').hidden = true; toast(`${lv.name}: ${lv.quota.litres} litri e ${lv.quota.money} € da portare al furgone.${lv.mod !== 'niente' ? ' ' + K.MODS[lv.mod].desc : ''}`, 7); lock(); }
+  else { document.exitPointerLock?.(); setPause(false); keys.clear(); bigMap = false; if (was === 'playing') { snd.play(p === 'shop' ? 'win' : 'lose'); gained = 0; acc.result(meta.result).then(g => { gained = g; ui.draw(); }); } }
 }
 
 // --------------------------------------------------------------- eventi
-const nameOf = (id) => meta?.players.find(p => p.id === id)?.name || 'Un orso', FOAM = ['#fff3d6', '#f2a51f', '#ffd98a'];
+const nameOf = (id) => meta?.players.find(p => p.id === id)?.name || 'Un orso', colorOf = (id) => K.COLORS[meta?.players.find(p => p.id === id)?.color ?? 0];
 let toastT = 0; const toast = (s, sec = 3) => { $('toast').textContent = s; $('toast').classList.add('on'); toastT = sec; };
-function float(x, y, z, text, color) { const v = new THREE.Vector3(x, y, z).project(cam); if (v.z > 1 || Math.abs(v.x) > 1 || Math.abs(v.y) > 1) return; const b = document.createElement('b'); b.textContent = text; b.style.cssText = `left:${(v.x + 1) * 50}%;top:${(1 - v.y) * 50}%;color:${color}`; $('floats').append(b); setTimeout(() => b.remove(), 1400); }
+const pv = new THREE.Vector3(); const project = (x, y, z) => { pv.set(x, y, z).project(cam); return pv.z > 1 ? null : [(pv.x + 1) * 50, (1 - pv.y) * 50]; };
+function float(x, y, z, s, color) { const p = project(x, y, z); if (!p || !playing()) return; const b = document.createElement('b'); b.textContent = s; b.style.cssText = `left:${p[0]}%;top:${p[1]}%;color:${color}`; $('floats').append(b); setTimeout(() => b.remove(), 1400); }
+const bearOf = (id) => bears.get(id)?.bear, nearMon = (e, k) => mons.filter(m => m && (!k || m.kind === k)).sort((a, b) => Math.hypot(a.root.position.x - e.x, a.root.position.z - e.z) - Math.hypot(b.root.position.x - e.x, b.root.position.z - e.z))[0];
+const loudness = (n) => { me.noise = Math.max(me.noise, n); };
 function event(e) {
-  const own = e.id === myId, at = own ? null : e, d = ITEMS[e.k];
+  const own = e.id === myId, at = own ? null : e, d = ITEMS[e.k], close = Math.hypot(e.x - me.x, e.z - me.z) < 3;
   switch (e.e) {
-    case 'crash': case 'break': { snd.play(e.e, e, { vol: .9 }); const beer = d.litres > 0; fx.burst(e.x, .5, e.z, e.e === 'break' ? 40 : 14, beer ? FOAM : ['#e8d9b0', '#8a5a30', '#c9d6d2'], 3.5); if (e.v > 0) float(e.x, 1.1, e.z, `-${e.v} €`, '#ff9d87'); if (e.e === 'break') toast(`${d.name}: distrutto.`, 2); break; }
-    case 'load': snd.play('load', e, { vol: .7, range: 60 }); fx.burst(e.x, 1, e.z, 22, FOAM, 3); toast(d.litres ? `Caricato: ${d.name}, ${e.l} litri` : `Caricato: ${d.name}, ${e.v} €`, 2.2); break;
-    case 'bump': snd.play('bump', at); if (own) me.lunge = .3; break;
-    case 'spell': snd.play(e.s, at, { vol: .7 }); if (e.s === 'spingi') { fx.burst(e.x, .7, e.z, 46, ['#9fe8ff', '#fff'], 9, .08); me.shake = Math.max(me.shake, own ? .4 : .1); } else fx.burst(e.x, 1.5, e.z, 26, ['#fff4c8', '#ffd98a'], 4); break;
-    case 'drink': snd.play('drink', at); fx.burst(e.x, 1.3, e.z, 8, FOAM, 1.5, .04); if (own) me.lunge = .5; break;
-    case 'hic': snd.play('hic', at, { vol: .8 }); if (own) { me.pitch += .12; me.shake = .25; } break;
-    case 'fall': snd.play('thud', at, { vol: .9 }); if (own) { me.shake = .7; toast(e.s > 4 ? 'Hai bevuto troppo: collasso.' : 'Ti sei ribaltato.', 2); } break;
-    case 'hurt': snd.play('hurt', at, { vol: .9 }); if (own) { me.hurt = 1; me.shake = 1; } break;
-    case 'death': snd.play('death', at, { vol: .7, range: 50 }); toast(own ? 'Sei un fantasma. Clicca per fare BOO: distrae il Mastro.' : `${nameOf(e.id)} è morto. Porta il suo peluche al furgone.`, 5); break;
+    case 'crash': case 'break': snd.play(e.e, e, { vol: .9 }); if (d.litres) { fx.splash(e.x, e.z, e.e === 'break'); if (e.e === 'break' && close) me.wet = 1; } fx.shards(e.x, .4, e.z, e.e === 'break' ? 26 : 7); fx.puff(e.x, .2, e.z, 4, '#c8b79c', { alpha: .25 }); if (e.v > 0) float(e.x, 1.1, e.z, `-${e.v} €`, '#ffa28c'); if (close) loudness(.8); if (e.e === 'break') toast(`${d.name}: distrutto.`, 2); break;
+    case 'load': snd.play('load', e, { vol: .7, range: 60 }); built.thump(); fx.ring(e.x, e.z, 2.2, d.litres ? '#ffb52e' : '#5dffb0', .2); fx.burst(e.x, 1, e.z, 20, d.litres ? ['#ffc24d', '#fff4da'] : ['#ffe27a', '#5dffb0'], 3, .04); fx.puff(e.x, .3, e.z - 2.5, 5, '#b9a98e', { alpha: .3, size: .6 }); float(e.x, 1.5, e.z, d.litres ? `+${e.l} l` : `+${e.v} €`, d.litres ? '#ffc24d' : '#7dffb0'); toast(d.litres ? `Caricato: ${d.name}, ${e.l} litri` : `Caricato: ${d.name}, ${e.v} €`, 2.2); break;
+    case 'bump': snd.play('bump', at); bearOf(e.id)?.play('bump'); if (own) { me.lunge = .35; loudness(.4); } fx.puff(e.x, .8, e.z, 3, '#fff1d0', { alpha: .2, life: .5 }); break;
+    case 'throw': snd.play('bump', e, { vol: .3 }); bearOf(e.id)?.play('throw'); if (own) me.lunge = .3; break;
+    case 'spell': snd.play(e.s, at, { vol: .7 }); bearOf(e.id)?.play('cast'); if (own) loudness(.8); if (e.s === 'spingi') { for (let i = 1; i < 4; i++) fx.ring(e.x, e.z, i * 2.1, '#7fe0ff', .1 + i * .35); fx.puff(e.x, .5, e.z, 16, '#bfeaff', { alpha: .35, spread: 1.6, size: .8, life: .8 }); me.shake = Math.max(me.shake, own ? .4 : .1); } else { fx.ring(e.x, e.z, 9, '#ffe9a0', .08); fx.puff(e.x, 1.6, e.z, 12, '#fff4c8', { alpha: .6, spread: .9 }); } break;
+    case 'drink': snd.play('drink', at); bearOf(e.id)?.play('drink'); fx.puff(e.x - Math.sin(own ? me.yaw : 0) * .5, 1.35, e.z - Math.cos(own ? me.yaw : 0) * .5, 4, '#fff4da', { alpha: .5, size: .16, life: .7 }); if (own) { me.sipT = 1.15; } break;
+    case 'hic': snd.play('hic', at, { vol: .8 }); fx.puff(e.x, 1.7, e.z, 3, '#ffe2a0', { size: .14, alpha: .7, up: .9 }); if (own) { me.pitch += .12; me.shake = .25; loudness(.7); } break;
+    case 'fall': snd.play('thud', at, { vol: .9 }); fx.puff(e.x, .15, e.z, 10, '#cdbb9b', { alpha: .4, spread: 1, size: .6 }); if (own) { me.shake = .7; loudness(.8); toast(e.s > 4 ? 'Hai bevuto troppo: collasso.' : 'Ti sei ribaltato.', 2); } break;
+    case 'hurt': snd.play('hurt', at, { vol: .9 }); bearOf(e.id)?.play('hurt'); fx.burst(e.x, 1.2, e.z, 10, ['#ffe27a', '#ff7a5e'], 3, .04); if (own) { me.hurt = 1; me.shake = 1; toast(`Colpito: ${FOES[e.k][0]}. ${FOES[e.k][2]}`, 3.5); } break;
+    case 'wind': snd.play('growl', e, { vol: .8, range: 14 }); break;
+    case 'slam': snd.play('thud', e, { vol: 1, range: 26 }); nearMon(e, 'mastro')?.slam(); fx.ring(e.x, e.z, 2.4, '#ff8a3c'); fx.burst(e.x, .1, e.z, 16, ['#8a7a66', '#5b4a3a'], 4, .06); fx.puff(e.x, .2, e.z, 9, '#b7a58a', { alpha: .45, spread: 1.1, size: .8 }); if (Math.hypot(e.x - me.x, e.z - me.z) < 7) me.shake = Math.max(me.shake, .6); break;
+    case 'death': snd.play('death', at, { vol: .7, range: 50 }); fx.puff(e.x, .8, e.z, 14, '#bfe6ff', { alpha: .5, up: 1.4 }); toast(own ? 'Sei un fantasma. Clicca per fare BOO e distrarre il Mastro.' : `${nameOf(e.id)} è al tappeto. Porta il suo peluche al furgone.`, 5); break;
     case 'spare': toast('Vita di scorta usata. La prossima è l\'ultima.', 4); break;
-    case 'revive': snd.play('revive', e, { range: 80 }); toast(`${nameOf(e.id)} è tornato!`, 3); break;
-    case 'growl': snd.play('growl', e, { vol: 1, range: 34 }); break; case 'steal': snd.play('steal', e, { vol: .7, range: 26 }); break; case 'mhit': snd.play('thud', e); fx.burst(e.x, 1.2, e.z, 10, ['#ffe27a'], 3); break;
-    case 'horn': snd.play('horn', e, { range: 90 }); if (!snap.ok) toast('Quota non raggiunta: non si parte.', 2); break;
-    case 'grab': snd.play('grab', e); break; case 'throw': snd.play('bump', e, { vol: .3 }); break; case 'boo': snd.play('boo', e, { vol: .8 }); fx.burst(e.x, 1.2, e.z, 20, ['#dff4ff'], 3); break;
+    case 'revive': snd.play('revive', e, { range: 80 }); fx.ring(e.x, e.z, 2.5, '#7dffb0'); toast(`${nameOf(e.id)} è tornato!`, 3); break;
+    case 'growl': snd.play('growl', e, { vol: 1, range: 34 }); break;
+    case 'steal': snd.play('steal', e, { vol: .7, range: 26 }); fx.puff(e.x, .6, e.z, 5, '#d8d2c6', { alpha: .3 }); if (Math.hypot(e.x - me.x, e.z - me.z) < 14) toast(`Il Procione ha rubato: ${d.name}. Panciata!`, 2.5); break;
+    case 'mhit': snd.play('thud', e); fx.burst(e.x, 1.2, e.z, 12, ['#ffe27a', '#fff'], 3, .04); break;
+    case 'horn': snd.play('horn', e, { range: 90 }); built.thump(); fx.puff(lv.truck.x + 1.5, .5, lv.truck.z + 4.6, 10, '#9aa0a8', { alpha: .5, size: .7 }); if (!snap.ok) toast('Quota non raggiunta: non si parte.', 2); break;
+    case 'grab': snd.play('grab', e); break;
+    case 'boo': snd.play('boo', e, { vol: .8 }); fx.ring(e.x, e.z, 3, '#a8ddff', .8); fx.puff(e.x, 1.2, e.z, 12, '#dff4ff', { alpha: .4 }); break;
+    case 'emote': bearOf(e.id)?.play(e.n); snd.play({ ciao: 'grab', balla: 'coin', brinda: 'clink', pancia: 'drum' }[e.n], playing() ? at : null, { vol: .5 }); if (own && playing()) { me.emote = { ciao: 2, balla: 4 }[e.n] || 2.2; me.camYaw = me.yaw; } break;
+    case 'ping': { snd.play('tick', null, { vol: .6 }); marks.push({ x: e.x, z: e.z, c: colorOf(e.id), t: 6, p: 0, who: nameOf(e.id), what: d?.name }); fx.ring(e.x, e.z, 1.2, colorOf(e.id)); break; }
   }
 }
 
-// --------------------------------------------------------------- interfaccia
-const set = (id, v) => { const e = $(id); if (e.textContent !== v) e.textContent = v; }, width = (el, k) => { el.style.width = Math.max(0, Math.min(1, k)) * 100 + '%'; };
-const WORDS = [[99, 'collassato'], [75, 'ti ribalti'], [55, 'ubriaco'], [30, 'alticcio'], [8, 'allegro'], [0, '']];
+// --------------------------------------------------------------- interfaccia di gioco
+const WORDS = [[99, 'collassato'], [75, 'ti ribalti'], [55, 'ubriaco'], [30, 'alticcio'], [8, 'allegro'], [0, '']], met = new Set(), known = new Set((store.get('met') || '').split(','));
 let lastTime = 0;
 function hud() {
   const p = mine(); if (!p || !playing()) return; const q = lv.quota;
-  set('litres', `${snap.litres} / ${q.litres} l`); set('money', `${snap.money} / ${q.money} €`); $('litres').className = snap.litres >= q.litres ? 'ok' : ''; $('money').className = snap.money >= q.money ? 'ok' : '';
-  $('beer').style.height = Math.min(1, snap.litres / q.litres) * 88 + '%'; $('beer').style.opacity = snap.litres ? 1 : 0; width($('moneybar'), snap.money / q.money);
-  set('time', `${snap.time / 60 | 0}:${String(snap.time % 60).padStart(2, '0')}`); $('time').className = snap.time <= 60 ? 'low' : ''; if (snap.time !== lastTime) { lastTime = snap.time; if (snap.time <= 10) snd.play('tick'); if (snap.time === 60) toast('Un minuto.', 3); }
-  width($('hp'), p.hp / (100 + meta.up.pancia * 25)); width($('drunk'), p.dr / 100); set('drunkword', p.a ? WORDS.find(w => p.dr >= w[0])[1] : 'fantasma');
-  width($('sk-luce').lastElementChild, p.cd[0] / K.SPELLS.luce.cd); width($('sk-spingi').lastElementChild, p.cd[1] / K.SPELLS.spingi.cd);
-  const crew = meta.players.length > 1 ? meta.players.map(m => { const s = snap.p.find(x => x.id === m.id); return `<li class="${s?.a ? '' : 'dead'}"><i class="dot" style="background:${K.COLORS[m.color]}"></i>${m.name}</li>`; }).join('') : ''; if ($('crew').innerHTML !== crew) $('crew').innerHTML = crew;
+  text('litres', `${snap.litres} / ${q.litres} l`); text('money', `${snap.money} / ${q.money} €`); $('litres').className = snap.litres >= q.litres ? 'ok' : ''; $('money').className = snap.money >= q.money ? 'ok' : ''; built.truck.screen(snap.litres, q.litres, snap.money, q.money);
+  $('beer').style.height = Math.min(1, snap.litres / q.litres) * 88 + '%'; $('beer').style.opacity = snap.litres ? 1 : 0; pct($('moneybar'), snap.money / q.money);
+  text('time', `${snap.time / 60 | 0}:${String(snap.time % 60).padStart(2, '0')}`); $('time').className = snap.time <= 60 ? 'low' : ''; if (snap.time !== lastTime) { lastTime = snap.time; if (snap.time <= 10) snd.play('tick'); if (snap.time === 60) toast('Un minuto alla fine.', 3); }
+  pct($('hp'), p.hp / (100 + meta.up.pancia * 25)); pct($('drunk'), p.dr / 100); text('drunkword', p.a ? WORDS.find(w => p.dr >= w[0])[1] : 'fantasma');
+  pct2('sk-luce', p.cd[0] / K.SPELLS.luce.cd); pct2('sk-spingi', p.cd[1] / K.SPELLS.spingi.cd);
+  const crew = meta.players.length > 1 ? meta.players.filter(m => m.id !== myId).map(m => { const s = snap.p.find(x => x.id === m.id); return `<li class="${s?.a ? '' : 'dead'}"><i class="dot" style="background:${K.COLORS[m.color]}"></i>${esc(m.name)}<span class="bar red"><i style="width:${Math.max(0, s?.hp || 0) / (1 + meta.up.pancia * .25)}%"></i></span></li>`; }).join('') : ''; if (crew !== hud.c) $('crew').innerHTML = hud.c = crew;
 }
+const pct2 = (id, k) => { $(id).firstElementChild.style.height = clamp(k, 0, 1) * 100 + '%'; };
+const outline = new THREE.Group(); scene.add(outline);
+function setTarget(it) { if (target === it) return; target = it; outline.clear(); if (it) it.obj.traverse(o => { if (o.isMesh && o.material !== MATC.glass) { const m = new THREE.Mesh(o.geometry, outlineMat); outline.add(m); } }); $('cross').className = it ? 'hot' : ''; }
 function prompt(p) {
-  let s = ''; const T = lv.truck, self = { x: me.x, z: me.z, yaw: me.yaw }, k = (a, b) => `<kbd>${a}</kbd> ${b}`;
-  if (p?.a && !p.down) {
+  let s = '', tg = null; const T = lv.truck, self = { x: me.x, z: me.z, yaw: me.yaw }, k = (a, b) => `<kbd>${a}</kbd> ${b}`;
+  if (p?.a && !p.down && !me.emote) {
     const h = items.get(p.held), near = Math.hypot(me.x - T.x, me.z - T.z) < 7;
-    if (h) { const inZone = h.x > lv.zone.x0 && h.x < lv.zone.x1 && h.z > lv.zone.z0 && h.z < lv.zone.z1; const alone = ITEMS[h.kind].mass === 3 && h.by.length < 2; s = [k('E', inZone ? 'carica qui' : 'posa'), k('Clic', 'lancia'), K.drinkable(h.kind) ? k('Q', 'bevi') : ''].filter(Boolean).join('  ') + (alone && meta.players.length > 1 ? '\nPesante: fatti aiutare' : ''); }
-    else { const it = reach(self, items.values(), lv.colliders, i => i.by.length < (ITEMS[i.kind].mass === 3 ? 2 : 1)); if (it) { const d = ITEMS[it.kind], v = [it.litres >= .5 ? `${Math.round(it.litres)} l` : '', it.value ? `${it.value} €` : ''].filter(Boolean).join(', '); s = k('E', `${d.name}${v ? ` (${v})` : ''}`) + (K.drinkable(it.kind) ? '  ' + k('Q', 'bevi') : ''); } else if (near && snap.ok) s = k('H', 'suona il clacson e parti'); }
+    if (h) { const Z = lv.zone, inZone = h.x > Z.x0 && h.x < Z.x1 && h.z > Z.z0 && h.z < Z.z1, alone = ITEMS[h.kind].mass === 3 && h.by.length < 2; s = [k('E', inZone ? 'carica qui' : 'posa'), k('Clic', 'lancia'), K.drinkable(h.kind) ? k('Q', 'bevi') : ''].filter(Boolean).join('&emsp;') + (alone && meta.players.length > 1 ? '\nPesante: fatti aiutare' : ''); }
+    else { const it = reach(self, items.values(), lv.colliders, i => i.by.length < (ITEMS[i.kind].mass === 3 ? 2 : 1)); if (it) { tg = it; const d = ITEMS[it.kind], v = [it.litres >= .5 ? `${Math.round(it.litres)} l` : '', it.value ? `${it.value} €` : ''].filter(Boolean).join(', '); s = `${d.name}${v ? `, ${v}` : ''}\n` + k('E', d.mass === 3 ? 'solleva (pesante)' : 'prendi') + (K.drinkable(it.kind) ? '&emsp;' + k('Q', 'bevi') : ''); } else if (near && snap.ok) s = k('H', 'suona il clacson e parti'); }
   }
-  if ($('prompt').innerHTML !== s) $('prompt').innerHTML = s;
+  setTarget(tg); if (prompt.s !== s) $('prompt').innerHTML = prompt.s = s;
 }
-const KEYS = [['W A S D', 'muoviti'], ['Mouse', 'guarda (oppure frecce)'], ['Shift', 'corri, facendo rumore'], ['C', 'punta di zampe, in silenzio'], ['E', 'prendi o posa'], ['Clic', 'lancia, o panciata'], ['Q', 'bevi: cura, ma ubriaca'], ['1 / LUCE', 'abbaglia i mostri che vedono'], ['2 / SPINGI', 'butta via tutto'], ['H', 'parti, a quota raggiunta']];
-$('keys').innerHTML = KEYS.map(([a, b]) => `<dt>${a}</dt><dd>${b}</dd>`).join('');
-function panel() {
-  const el = $('panel'), p = meta.phase; el.hidden = p === 'playing' || !conn; if (el.hidden) return;
-  const host = meta.host === myId, r = meta.result, solo = meta.code === 'SOLO';
-  const crew = solo ? '' : `<ul class="list">${meta.players.map(m => `<li><i class="dot" style="background:${K.COLORS[m.color]}"></i>${m.name}${m.id === meta.host ? ' (capo)' : ''}</li>`).join('')}</ul>`;
-  const go = (s) => host ? `<button class="main" id="go">${s}</button>` : '<p>Aspettate che il capo dia il via.</p>';
-  const q = lv.quota, job = `<p>Notte ${meta.night}: <b>${lv.name}</b>. Portate al furgone <b>${q.litres} litri</b> di birra e <b>${q.money} €</b> di roba in ${K.NIGHT_TIME / 60} minuti.</p>`;
-  if (p === 'lobby') el.innerHTML = `<div class="card">${solo ? '<h2>Prima notte</h2>' : `<p>Codice squadra</p><div class="codebox">${meta.code}</div>`}${crew}${job}
-    <ul class="list"><li><b>Mastro Birraio:</b> è cieco, ma sente passi, botte e voci.</li><li><b>Gnomo della Spina:</b> si muove solo se non lo guardi.</li><li><b>Procione Sbronzo:</b> ruba. Una panciata e molla tutto.</li></ul>${go('Andiamo')}<dl>${$('keys').innerHTML}</dl></div>`;
-  else if (p === 'shop') el.innerHTML = `<div class="card"><h2>Notte ${r.night} superata</h2><p>${r.litres} litri e ${r.money} € da ${r.venue}. Mancia: ${r.gain} monete.</p><p class="big">${meta.coins} monete</p>
-    <div class="shop">${Object.entries(K.UPGRADES).map(([id, u]) => { const l = meta.up[id], c = K.upgradeCost(id, l); return `<div><b>${u.name} ${'I'.repeat(l)}</b><span>${u.desc}</span><button data-buy="${id}" ${l >= K.UP_MAX || c > meta.coins ? 'disabled' : ''}>${l >= K.UP_MAX ? 'Al massimo' : c + ' monete'}</button></div>`; }).join('')}</div>${crew}${go('Prossimo locale')}</div>`;
-  else el.innerHTML = `<div class="card"><h2>${r?.why === 'morti' ? 'Tutti stesi' : 'Tempo scaduto'}</h2><p>Siete arrivati alla notte ${r?.night} con ${r?.litres} litri su ${r?.quota.litres} e ${r?.money} € su ${r?.quota.money}.</p>${crew}${go('Ricomincia dalla prima notte')}</div>`;
+const seesMe = (x, z) => !segBlocked(me.x, me.z, x, z, lv.colliders);
+let introT = 0; function introduce(dt) { // la prima volta che ne incontri uno, il gioco te lo presenta
+  if (introT > 0 && (introT -= dt) <= 0) $('intro').hidden = true;
+  for (const m of snap.m) { if (met.has(m.k) || introT > 0) continue; const dx = m.x - me.x, dz = m.z - me.z, d = Math.hypot(dx, dz), [fx1, fz1] = fwd(me.yaw); if (d > 13 || (dx * fx1 + dz * fz1) / d < .6 || !seesMe(m.x, m.z)) continue; met.add(m.k); if (known.has(m.k + '3')) continue; const n = [1, 2, 3].find(i => !known.has(m.k + i)); known.add(m.k + n); store.set('met', [...known].join(',')); $('intro').innerHTML = `<div class="sign">${foeHtml(m.k, ui.img[m.k])}</div>`; $('intro').hidden = false; $('intro').style.animation = 'none'; void $('intro').offsetWidth; $('intro').style.animation = ''; introT = 7; snd.play('sting'); }
 }
-$('panel').onclick = (e) => { const b = e.target.closest('button'); if (!b) return; if (b.id === 'go') { snd.start(); lock(); act({ t: 'start' }); } else if (b.dataset.buy) { act({ t: 'buy', id: b.dataset.buy }); snd.play('coin'); } };
 
-function setPause(v) { paused = v && playing(); $('pause').hidden = !paused; if (conn && 'paused' in conn) conn.paused = paused; if (paused) { keys.clear(); labels(); } }
-function labels() { $('p-mic').textContent = `Microfono: ${voice.on ? 'acceso' : 'spento'}`; $('p-words').textContent = `Magie a voce: ${voice.words ? 'attive' : 'spente'}`; $('p-snd').textContent = `Suoni: ${snd.muted ? 'spenti' : 'accesi'}`; $('p-calm').textContent = `Sbandate: ${calm ? 'ridotte' : 'intere'}`; }
-$('resume').onclick = () => { setPause(false); lock(); }; $('quit').onclick = quit;
-$('p-mic').onclick = async () => { const e = await voice.toggleMic(); if (e) $('p-note').textContent = e; labels(); }; $('p-words').onclick = () => { const e = voice.toggleWords(); if (e) $('p-note').textContent = e; labels(); };
-$('p-snd').onclick = () => { snd.toggle(); labels(); }; $('p-calm').onclick = () => { calm = !calm; store.set('calm', calm ? 1 : 0); labels(); };
-
-function quit(msg = '') { conn?.close(); conn = null; meta = snap = null; setPause(false); $('pause').hidden = $('panel').hidden = $('hud').hidden = true; $('menu').hidden = false; $('err').textContent = typeof msg === 'string' ? msg : ''; document.exitPointerLock?.(); demo(); }
-function enter(kind) { if (conn) return; const name = $('name').value.trim() || 'Orso'; store.set('name', name); $('err').textContent = ''; snd.start();
-  if (kind === 'solo') { conn = { send() {}, close() {} }; conn = connectLocal(name, onMsg); panel(); }
-  else { const c = $('code').value.trim(); if (kind === 'join' && c.length !== 4) { $('err').textContent = 'Il codice ha 4 lettere.'; return; } conn = connectRemote(name, kind === 'join' ? c : '', onMsg, () => quit('Connessione persa. Riprova.')); } }
-$('solo').onclick = () => enter('solo'); $('create').onclick = () => enter('create'); $('join').onsubmit = (e) => { e.preventDefault(); if (SOLO) enter('solo'); else enter('join'); };
-$('name').value = store.get('name') || ''; if (SOLO) $('online').hidden = true;
-const framed = SOLO && window.self !== window.top; // nei riquadri incorporati il microfono è vietato
-if (framed) for (const e of [$('mic'), $('p-mic').parentElement, $('p-note')]) e.hidden = true;
+// --------------------------------------------------------------- menu
+let camp = 0; const ui = new UI({
+  click: () => { snd.start(); snd.play('tap'); }, state: () => meta && conn ? { ...meta, lv, me: myId, solo: meta.code === 'SOLO', gained, canOpen: 'open' in conn, open: conn.open } : null, invite: new URLSearchParams(location.search).get('squadra')?.replace(/[^a-z]/gi, '').slice(0, 4).toUpperCase() || '',
+  async enter(kind, code) {
+    if (conn) return; snd.start(); const who = { name: acc.name, look: acc.look }, close = (m) => quit(m), cfg = acc.cfg;
+    try {
+      if (kind === 'solo') { conn = { send() {}, close() {} }; conn = connectLocal(who, onMsg); }
+      else if (cfg.mode === 'ws') conn = connectServer(cfg, who, kind === 'join' ? code : '', onMsg, close);
+      else if (kind === 'join') conn = await joinPeer(cfg, who, code, onMsg, close);
+      else { conn = { send() {}, close() {} }; conn = await hostPeer(cfg, who, false, onMsg, close); }
+      snd.music(true);
+    } catch (e) { conn = null; ui.err = e.message; }
+  },
+  start: () => { lock(); act({ t: 'start' }); }, ready: () => act({ t: 'ready' }), emote: (id) => act({ t: 'emote', id }), buy: (id) => { act({ t: 'buy', id }); snd.play('coin'); }, open: () => { conn.open = !conn.open; ui.draw(); }, quit: () => quit(),
+  dress: () => { dressMe(); hero(); act({ t: 'look', look: acc.look }); }, settings, set: (v) => setOpt(v), option: (k, v) => { if (k === 'sens') { opt.sens = +v; store.set('sens', v); } if (k === 'q' && v !== opt.q) { store.set('q', v); if (!conn) location.reload(); else ui.note = 'La nuova qualità vale dalla prossima apertura.'; refresh(); } },
+});
+function settings() {
+  const sw = (id, on, a, b) => `<button data-do="set" data-v="${id}" aria-pressed="${on}">${on ? a : b}</button>`, line = (l, c) => `<div class="set"><span>${l}</span>${c}</div>`;
+  return line('Qualità grafica', `<select data-opt="q" aria-label="Qualità grafica">${Object.keys(QUALITY).map(k => `<option value="${k}" ${k === opt.q ? 'selected' : ''}>${k[0].toUpperCase() + k.slice(1)}</option>`).join('')}</select>`) + line('Velocità del mouse', `<input type="range" data-opt="sens" min=".3" max="2.5" step=".1" value="${opt.sens}" aria-label="Velocità del mouse">`) + line('Suoni', sw('snd', !snd.muted, 'Accesi', 'Spenti')) + line('Sbandate da sbornia', sw('calm', !opt.calm, 'Intere', 'Ridotte'))
+    + (framed ? '' : line('Microfono: i mostri ti sentono', sw('mic', voice.on, 'Acceso', 'Spento')) + line('Magie a voce', sw('words', voice.words, 'Attive', 'Spente')) + '<p class="soft">Del microfono si usa solo il volume. Per capire le parole LUCE e SPINGI il browser può usare un servizio esterno (Chrome usa Google).</p>') + (ui.note ? `<p class="err">${esc(ui.note)}</p>` : '');
+}
+const refresh = () => { ui.draw(); if (paused) drawPause(); };
+async function setOpt(v) { if (v === 'snd') snd.toggle(); if (v === 'calm') { opt.calm = !opt.calm; store.set('calm', opt.calm ? 1 : 0); } if (v === 'mic') ui.note = await voice.toggleMic(); if (v === 'words') ui.note = voice.toggleWords(); refresh(); }
+const framed = SOLO && window.self !== window.top; $('mic').hidden = framed; // nei riquadri incorporati il microfono è vietato
+function drawPause() { $('pause').innerHTML = `<div class="sign"><h2>Pausa</h2>${meta && meta.code !== 'SOLO' ? '<p class="soft">La squadra continua a giocare.</p>' : ''}<button class="pour" id="resume">Riprendi</button>${settings()}<h3>Comandi</h3>${keysHtml()}<button class="link" id="leave">Esci dalla partita</button></div>`; }
+function setPause(v) { paused = v && playing(); $('pause').hidden = !paused; if (conn?.solo) conn.paused = paused; if (paused) { keys.clear(); drawPause(); } }
+$('pause').addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; if (b.id === 'resume') { setPause(false); lock(); } else if (b.id === 'leave') quit(); else if (b.dataset.do === 'set') setOpt(b.dataset.v); });
+$('pause').addEventListener('input', (e) => { if (e.target.dataset.opt) ui.h.option(e.target.dataset.opt, e.target.value); });
+function quit(msg = '') { conn?.close(); conn = null; meta = snap = null; paused = false; $('pause').hidden = $('hud').hidden = true; for (const b of bears.values()) b.root.removeFromParent(); bears.clear(); $('tags').innerHTML = ''; ui.err = msg; ui.view = 'gioca'; document.exitPointerLock?.(); snd.music(false); demo(); ui.go('gioca'); ui.err = msg; ui.draw(); }
 
 // --------------------------------------------------------------- comandi
 function lock() { if (locked || free) return; try { const r = $('view').requestPointerLock?.(); if (r?.catch) r.catch(() => { free = true; }); else if (!$('view').requestPointerLock) free = true; } catch { free = true; } }
 document.addEventListener('pointerlockerror', () => { free = true; }); // in alcuni riquadri il blocco del mouse è vietato
 document.addEventListener('pointerlockchange', () => { const was = locked; locked = document.pointerLockElement === $('view'); if (was && !locked && playing()) setPause(true); });
-let edge = 0;
-addEventListener('mousemove', (e) => { if (!playing() || paused || (!locked && !free)) return; me.yaw -= Math.max(-90, Math.min(90, e.movementX)) * .0023; me.pitch = Math.max(-1.45, Math.min(1.45, me.pitch - e.movementY * .0023)); const f = e.clientX / innerWidth; edge = free ? (f < .1 ? 1 : f > .9 ? -1 : 0) : 0; });
+let edge = 0, drag = 0, heroYaw = 0;
+addEventListener('mousemove', (e) => { if (!playing() || paused || (!locked && !free)) return; const s = .0023 * opt.sens; me.yaw -= clamp(e.movementX, -90, 90) * s; me.pitch = clamp(me.pitch - e.movementY * s, -1.45, 1.45); const f = e.clientX / innerWidth; edge = free ? (f < .1 ? 1 : f > .9 ? -1 : 0) : 0; });
+addEventListener('pointerdown', (e) => { if (!playing() && !e.target.closest('#panel,#top,#dock')) drag = 1; }); addEventListener('pointerup', () => { drag = 0; }); addEventListener('pointermove', (e) => { if (drag) heroYaw += e.movementX * .01; });
 addEventListener('mouseleave', () => { edge = 0; });
-addEventListener('mousedown', (e) => { if (!playing() || paused || e.button || e.target.closest('button')) return; if (!locked && !free) return lock(); act({ t: mine()?.a ? 'throw' : 'boo' }); });
+addEventListener('mousedown', (e) => { if (!playing() || paused || e.target.closest('button')) return; if (!locked && !free) return lock(); if (e.button === 1) { e.preventDefault(); return ping(); } if (!e.button) act({ t: mine()?.a ? 'throw' : 'boo' }); });
 addEventListener('blur', () => keys.clear()); addEventListener('contextmenu', (e) => { if (playing()) e.preventDefault(); });
-addEventListener('keyup', (e) => keys.delete(e.code));
+addEventListener('keyup', (e) => { keys.delete(e.code); if (e.code === 'Tab') bigMap = false; });
 addEventListener('keydown', (e) => {
   if (!playing() || e.ctrlKey || e.metaKey || e.altKey) return;
   if (e.code === 'Escape' || e.code === 'KeyP') { if (!locked || e.code === 'KeyP') { setPause(!paused); if (paused) document.exitPointerLock?.(); } return; }
-  if (paused) return; if (/^Arrow|Space|Tab/.test(e.code)) e.preventDefault(); if (e.repeat) return; keys.add(e.code);
-  const k = { KeyE: { t: 'grab' }, KeyQ: { t: 'drink' }, Digit1: { t: 'spell', id: 'luce' }, Digit2: { t: 'spell', id: 'spingi' }, KeyH: { t: 'horn' } }[e.code]; if (k) act(k);
-  if (e.code === 'KeyM' && !framed) voice.toggleMic().then(m => { if (m) toast(m, 4); });
+  if (paused) return; if (/^Arrow|Space|Tab/.test(e.code)) e.preventDefault(); if (e.repeat) return; keys.add(e.code); if (e.code === 'Tab') bigMap = true;
+  const em = /^Digit([3-6])$/.exec(e.code), k = em ? { t: 'emote', id: EMOTES[em[1] - 3].id } : { KeyE: { t: 'grab' }, KeyQ: { t: 'drink' }, Digit1: { t: 'spell', id: 'luce' }, Digit2: { t: 'spell', id: 'spingi' }, KeyH: { t: 'horn' } }[e.code]; if (k) act(k);
+  if (e.code === 'KeyF') sniff(); if (e.code === 'KeyV') ping(); if (e.code === 'KeyM' && !framed) voice.toggleMic().then(m => { if (m) toast(m, 4); });
 });
+function ping() { if (target) return act({ t: 'ping', x: target.x, z: target.z, k: target.kind }); const [fx1, fz1] = fwd(me.yaw), far = me.pitch < -.06 ? Math.min(18, me.eye / Math.tan(-me.pitch)) : 18; let d = 1; while (d < far && seesMe(me.x + fx1 * (d + .5), me.z + fz1 * (d + .5))) d += .5; act({ t: 'ping', x: me.x + fx1 * d, z: me.z + fz1 * d }); }
+// scia di profumo di birra fino al furgone
+const trail = []; let sniffCd = 0; function sniff() { if (sniffCd > 0 || !mine()?.a) return; sniffCd = 9; snd.play('sniff'); const r = map.route(me, built); let acc2 = 0, n = 0; for (let i = 1; i < r.length; i++) { const [ax, az] = r[i - 1], [bx, bz] = r[i], l = Math.hypot(bx - ax, bz - az); for (let d = 0; d < l; d += .55) { acc2 += .55; trail.push({ x: ax + (bx - ax) * d / l, z: az + (bz - az) * d / l, t: n++ * .035, n: 5 }); } } }
 
 // --------------------------------------------------------------- ciclo
 function control(dt) {
   const p = mine(); if (!p) return; const has = (...c) => c.some(k => keys.has(k)), dr = p.dr / 100;
-  me.yaw += ((has('ArrowLeft') ? 1 : 0) - (has('ArrowRight') ? 1 : 0) + edge) * 2.2 * dt; me.pitch = Math.max(-1.45, Math.min(1.45, me.pitch + ((has('ArrowUp') ? 1 : 0) - (has('ArrowDown') ? 1 : 0)) * 1.6 * dt));
+  me.yaw += ((has('ArrowLeft') ? 1 : 0) - (has('ArrowRight') ? 1 : 0) + edge) * 2.2 * dt; me.pitch = clamp(me.pitch + ((has('ArrowUp') ? 1 : 0) - (has('ArrowDown') ? 1 : 0)) * 1.6 * dt, -1.45, 1.45);
   let f = (has('KeyW') ? 1 : 0) - (has('KeyS') ? 1 : 0), s = (has('KeyD') ? 1 : 0) - (has('KeyA') ? 1 : 0); if (p.down || paused) f = s = 0;
-  const l = Math.hypot(f, s) || 1, moving = f || s, sneak = has('KeyC') && p.a, it = items.get(p.held);
+  const l = Math.hypot(f, s) || 1, moving = f || s, sneak = has('KeyC') && p.a, it = items.get(p.held); if (moving) me.emote = 0;
   if (me.stam <= 0) me.winded = true; if (me.stam > .35) me.winded = false;
-  const run = has('ShiftLeft', 'ShiftRight') && f > 0 && !sneak && !me.winded; me.stam = Math.max(0, Math.min(1, me.stam + (run && p.a ? -dt / (5 + meta.up.corsa * 1.5) : dt / 4)));
+  const run = has('ShiftLeft', 'ShiftRight') && f > 0 && !sneak && !me.winded; me.stam = clamp(me.stam + (run && p.a ? -dt / (5 + meta.up.corsa * 1.5) : dt / 4), 0, 1);
   let v = !p.a ? 7 : sneak ? K.SNEAK : run ? K.RUN * (1 + meta.up.corsa * .06) : K.WALK; if (p.a && it) v *= K.loadFactor(ITEMS[it.kind].mass, it.by.length, meta.up.forza);
   // sbornia: la rotta serpeggia e l'orso scarroccia
   const wob = dr > .15 ? (Math.sin(t * 1.35) + Math.sin(t * 2.3 + 1) * .6) * dr : 0; if (moving) me.yaw += wob * dt * .9;
-  const a = me.yaw + wob * .75, [fx, fz] = fwd(a), tx = (fx * f - fz * s) / l * v, tz = (fz * f + fx * s) / l * v;
+  const a = me.yaw + wob * .75, [fx1, fz1] = fwd(a), tx = (fx1 * f - fz1 * s) / l * v, tz = (fz1 * f + fx1 * s) / l * v;
   const g = 1 - Math.exp(-dt * (p.a ? 11 - dr * 7.5 : 5)); me.vx += (tx - me.vx) * g; me.vz += (tz - me.vz) * g; const dec = Math.exp(-dt * 4.5); me.ix *= dec; me.iz *= dec;
   const ox = me.x, oz = me.z, dx = (me.vx + me.ix) * dt, dz = (me.vz + me.iz) * dt;
-  if (p.a) moveCircle(me, dx, dz, K.BEAR_R, lv.colliders); else { me.x = Math.max(-15, Math.min(60, me.x + dx)); me.z = Math.max(-3, Math.min(D + 15, me.z + dz)); }
-  me.speed = Math.hypot(me.x - ox, me.z - oz) / Math.max(dt, .001); me.sneak = sneak; me.step += me.speed * dt; if (p.a && me.step > (run ? 2.3 : 1.7)) { me.step = 0; if (!sneak) snd.play('step', null, { vol: run ? .5 : .28 }); if (it && ITEMS[it.kind].mass === 3 && it.by.length < 2) snd.play('scrape', null, { vol: .5 }); }
+  if (p.a) moveCircle(me, dx, dz, K.BEAR_R, lv.colliders); else { me.x = clamp(me.x + dx, -15, 60); me.z = clamp(me.z + dz, -3, D + 15); }
+  me.speed = Math.hypot(me.x - ox, me.z - oz) / Math.max(dt, .001); me.sneak = sneak; me.step += me.speed * dt; if (p.a && me.step > (run ? 2.3 : 1.7)) { me.step = 0; if (!sneak) { snd.play('step', null, { vol: run ? .5 : .28 }); loudness(run ? .6 : .26); if (run) fx.puff(me.x, .1, me.z, 1, '#b7a58a', { alpha: .18 }); } if (it && ITEMS[it.kind].mass === 3 && it.by.length < 2) snd.play('scrape', null, { vol: .5 }); }
+  loudness(voice.vol * .95); me.noise = Math.max(0, me.noise - dt * .8); pct($('noisebar'), me.noise); const heard = snap.m.some(m => m.k === 'mastro' && m.h), loud = me.noise > .5; $('noise').className = loud || heard ? 'meter loud' : 'meter'; text('noiseword', heard ? 'il Mastro ti cerca' : loud ? 'troppo forte' : me.sneak ? 'in silenzio' : ''); pct($('stam'), me.stam);
 }
-let sendT = 0, heartT = 0, creakT = 9;
+let sendT = 0, heartT = 0, creakT = 9, mapT = 0, exT = 0;
 function view(dt, p) {
-  const dr = p.dr / 100, dk = calm ? .3 : 1, k = Math.min(1, me.speed / 3) * (p.a ? 1 : 0), ph = me.step * 3.4;
+  const dr = p.dr / 100, dk = opt.calm ? .3 : 1, k = Math.min(1, me.speed / 3) * (p.a ? 1 : 0), ph = me.step * 3.4;
   me.eye += ((p.down ? .35 : p.a ? (me.sneak ? 1.12 : 1.5) : 1.9) - me.eye) * Math.min(1, dt * 8); me.roll += ((p.down ? 1.1 : Math.sin(t * 1.1) * .2 * dr * dk) - me.roll) * Math.min(1, dt * 6);
-  me.shake = Math.max(0, me.shake - dt * 1.6); me.hurt = Math.max(0, me.hurt - dt * 1.3); const sh = me.shake * .05 * dk;
+  me.shake = Math.max(0, me.shake - dt * 1.6); me.hurt = Math.max(0, me.hurt - dt * 1.3); const sh = me.shake * .05 * dk, [fx1, fz1] = fwd(me.yaw), c = Math.cos(me.pitch);
   cam.position.set(me.x + (Math.random() - .5) * sh, me.eye + Math.sin(ph * 2) * .035 * k * dk + (Math.random() - .5) * sh, me.z);
   cam.rotation.set(me.pitch + Math.sin(t * .9) * .09 * dr * dk, me.yaw + Math.sin(t * .7) * .08 * dr * dk, me.roll, 'YXZ');
-  const fov = 74 + Math.sin(t * .8) * 9 * dr * dk + (me.speed > 4.8 ? 4 : 0); if (Math.abs(cam.fov - fov) > .05) { cam.fov += (fov - cam.fov) * .1; cam.updateProjectionMatrix(); }
-  const bl = dr > .45 ? ((dr - .4) * 4.5 * (.55 + .45 * Math.sin(t * 1.6)) * dk).toFixed(1) : 0, fil = !p.a ? 'saturate(.35) brightness(1.15)' : dr > .25 ? `blur(${bl}px) saturate(${(1 + dr * .7).toFixed(2)})` : ''; if ($('view').style.filter !== fil) $('view').style.filter = fil;
-  $('vig').style.setProperty('--hurt', Math.max(me.hurt, p.a && p.hp < 35 ? .35 + Math.sin(t * 5) * .12 : 0).toFixed(2));
-  me.lunge = Math.max(0, (me.lunge || 0) - dt); paws.visible = p.a; const hold = p.held ? 1 : 0; [pawL, pawR].forEach((g, i) => { const q = i ? 1 : -1; g.position.x += (q * (hold ? .3 : .38) - g.position.x) * .2; g.position.y = -.4 + hold * .06 + Math.sin(ph + (i ? Math.PI : 0)) * .025 * k + Math.sin(me.lunge * 9) * .06; g.position.z = -.5 - hold * .08 - Math.sin(Math.min(1, me.lunge * 3) * Math.PI) * .2; });
-  myBelly.visible = p.a && !p.down; myBelly.position.set(me.x, me.sneak ? -.3 : Math.sin(ph * 2) * .03 * k, me.z); myBelly.rotation.y = me.yaw; const [fx, fz] = fwd(me.yaw); myBelly.position.x -= fx * .12; myBelly.position.z -= fz * .12;
-  const c = Math.cos(me.pitch); torch.position.set(me.x - fz * .25, me.eye + .12, me.z + fx * .25); torch.target.position.set(me.x + fx * c * 6, me.eye + Math.sin(me.pitch) * 6, me.z + fz * c * 6); torch.intensity = p.a ? 34 : 8;
+  me.emote = Math.max(0, me.emote - dt); third = clamp(third + (me.emote > .3 && p.a && !p.down ? dt : -dt) * 4, 0, 1);
+  if (third > 0) { let d = 0; const e = third * 3.1; while (d < e && seesMe(me.x + fx1 * (d + .5), me.z + fz1 * (d + .5))) d += .1; cam.position.x += fx1 * d; cam.position.z += fz1 * d; cam.position.y = 1.5 + third * .25; cam.lookAt(me.x, 1.2, me.z); if (d < .3) cam.rotation.set(me.pitch, me.yaw, 0, 'YXZ'); }
+  const fov = 74 + Math.sin(t * .8) * 9 * dr * dk + (me.speed > 4.8 ? 4 : 0) - third * 12; if (Math.abs(cam.fov - fov) > .05) { cam.fov += (fov - cam.fov) * Math.min(1, dt * 7); cam.updateProjectionMatrix(); }
+  me.sipT = Math.max(0, (me.sipT || 0) - dt); const sp = me.sipT > 0 ? Math.sin(Math.min(1, (1.15 - me.sipT) * 2.6) * Math.PI / 2) * Math.min(1, me.sipT * 2.4) * .62 : 0; me.sip += (sp - me.sip) * Math.min(1, dt * 14);
+  post.drunk.value = p.a ? dr * dk : 0; post.sip.value = me.sip; post.hurt.value = Math.max(me.hurt, p.a && p.hp < 35 ? .3 + Math.sin(t * 5) * .1 : 0); post.ghost.value += ((p.a ? 0 : 1) - post.ghost.value) * Math.min(1, dt * 3);
+  me.lunge = Math.max(0, me.lunge - dt); const fp = p.a && third < .15 && !p.down; paws.visible = fp; belly.visible = fp; const it = items.get(p.held), hold = p.held ? 1 : 0, wide = it ? Math.min(.44, .17 + ITEMS[it.kind].r * .42) : .36, drink = me.sipT > .25 ? 1 : 0;
+  [pawL, pawR].forEach((g, i) => { const q = i ? 1 : -1, K1 = Math.min(1, dt * 12), dk2 = drink && i && !hold; g.position.x += ((dk2 ? .1 : q * wide) - g.position.x) * K1; g.position.y += ((dk2 ? -.16 : -.47 + hold * .15) + Math.sin(ph + (i ? Math.PI : 0)) * .03 * k + Math.sin(t * 1.7) * .006 - g.position.y) * K1; g.position.z += ((dk2 ? -.34 : -.5 - hold * .12) - Math.sin(Math.min(1, me.lunge * 3) * Math.PI) * .28 - g.position.z) * K1; g.rotation.set(.18 + hold * .25 + (dk2 ? .9 : 0), q * (hold ? .3 : .12), q * -(hold ? .7 : .15)); });
+  belly.position.set(me.x - fx1 * .2, (me.sneak ? -.34 : 0) + Math.sin(ph * 2) * .03 * k, me.z - fz1 * .2); belly.rotation.y = me.yaw;
+  torch.position.set(me.x - fz1 * .25, me.eye + .12, me.z + fx1 * .25); torch.target.position.set(me.x + fx1 * c * 6, me.eye + Math.sin(me.pitch) * 6, me.z + fz1 * c * 6); { let d = 1; while (d < 7 && seesMe(me.x + fx1 * d, me.z + fz1 * d)) d += .7; const h = target ? 1.2 : d; me.glare = (me.glare ?? 1) + ((.34 + .66 * Math.min(1, h / 6)) - (me.glare ?? 1)) * Math.min(1, dt * 6); } torch.intensity = (p.a ? 11 : 4) * me.glare;  if (third > .1) { torch.position.set(me.x + fx1 * 4, 2.6, me.z + fz1 * 4); torch.target.position.set(me.x, 1, me.z); }
   Object.assign(snd.ear, { x: me.x, z: me.z, yaw: me.yaw });
-  const T = lv.truck, dx = T.x - me.x, dz = T.z - 1 - me.z; $('arrow').style.transform = `rotate(${(me.yaw - Math.atan2(-dx, -dz)).toFixed(3)}rad)`; set('dist', `Furgone ${Math.round(Math.hypot(dx, dz))} m`);
+  if ((mapT -= dt) <= 0) { mapT = .06; const r = built.room(me.x, me.z); map.visit(r); for (const o of snap.p) if (o.a) map.visit(built.room(o.x, o.z)); $('place').style.color = r?.tint || ''; text('place', r ? r.name : me.z > D ? 'Cortile' : ''); if (r && r !== view.r) { view.r = r; }
+    const T = lv.truck, route = map.route(me, built), o = { me: { x: me.x, z: me.z, yaw: me.yaw, c: '#ffffff' }, route, crew: snap.p.filter(q => q.id !== myId).map(q => ({ x: q.x, z: q.z, yaw: q.yaw, c: colorOf(q.id) })), marks, items: [...items.values()].filter(i => !i.loaded && !i.by.length && map.seen.has(built.room(i.x, i.z))).map(i => [i.x, i.z, i.kind === 'peluche' ? '#ff7ad0' : i.litres > 3 ? '#ffb52e' : i.value > 40 ? '#6ff0d0' : '#c9a77a']) };
+    map.mini(o); $('bigmap').hidden = !bigMap; if (bigMap) map.big(o); let m = 0; for (let i = 1; i < route.length; i++) m += Math.hypot(route[i][0] - route[i - 1][0], route[i][1] - route[i - 1][1]); text('way', `Furgone a ${Math.round(r ? m : Math.hypot(T.x - me.x, T.z - me.z))} m`); }
+  sniffCd = Math.max(0, sniffCd - dt); pct2('sk-fiuta', sniffCd / 9);
+  for (let i = trail.length - 1; i >= 0; i--) { const q = trail[i]; if ((q.t -= dt) <= 0) { if (Math.hypot(q.x - me.x, q.z - me.z) < 26) fx.puff(q.x, .3, q.z, 1, q.n % 2 ? '#ffc24d' : '#7dffb0', { size: .22, alpha: .85, up: .1, spread: .08, life: 1.3, grow: .3 }); q.t = 1; if (!--q.n) trail.splice(i, 1); } }
   if ((heartT -= dt) <= 0) { const m = Math.min(99, ...snap.m.filter(m => m.k !== 'procione').map(m => Math.hypot(m.x - me.x, m.z - me.z))); heartT = m < 12 && p.a ? .45 + m * .06 : .4; if (m < 12 && p.a) snd.play('heart', null, { vol: .75 - m * .05 }); }
-  if ((creakT -= dt) <= 0) { creakT = 7 + Math.random() * 14; snd.play('creak', { x: me.x + Math.random() * 20 - 10, z: me.z + Math.random() * 20 - 10 }, { vol: .5 }); }
+  if ((creakT -= dt) <= 0) { creakT = 7 + Math.random() * 14; snd.play(Math.random() < .5 ? 'creak' : 'drip', { x: me.x + Math.random() * 20 - 10, z: me.z + Math.random() * 20 - 10 }, { vol: .5 }); }
 }
-function nameTag(text, color) { const c = document.createElement('canvas'); c.width = 256; c.height = 64; const g = c.getContext('2d'); g.font = '600 44px "Barlow Condensed", sans-serif'; g.textAlign = 'center'; g.lineWidth = 8; g.strokeStyle = '#17120f'; g.strokeText(text, 128, 46); g.fillStyle = color; g.fillText(text, 128, 46); const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), transparent: true })); s.scale.set(1.5, .375, 1); s.position.y = 2.4; return s; }
+function bearFor(p, m) {
+  const key = JSON.stringify(m.look) + m.color; let b = bears.get(p.id); if (b?.key === key) return b; b?.root.removeFromParent();
+  const n = { key, root: new THREE.Group(), bear: makeBear(m.look), ghost: makeGhost(K.COLORS[m.color]), x: b?.x ?? p.x, z: b?.z ?? p.z, yaw: b?.yaw ?? p.yaw, st: 0, sp: 0 }; n.root.add(n.bear.root, n.ghost, groundShadow(1.7)); scene.add(n.root); bears.set(p.id, n); return n;
+}
+let tagS = ''; function tags(list) { let h = ''; for (const [x, y, z, n, s, ok, c] of list) { const p = project(x, y, z); if (p) h += `<div class="tag ${ok ? 'ok' : ''}" style="left:${p[0].toFixed(1)}%;top:${p[1].toFixed(1)}%"><span style="border-bottom:3px solid ${c}">${esc(n)}</span>${s ? `<small>${esc(s)}</small>` : ''}</div>`; } if (h !== tagS) $('tags').innerHTML = tagS = h; }
+const SPOT = [[0, -3.9, .12], [1.75, -3.55, -.22], [-1.65, -3.3, .3], [2.95, -2.7, -.42]];
 function drawCrew(dt) {
-  const k = 1 - Math.exp(-dt * 13); let oi = 0, gi = 0; for (const l of glows) l.intensity *= .9;
-  for (const p of snap?.p || []) {
-    const m = meta?.players.find(q => q.id === p.id); if (!m) continue; let b = bears.get(p.id);
-    if (!b || b.color !== m.color) { b?.root.removeFromParent(); b = { color: m.color, root: new THREE.Group(), bear: makeBear(m.color), ghost: makeGhost(m.color), x: p.x, z: p.z, yaw: p.yaw }; b.root.add(b.bear.root, b.ghost, nameTag(m.name, K.COLORS[m.color])); scene.add(b.root); bears.set(p.id, b); }
-    const own = p.id === myId; if (p.g && glows[gi]) { const l = glows[gi++]; l.intensity = 40; l.position.set(own ? me.x : b.x, 2.4, own ? me.z : b.z); }
-    b.root.visible = !own && playing(); if (own || !playing()) continue;
-    const ox = b.x, oz = b.z; if (Math.hypot(p.x - b.x, p.z - b.z) > 5) { b.x = p.x; b.z = p.z; } b.x += (p.x - b.x) * k; b.z += (p.z - b.z) * k; b.yaw = lerpA(b.yaw, p.yaw, k); const sp = Math.hypot(b.x - ox, b.z - oz) / Math.max(dt, .001); b.sp = (b.sp || 0) * .8 + sp * .2;
-    b.root.position.set(b.x, 0, b.z); b.bear.root.rotation.y = b.ghost.rotation.y = b.yaw; b.bear.root.visible = p.a; b.ghost.visible = !p.a; b.ghost.position.y = .15 + Math.sin(t * 2.2) * .12;
-    b.bear.update(dt, { speed: b.sp, hold: !!p.held, down: p.down, drunk: p.dr, pitch: p.pitch, talk: p.v, sneak: p.sn, t }); b.st = (b.st || 0) + b.sp * dt; if (p.a && b.st > 1.8) { b.st = 0; if (!p.sn) snd.play('step', b, { vol: .4, range: 14 }); }
-    const l = others[oi++]; if (l) { const [fx, fz] = fwd(b.yaw), c = Math.cos(p.pitch); l.intensity = p.a && !p.down ? 20 : 0; l.position.set(b.x + fx * .5, 1.85, b.z + fz * .5); l.target.position.set(b.x + fx * c * 6, 1.8 + Math.sin(p.pitch) * 6, b.z + fz * c * 6); }
-  }
-  for (; oi < 3; oi++) others[oi].intensity = 0; for (const [id, b] of bears) if (!snap?.p.some(p => p.id === id)) { b.root.removeFromParent(); bears.delete(id); }
-}
-function drawWorld(dt) {
-  const k = 1 - Math.exp(-dt * 13), k2 = 1 - Math.exp(-dt * 20);
-  for (const it of items.values()) { const o = it.obj, q = it.by.includes(myId) ? k2 : k; o.position.x += (it.x - o.position.x) * q; o.position.y += (it.y - o.position.y) * q; o.position.z += (it.z - o.position.z) * q; o.rotation.y = lerpA(o.rotation.y, it.yaw, q); o.visible = Math.hypot(o.position.x - cam.position.x, o.position.z - cam.position.z) < 34; }
-  (snap?.m || []).forEach((s, i) => {
-    let m = mons[i]; if (!m || m.kind !== s.k) { m?.root.removeFromParent(); m = mons[i] = makeMonster(s.k); m.root.position.set(s.x, 0, s.z); scene.add(m.root); }
-    const r = m.root; if (Math.hypot(s.x - r.position.x, s.z - r.position.z) > 5) r.position.set(s.x, 0, s.z); const ox = r.position.x, oz = r.position.z; r.position.x += (s.x - ox) * k; r.position.z += (s.z - oz) * k; r.rotation.y = lerpA(r.rotation.y, s.yaw, k);
-    m.st = (m.st || 0) + Math.hypot(r.position.x - ox, r.position.z - oz); if (s.k === 'mastro' && m.st > 1.5) { m.st = 0; snd.play('thud', r.position, { vol: .55, range: 20 }); } if (s.k === 'mastro' && Math.random() < dt * .12) snd.play('sniff', r.position, { vol: .9 });
-    m.update(dt, { ...s, c: items.size && [...items.values()].some(q => !q.by.length && Math.abs(q.y - 1.15) < .02 && Math.hypot(q.x - s.x, q.z - s.z) < .3) }, t);
+  const k = 1 - Math.exp(-dt * 13), live = playing(), list = []; let oi = 0, gi = 0; for (const l of glows) l.intensity *= .9;
+  (snap?.p || []).forEach((p) => {
+    const m = meta?.players.find(q => q.id === p.id); if (!m) return; const b = bearFor(p, m), own = p.id === myId, i = meta.players.indexOf(m), y = b.ghost;
+    if (!live) { // lobby: tutti in posa davanti al furgone
+      const [sx, sz, ry] = SPOT[i], T = lv.truck, wear = ui.view === 'guardaroba'; b.root.visible = !wear || own; b.root.position.set(T.x + (wear ? 0 : sx), 0, T.z + (wear ? SPOT[0][1] : sz)); b.x = b.root.position.x; b.z = b.root.position.z; b.bear.root.rotation.set(0, ry + (own ? heroYaw : 0), 0); b.bear.root.visible = true; y.visible = false; b.bear.update(dt, { t, seed: i * 2.1, mug: m.ready, drunk: 0 });
+      if (!wear && !solo()) list.push([b.x, 2.38, b.z, m.name, m.id === meta.host ? 'capo' : m.ready ? 'pronto' : 'si prepara', m.ready || m.id === meta.host, K.COLORS[m.color]]); return;
+    }
+    if (p.g && glows[gi]) { const l = glows[gi++]; l.intensity = 40; l.position.set(own ? me.x : b.x, 2.4, own ? me.z : b.z); }
+    const ox = b.x, oz = b.z; if (own) { b.x = me.x; b.z = me.z; b.yaw = me.yaw; } else { if (Math.hypot(p.x - b.x, p.z - b.z) > 5) { b.x = p.x; b.z = p.z; } b.x += (p.x - b.x) * k; b.z += (p.z - b.z) * k; b.yaw = lerpA(b.yaw, p.yaw, k); }
+    b.sp = b.sp * .8 + Math.hypot(b.x - ox, b.z - oz) / Math.max(dt, .001) * .2; b.root.visible = !own || third > .15; b.root.position.set(b.x, 0, b.z); b.bear.root.rotation.y = y.rotation.y = b.yaw; b.bear.root.visible = p.a; y.visible = !p.a; y.position.y = .15 + Math.sin(t * 2.2) * .12;
+    if (own && !b.root.visible && !b.bear.acting) return; const h = items.get(p.held); b.bear.update(dt, { speed: b.sp, hold: !!h, heavy: h && ITEMS[h.kind].mass === 3, down: p.down, drunk: p.dr, pitch: p.pitch, talk: p.v, sneak: p.sn, t, seed: i }); if (own) return;
+    b.st += b.sp * dt; if (p.a && b.st > 1.8) { b.st = 0; if (!p.sn) snd.play('step', b, { vol: .4, range: 14 }); } const d = Math.hypot(b.x - me.x, b.z - me.z); if (d < 24) list.push([b.x, 2.4, b.z, m.name, p.v > .1 ? 'parla' : '', 1, K.COLORS[m.color]]);
+    const l = others[oi++]; if (l) { const [fx1, fz1] = fwd(b.yaw), c = Math.cos(p.pitch); l.intensity = p.a && !p.down ? 7 : 0; l.position.set(b.x + fx1 * .5, 1.85, b.z + fz1 * .5); l.target.position.set(b.x + fx1 * c * 6, 1.8 + Math.sin(p.pitch) * 6, b.z + fz1 * c * 6); }
   });
-  // cinque luci vere, assegnate alle lampade più vicine
-  const near = built.lamps.map(l => [l, Math.hypot(l.x - cam.position.x, l.z - cam.position.z)]).filter(q => q[1] < 26).sort((a, b) => a[1] - b[1]).slice(0, 5).map(q => q[0]);
+  for (let i = marks.length - 1; i >= 0; i--) { const m = marks[i]; m.t -= dt; m.p = (t * 1.2) % 1; if (m.t <= 0) marks.splice(i, 1); else if (live) list.push([m.x, .9, m.z, m.what || 'Qui', `${m.who}, ${Math.round(Math.hypot(m.x - me.x, m.z - me.z))} m`, 0, m.c]); }
+  tags(list); for (; oi < 3; oi++) others[oi].intensity = 0; for (const [id, b] of bears) if (!snap?.p.some(p => p.id === id)) { b.root.removeFromParent(); bears.delete(id); }
+}
+const solo = () => meta?.code === 'SOLO';
+// simbolo sopra i mostri: dice sempre che cosa stanno facendo
+const ICON = {}; function iconTex(k) { return ICON[k] ||= (() => { const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d'), col = { caccia: '#e2482d', colpo: '#ff8a1c', fermo: '#4fb8ff', ladro: '#f6a81c', stordito: '#ffd34d' }[k]; g.fillStyle = col; g.strokeStyle = '#10100c'; g.lineWidth = 7; g.beginPath(); g.arc(64, 64, 54, 0, 7); g.fill(); g.stroke(); g.fillStyle = g.strokeStyle = '#10100c'; g.lineWidth = 10; g.lineCap = 'round';
+  if (k === 'fermo') { g.beginPath(); g.ellipse(64, 64, 36, 22, 0, 0, 7); g.stroke(); g.beginPath(); g.arc(64, 64, 12, 0, 7); g.fill(); } else if (k === 'stordito') { g.beginPath(); for (let a = 0; a < 15; a += .2) g.lineTo(64 + Math.cos(a) * a * 2.2, 64 + Math.sin(a) * a * 2.2); g.stroke(); } else if (k === 'ladro') { g.beginPath(); g.moveTo(46, 52); g.lineTo(82, 52); g.quadraticCurveTo(100, 92, 64, 94); g.quadraticCurveTo(28, 92, 46, 52); g.fill(); g.beginPath(); g.moveTo(50, 44); g.lineTo(78, 44); g.stroke(); } else { g.font = '92px "Bowlby One", Impact'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(k === 'colpo' ? '!!' : '!', 64, 70); }
+  const x = new THREE.CanvasTexture(c); x.colorSpace = THREE.SRGBColorSpace; return x; })(); }
+const TALL = { mastro: 2.95, gnomo: 2.35, procione: 1.75 };
+function drawWorld(dt) {
+  const k = 1 - Math.exp(-dt * 13), k2 = 1 - Math.exp(-dt * 20); let n = 0;
+  for (const it of items.values()) {
+    const o = it.obj, q = it.by.includes(myId) ? k2 : k; o.position.x += (it.x - o.position.x) * q; o.position.y += (it.y - o.position.y) * q; o.position.z += (it.z - o.position.z) * q; o.rotation.y = lerpA(o.rotation.y, it.yaw, q); const d = Math.hypot(o.position.x - cam.position.x, o.position.z - cam.position.z); o.visible = d < 30; it.sh.visible = d < 20 && !it.loaded; it.sh.position.set(o.position.x, .03, o.position.z); if (!it.sh.parent) scene.add(it.sh);
+    if (n < GN && !it.loaded && !it.by.length && d > 1.6 && d < 15) { const tw = Math.max(0, Math.sin(t * 2.4 + it.id * 1.7)), c = it.kind === 'peluche' ? [1, .4, .8] : it.litres ? [1, .68, .16] : [.35, 1, .8]; gp.set([o.position.x, o.position.y + ITEMS[it.kind].r + .35, o.position.z], n * 3); gc.set([...c, (.25 + tw * .75) * Math.min(1, (15 - d) / 4)], n * 4); n++; }
+  }
+  gg.setDrawRange(0, n); gg.attributes.position.needsUpdate = gg.attributes.aC.needsUpdate = true; if (target) { outline.position.copy(target.obj.position); outline.rotation.copy(target.obj.rotation); outline.visible = items.has(target.id); }
+  (snap?.m || []).forEach((s, i) => {
+    let m = mons[i]; if (!m || m.kind !== s.k) { m?.root.removeFromParent(); m = mons[i] = makeMonster(s.k); m.root.position.set(s.x, 0, s.z); m.root.add(groundShadow(s.k === 'mastro' ? 2 : 1.4)); m.icon = new THREE.Sprite(new THREE.SpriteMaterial({ transparent: true, depthWrite: false, fog: false })); scene.add(m.root, m.icon); }
+    const r = m.root; r.visible = playing(); if (Math.hypot(s.x - r.position.x, s.z - r.position.z) > 5) { fx.puff(r.position.x, .7, r.position.z, 10, '#cfd8e8', { alpha: .5 }); r.position.set(s.x, 0, s.z); } const ox = r.position.x, oz = r.position.z; r.position.x += (s.x - ox) * k; r.position.z += (s.z - oz) * k; r.rotation.y = lerpA(r.rotation.y, s.yaw, k);
+    m.st = (m.st || 0) + Math.hypot(r.position.x - ox, r.position.z - oz); if (s.k === 'mastro' && m.st > 1.5) { m.st = 0; snd.play('thud', r.position, { vol: .55, range: 20 }); fx.puff(ox, .08, oz, 2, '#a8977c', { alpha: .25 }); } if (s.k === 'mastro' && Math.random() < dt * .12) snd.play('sniff', r.position, { vol: .9 }); if (s.k === 'gnomo' && s.mv && Math.random() < dt * .5) snd.play('giggle', r.position, { vol: .6, range: 18 });
+    m.update(dt, s, t); const st = s.w ? 'colpo' : s.st ? 'stordito' : s.k === 'mastro' ? s.h && 'caccia' : s.k === 'gnomo' ? (s.seen ? 'fermo' : s.h && 'caccia') : s.c && 'ladro'; m.icon.visible = !!st && r.visible; if (st) { if (m.is !== st) { m.is = st; m.pop = .4; m.icon.material.map = iconTex(st); m.icon.material.needsUpdate = true; } m.pop = Math.max(0, m.pop - dt); const z = .46 + m.pop * 1.1 + (s.w ? Math.sin(t * 30) * .06 : 0); m.icon.scale.set(z, z, 1); m.icon.position.set(r.position.x, TALL[s.k] + Math.sin(t * 3) * .04, r.position.z); } else m.is = '';
+  });
+  // sei luci vere, assegnate alle lampade più vicine
+  const near = built.lamps.map(l => [l, Math.hypot(l.x - cam.position.x, l.z - cam.position.z)]).filter(q => q[1] < 28).sort((a, b) => a[1] - b[1]).slice(0, 6).map(q => q[0]);
   for (const l of lamps) if (l.userData.r && !near.includes(l.userData.r)) { l.intensity *= Math.exp(-dt * 7); if (l.intensity < .4) l.userData.r = null; }
-  for (const r of near) if (!lamps.some(l => l.userData.r === r)) { const l = lamps.find(l => !l.userData.r); if (l) { l.userData.r = r; l.position.set(r.x, 2.3, r.z); l.intensity = 0; } }
-  for (const l of lamps) { const r = l.userData.r; if (r && near.includes(r)) { const fl = r.flicker && Math.sin(t * 13 + r.ph) + Math.sin(t * 7.3 + r.ph * 2) > 1.35 ? .25 : 1; l.intensity += (24 * fl - l.intensity) * Math.min(1, dt * 9); } }
+  for (const r of near) if (!lamps.some(l => l.userData.r === r)) { const l = lamps.find(l => !l.userData.r); if (l) { l.userData.r = r; l.position.set(r.x, 2.25, r.z); l.intensity = 0; } }
+  for (const l of lamps) { const r = l.userData.r; if (r && near.includes(r)) { const fl = r.flicker && Math.sin(t * 13 + r.ph) + Math.sin(t * 7.3 + r.ph * 2) > 1.35 ? .25 : 1; l.intensity += (10.5 * fl - l.intensity) * Math.min(1, dt * 9); } }
+  if (over) { const r = near[0]; if (r) { over.position.set(r.x, 3.2, r.z); over.target.position.set(r.x, 0, r.z); over.intensity += (16 - over.intensity) * Math.min(1, dt * 4); } else over.intensity = 0; }
+  if ((exT -= dt) <= 0) { exT = .14; const T = lv.truck; fx.puff(T.x + 1.75, .35, T.z + 5, 1, '#8f98a8', { size: .3, alpha: .3, up: .35, spread: .15, life: 1.8, grow: 2.4 }); if (snap?.ok && playing()) fx.puff(T.x + (Math.random() - .5) * 3, .2, T.z - 2.6, 1, '#7dffb0', { size: .25, alpha: .5, up: 1.2 }); }
+  built.update(dt, t, !!mine()?.held);
 }
-// scena del menu: la squadra davanti al furgone
-const cast = [0, 1, 2, 3].map(i => { const b = makeBear(i); scene.add(b.root); return b; });
-function demo() { setLevel(20 + (Math.random() * 900 | 0) * 3, 1, 1); setPuddles([]); }
+// scena del menu
+let heroB = null; function hero() { if (heroB) { heroB.root.removeFromParent(); } heroB = makeBear(acc.look); heroB.root.add(groundShadow(1.7)); scene.add(heroB.root); heroB.play('ciao'); }
+const cast = [{ fur: 'cenere', suit: 'azzurro', hat: 'tirolese', face: 'baffi', belly: 'enorme' }, { fur: 'miele', suit: 'vinaccia', hat: 'lana', face: 'nessuno', belly: 'tonda' }].map(l => { const b = makeBear(l); b.root.add(groundShadow(1.7)); scene.add(b.root); return b; });
+let idleT = 5; function demo() { setLevel(20 + (Math.random() * 900 | 0) * 3, 1, 1); puds.set([]); }
 function showroom(dt) {
-  const T = lv.truck, n = conn && meta && meta.code !== 'SOLO' ? meta.players.length : 4;
-  cast.forEach((b, i) => { b.root.visible = i < n; b.root.position.set(T.x + [-1.6, 1.5, -.3, 2.9][i], 0, T.z - [3.9, 3.7, 3.0, 2.9][i]); b.root.rotation.y = [.25, -.2, .05, -.35][i]; b.update(dt, { t: t + i * 2, drunk: [20, 60, 35, 80][i], talk: 0, hold: i === 1 }); });
-  const a = Math.sin(t * .12) * .16, r = 5.6, cx = T.x + (innerWidth > 800 ? 1.9 : 0); cam.position.set(cx + Math.sin(a) * r, 1.75, T.z - 3 - Math.cos(a) * r); cam.lookAt(cx, 1.3, T.z - 2.5); if (cam.fov !== 52) { cam.fov = 52; cam.updateProjectionMatrix(); }
-  torch.position.set(T.x - 3, 3.6, T.z - 8.6); torch.target.position.set(T.x, .9, T.z - 3); torch.intensity = 42; paws.visible = myBelly.visible = false; $('view').style.filter = ''; $('vig').style.setProperty('--hurt', 0);
+  const T = lv.truck, wide = innerWidth > 860, wear = ui.view === 'guardaroba', inn = !!meta; heroB.root.visible = !inn; cast.forEach((b, i) => { b.root.visible = !inn && !wear; b.root.position.set(T.x + [2.05, -1.75][i], 0, T.z - [3.1, 2.8][i]); b.root.rotation.y = [-.3, .35][i]; b.update(dt, { t: t + i * 2, seed: i, drunk: [55, 0][i], mug: !i }); });
+  if (!inn) { heroB.root.position.set(T.x, 0, T.z - 3.9); heroB.root.rotation.y = .1 + heroYaw; heroB.update(dt, { t }); if ((idleT -= dt) < 0) { idleT = 7 + Math.random() * 6; const l = [heroB, ...cast]; l[Math.random() * (wear ? 1 : 3) | 0].play(EMOTES[Math.random() * 4 | 0].id); } } if (!drag && !wear) heroYaw *= Math.exp(-dt * 1.5);
+  camp += ((wear ? 1 : 0) - camp) * Math.min(1, dt * 4); const n = inn ? meta.players.length : 3, r = 4.75 - camp * .9, a = Math.sin(t * .13) * .1 * (1 - camp), crowd = inn && n > 2 && !wear, sh = wide ? (inn && n > 1 && !wear ? 2.15 : 1.55) - camp * .45 : 0, cx = T.x + sh; // il pannello è a sinistra: la scena si sposta a destra
+  cam.position.set(cx + Math.sin(a) * r, 1.6, T.z - 3.9 - Math.cos(a) * r); cam.lookAt(cx, wide ? 1.22 : .55, T.z - 3.4); const fv = crowd ? 58 : 52 - camp * 6; if (Math.abs(cam.fov - fv) > .01) { cam.fov = fv; cam.updateProjectionMatrix(); }
+  torch.position.set(T.x + 3.4, 4.2, T.z - 9.5); torch.target.position.set(T.x, .9, T.z - 3.4); torch.intensity = 15; paws.visible = belly.visible = false; for (const k of ['drunk', 'hurt', 'ghost', 'sip']) post[k].value = 0;
 }
-const mug = itemModel('boccale'); mug.position.set(0, .78, -.62); mug.scale.setScalar(1.3); cast[1].root.add(mug);
+// se il PC fatica, la qualità scende da sola alla prossima apertura
+const perf = { t: 0, n: 0, done: false }; function watch(dt, raw) { if (perf.done || document.hidden || paused || raw > .5) return; perf.t += raw; perf.n++; if (perf.t > 12) { const fps = perf.n / perf.t; if (fps < 34) { renderer.setPixelRatio(renderer.getPixelRatio() * .8); if (opt.q !== 'bassa') { store.set('q', opt.q === 'alta' ? 'media' : 'bassa'); toast('Il gioco va a scatti: dalla prossima apertura uso una grafica più leggera.', 5); } } perf.done = true; } }
 
 let prev = performance.now();
 function frame(now) {
-  requestAnimationFrame(frame); const dt = Math.min(.05, (now - prev) / 1000); prev = now; if (!paused || !conn || !('paused' in conn)) t += dt; if (!lv) return;
-  if (toastT > 0 && (toastT -= dt) <= 0) $('toast').classList.remove('on'); voice.update(); width($('mic').lastElementChild, voice.vol); if (snd.amb) snd.amb.gain.value += ((playing() ? .5 : .1) - snd.amb.gain.value) * .02;
-  const p = mine(), live = playing() && p; cast.forEach(b => { if (live) b.root.visible = false; });
-  if (live) { control(dt); if ((sendT -= dt) <= 0) { sendT = .045; act({ t: 'in', x: me.x, z: me.z, yaw: me.yaw, pitch: me.pitch, sneak: me.sneak, vol: voice.vol }); } view(dt, p); prompt(p); } else showroom(dt);
-  drawCrew(dt); drawWorld(dt); fx.update(dt); renderer.render(scene, cam);
+  requestAnimationFrame(frame); const raw = (now - prev) / 1000, dt = Math.min(.05, raw); prev = now; if (!paused || !conn?.solo) t += dt; if (!lv) return;
+  if (toastT > 0 && (toastT -= dt) <= 0) $('toast').classList.remove('on'); voice.update(); pct2('mic', voice.vol); if (snd.amb) snd.amb.gain.value += ((playing() ? .5 : .1) - snd.amb.gain.value) * .02; post.t.value = t; makeGhost.t.value = t;
+  const p = mine(), live = playing() && p; if (live) { heroB.root.visible = false; cast.forEach(b => { b.root.visible = false; }); } else { setTarget(null); glint.visible = false; }
+  if (live) { glint.visible = true; watch(dt, raw); control(dt); if ((sendT -= dt) <= 0) { sendT = .045; act({ t: 'in', x: me.x, z: me.z, yaw: me.yaw, pitch: me.pitch, sneak: me.sneak, vol: voice.vol }); } view(dt, p); prompt(p); introduce(dt); } else showroom(dt);
+  drawCrew(dt); drawWorld(dt); puds.update(dt); fx.update(dt, t, cam.position); render();
 }
-demo(); document.fonts?.load('20px "Bowlby One"').then(() => { if (!conn) demo(); }).catch(() => {}); requestAnimationFrame(frame);
-window.__bb = { me, renderer, scene, cam, get snap() { return snap; }, get lv() { return lv; }, get conn() { return conn; }, items }; // per i test nel browser
+async function boot() {
+  try { await Promise.all([document.fonts.load('20px "Bowlby One"'), document.fonts.load('600 20px "Barlow Condensed"')]); } catch { /* si usa il carattere di riserva */ }
+  await acc.load(); dressMe(); hero(); demo(); ui.go('gioca'); requestAnimationFrame(frame); setTimeout(() => { ui.img = portraits(makeMonster, Object.keys(FOES)); if (ui.view === 'guida') ui.draw(); }, 300);
+}
+boot();
+window.__bb = { me, renderer, scene, cam, ui, acc, get snap() { return snap; }, get meta() { return meta; }, get lv() { return lv; }, get conn() { return conn; }, items, event, opt }; // per i test nel browser

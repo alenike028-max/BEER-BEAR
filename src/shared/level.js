@@ -1,4 +1,4 @@
-import { S, COLS, ROWS, W, D, WALL_T, WALL_H, DOOR_W, ITEMS, VENUES } from './constants.js';
+import { S, COLS, ROWS, W, D, WALL_T, WALL_H, DOOR_W, ITEMS, VENUES, TINTS } from './constants.js';
 import { mulberry, resolve } from './physics.js';
 import { Nav } from './nav.js';
 
@@ -106,8 +106,9 @@ export function generateLevel(seed, night = 1, players = 1) {
     const side = { n: r === 0 ? 'wall' : edges.get(key(id(c, r - 1), id(c, r))), s: r === ROWS - 1 ? 'wall' : edges.get(key(id(c, r), id(c, r + 1))),
       w: c === 0 ? 'wall' : edges.get(key(id(c - 1, r), id(c, r))), e: c === COLS - 1 ? 'wall' : edges.get(key(id(c, r), id(c + 1, r))) };
     const hallRoom = Object.values(side).includes('open');
-    let type = r === ROWS - 1 && c === fc ? ROOMS[venue][0] : pick(ROOMS[venue]);
-    while (hallRoom && type.wall.includes('wc')) type = pick(ROOMS[venue]); // niente water in mezzo ai saloni
+    // stanze varie: il tipo meno usato finora, mai uguale alle vicine, niente water in mezzo ai saloni
+    const near = [rooms[rooms.length - 1], rooms[rooms.length - COLS]].map(q => q?.name), uses = (q) => rooms.filter(o => o.name === q.name).length + (near.includes(q.name) ? 9 : 0) + rnd() * 1.4;
+    const type = r === ROWS - 1 && c === fc ? ROOMS[venue][0] : [...new Map(ROOMS[venue].map(q => [q.name, q])).values()].filter(q => !(hallRoom && q.wall.includes('wc'))).map(q => [uses(q), q]).sort((a, b) => a[0] - b[0])[0][1];
     rooms.push({ c, r, cx, cz, name: type.name, floor: type.floor || (venue === 'magazzino' ? 'cemento' : 'legno'), lit: rnd() < 0.78 || (r === ROWS - 1 && c === fc), flicker: rnd() < 0.25 });
     for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
       if (rnd() < 0.12) continue;
@@ -122,8 +123,8 @@ export function generateLevel(seed, night = 1, players = 1) {
     else type.mid.forEach((k, i) => put(k, cx + (i ? 1.5 : -1.5), cz, FURN[k][0] > FURN[k][1] ? 1 : 0));
   }
 
-  // nomi unici, così ci si orienta ("Cantina 2")
-  const count = {}; for (const r of rooms) { const n = count[r.name] = (count[r.name] || 0) + 1; r.base = r.name; if (n > 1) r.name += ' ' + n; }
+  // nomi unici, così ci si orienta ("Cantina blu")
+  const count = {}; for (const r of rooms) { const n = count[r.name] = (count[r.name] || 0) + 1; const [t, hex] = TINTS[(n - 1 + r.name.length) % TINTS.length]; r.tint = hex; r.name += ' ' + t; }
   // da ogni stanza, il lato che porta fuori per la via più breve
   const by = (c, r) => rooms[r * COLS + c], front = by(fc, ROWS - 1), line = [front]; front.out = 's'; front.steps = 0;
   for (const r of line) for (const [c2, r2, d] of [[r.c + 1, r.r, 'w'], [r.c - 1, r.r, 'e'], [r.c, r.r + 1, 'n'], [r.c, r.r - 1, 's']]) {
