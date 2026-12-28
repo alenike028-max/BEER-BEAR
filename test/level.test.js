@@ -7,7 +7,7 @@ import { ITEMS, W } from '../src/shared/constants.js';
 
 test('ogni stanza e ogni oggetto si raggiungono dalla porta', () => {
   const venues = new Set();
-  for (let s = 1; s <= 60; s++) {
+  for (let s = 1; s <= 400; s++) {
     const l = generateLevel(s * 7919, 1 + s % 12, 1 + s % 4), nav = new Nav(l.colliders, { x: l.doorX, z: 44 });
     venues.add(l.venue);
     const door = { x: l.doorX, z: 44 };

@@ -5,7 +5,7 @@ import { Nav } from './nav.js';
 // [larghezza, profondità, altezza]
 export const FURN = {
   bancone: [2.8, 0.9, 1.1], bottigliera: [2.2, 0.5, 2.3], tavolo: [1.3, 1.3, 0.8], biliardo: [2.6, 1.5, 0.9],
-  botte: [1.6, 1.6, 2.1], tino: [1.8, 1.8, 2.9], scaffale: [2.8, 0.9, 2.8], casse: [1.4, 1.4, 1.6],
+  botte: [1.6, 1.6, 2.1], tino: [1.8, 1.8, 2.9], scaffale: [2.4, 0.9, 2.8], casse: [1.4, 1.4, 1.6],
   pallet: [1.4, 1.4, 0.6], cucina: [2.0, 0.75, 0.95], frigo: [0.95, 0.8, 2.1], wc: [0.6, 0.75, 0.9],
   scrivania: [1.7, 0.8, 0.8], divano: [2.1, 0.95, 0.85], jukebox: [1.0, 0.7, 1.7], slot: [0.8, 0.7, 1.8],
 };
@@ -111,12 +111,12 @@ export function generateLevel(seed, night = 1, players = 1) {
       if (rnd() < 0.12) continue;
       const kind = pick(type.wall), [w, d] = FURN[kind], a = sz < 0 ? 'n' : 's', b = sx < 0 ? 'w' : 'e';
       const opt = [a, b].filter(q => side[q] !== 'open'); if (!opt.length) continue;
-      const q = pick(opt), off = S / 2 - t - 0.06 - d / 2, along = S / 2 - 0.5 - w / 2;
+      const q = pick(opt), off = S / 2 - t - 0.06 - d / 2, along = S / 2 - 0.25 - w / 2;
       if (q === 'n' || q === 's') put(kind, cx + sx * along, cz + sz * off, q === 'n' ? 0 : 2);
       else put(kind, cx + sx * off, cz + sz * along, q === 'w' ? 1 : 3);
     }
     if (type.mid.length === 1) put(type.mid[0], cx, cz, rnd() * 2 | 0);
-    else type.mid.forEach((k, i) => put(k, cx + (i ? 1.7 : -1.7), cz, FURN[k][0] > FURN[k][1] ? 1 : 0));
+    else type.mid.forEach((k, i) => put(k, cx + (i ? 1.5 : -1.5), cz, FURN[k][0] > FURN[k][1] ? 1 : 0));
   }
 
   // --- cortile e furgone (cassone aperto verso il locale)
