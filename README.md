@@ -26,6 +26,8 @@ Per provare anche gli account senza installare un database: `DEV_DB=1 npm start`
 
 ### Obiettivi e amici
 
+Le **prese** dei mostri (`src/shared/grip.js`) sono decise dal server: chi trascina, solleva, ingoia o lancia, e per quanto. `src/client/held.js` muove la telecamera di chi è preso. L'**acustica** (eco del locale, muri che attutiscono, voci in 3D) è in `src/client/space.js`.
+
 La **musica** (`src/client/score.js`) è generata al momento: `mood` legge la partita, `layers` decide quali strati suonano.
 
 La **foto di fine notte** (`src/client/photo.js`) si scatta nel browser di ognuno e non viene mandata a nessun server.

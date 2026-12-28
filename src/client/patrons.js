@@ -5,27 +5,27 @@ import { ITEMS } from '../shared/constants.js';
 import { Parts, MATC } from './parts.js';
 import { itemModel, mug } from './props.js';
 import { ghostMat } from './characters.js';
-const HX = Math.PI / 2, gl = { m: 'gloss' }, sh = { m: 'shiny' }, RED = new THREE.Color('#ff4326'), HOT = new THREE.Color('#ff2a10'), low = (s) => s[0].toLowerCase() + s.slice(1);
+const HX = Math.PI / 2, gl = { m: 'gloss' }, sh = { m: 'shiny' }, RED = new THREE.Color('#a3352a'), HOT = new THREE.Color('#8f1d10'), low = (s) => s[0].toLowerCase() + s.slice(1);
 const DRESS = {
   ragioniere(p) { // bombetta, occhiali, baffi e cravatta
-    p.lat([[.46, 1.79], [.47, 1.81], [.3, 1.83], [.29, 1.98], [.2, 2.09], [0, 2.12]], 0, 0, 0, '#20242c', gl, 32); p.lat([[.305, 1.84], [.3, 1.89]], 0, 0, 0, '#c8963a', sh, 32);
+    p.lat([[.46, 1.79], [.47, 1.81], [.3, 1.83], [.29, 1.98], [.2, 2.09], [0, 2.12]], 0, 0, 0, '#20242c', gl, 32); p.lat([[.305, 1.84], [.3, 1.89]], 0, 0, 0, '#8a6a2c', sh, 32);
     for (const s of [-1, 1]) { p.tor(.085, .014, s * .12, 1.62, -.33, '#d8a03a', sh); p.cap(.04, .13, s * .09, 1.46, -.34, '#3a2416', { rz: s * 1.2 }); } p.box(.05, .012, .012, 0, 1.63, -.36, '#d8a03a', sh);
-    p.rbox(.1, .08, .06, .02, 0, 1.22, -.37, '#b8262a', gl); p.rbox(.13, .4, .04, .02, 0, .98, -.47, '#b8262a', { ...gl, rx: .22 });
+    p.rbox(.1, .08, .06, .02, 0, 1.22, -.37, '#6e1c1c', gl); p.rbox(.13, .4, .04, .02, 0, .98, -.47, '#6e1c1c', { ...gl, rx: .22 });
   },
   nonna(p) { // crocchia, scialle e occhiali a mezzaluna
-    p.sph(.31, 0, 1.76, .06, '#e9e4ee', { sy: .72 }, 28); p.sph(.17, 0, 2.02, .1, '#e9e4ee', {}, 22); p.cap(.012, .5, 0, 2.02, .1, '#d8a03a', { ...sh, rz: 1.1 }); for (const s of [-1, 1]) { p.tor(.07, .012, s * .12, 1.58, -.34, '#d8a03a', sh); p.sph(.035, s * .32, 1.5, -.08, '#ffc93a', sh, 14); }
-    p.lat([[.31, 1.38], [.5, 1.2], [.62, .84], [.59, .84], [.47, 1.18], [.29, 1.36]], 0, 0, 0, '#8d4bb8', { paint: (x, y, z) => Math.sin(Math.atan2(z, x) * 14) * Math.sin(y * 34) > .2 ? '#c58ae6' : '#8d4bb8' }, 40); p.sph(.055, 0, 1.24, -.42, '#ffc93a', sh, 14);
+    p.sph(.31, 0, 1.76, .06, '#a9a5a8', { sy: .72 }, 28); p.sph(.17, 0, 2.02, .1, '#a9a5a8', {}, 22); p.cap(.012, .5, 0, 2.02, .1, '#d8a03a', { ...sh, rz: 1.1 }); for (const s of [-1, 1]) { p.tor(.07, .012, s * .12, 1.58, -.34, '#d8a03a', sh); p.sph(.035, s * .32, 1.5, -.08, '#a88b45', sh, 14); }
+    p.lat([[.31, 1.38], [.5, 1.2], [.62, .84], [.59, .84], [.47, 1.18], [.29, 1.36]], 0, 0, 0, '#4a3352', { paint: (x, y, z) => Math.sin(Math.atan2(z, x) * 14) * Math.sin(y * 34) > .2 ? '#75607c' : '#4a3352' }, 40); p.sph(.055, 0, 1.24, -.42, '#a88b45', sh, 14);
   },
   facchino(p) { // coppola, fazzoletto e cinghie da trasporto
-    p.lat([[.34, 1.76], [.38, 1.84], [.3, 1.95], [0, 1.98]], 0, 0, .02, '#8a5a32', { paint: (x, y, z) => (Math.floor(x * 14) + Math.floor(z * 14)) % 2 ? '#8a5a32' : '#a8743f' }, 32); p.rbox(.42, .035, .24, .016, 0, 1.79, -.36, '#6d4526', { rx: -.12 });
-    p.lat([[.33, 1.24], [.39, 1.3], [.33, 1.38]], 0, 0, 0, '#d8342a', {}, 30); p.cyl(.02, .13, .2, 0, 1.18, -.38, '#d8342a', { rx: .3 }, 4); for (const s of [-1, 1]) { p.rbox(.09, .62, .03, .012, s * .22, .92, -.43, '#6d4526', { rx: .12, ry: s * -.45 }); p.cap(.045, .1, s * .07, 1.45, -.35, '#6b3d1c', { rz: s * 1.35 }); }
+    p.lat([[.34, 1.76], [.38, 1.84], [.3, 1.95], [0, 1.98]], 0, 0, .02, '#5d4630', { paint: (x, y, z) => (Math.floor(x * 14) + Math.floor(z * 14)) % 2 ? '#5d4630' : '#735638' }, 32); p.rbox(.42, .035, .24, .016, 0, 1.79, -.36, '#6d4526', { rx: -.12 });
+    p.lat([[.33, 1.24], [.39, 1.3], [.33, 1.38]], 0, 0, 0, '#7a2420', {}, 30); p.cyl(.02, .13, .2, 0, 1.18, -.38, '#7a2420', { rx: .3 }, 4); for (const s of [-1, 1]) { p.rbox(.09, .62, .03, .012, s * .22, .92, -.43, '#6d4526', { rx: .12, ry: s * -.45 }); p.cap(.045, .1, s * .07, 1.45, -.35, '#6b3d1c', { rz: s * 1.35 }); }
   },
 };
-const lathe = new THREE.LatheGeometry([[.02, .12], [.3, .22], [.45, .5], [.5, .85], [.42, 1.18], [.3, 1.34], [.335, 1.55], [.3, 1.76], [.15, 1.88], [0, 1.9]].map(a => new THREE.Vector2(...a)), 36), arm = new THREE.CapsuleGeometry(.09, .34, 6, 14).translate(0, -.2, 0);
+const lathe = new THREE.LatheGeometry(new THREE.SplineCurve([[.46, .02], [.42, .3], [.4, .7], [.41, 1.02], [.34, 1.24], [.23, 1.37], [.29, 1.56], [.28, 1.74], [.16, 1.87], [0, 1.9]].map(a => new THREE.Vector2(...a))).getPoints(40).map(v => (v.x = Math.max(0, v.x), v)), 72), arm = new THREE.CapsuleGeometry(.09, .34, 6, 14).translate(0, -.2, 0);
 export function makeGuest(k) {
-  const root = new THREE.Group(), body = new THREE.Group(), mat = ghostMat(GUESTS[k].color, GUESTS[k].color); mat.opacity = .5; mat.emissiveIntensity = .34; root.add(body); body.add(new THREE.Mesh(lathe, mat));
+  const root = new THREE.Group(), body = new THREE.Group(), mat = ghostMat(GUESTS[k].color, GUESTS[k].color); mat.opacity = .62; mat.emissiveIntensity = .3; root.add(body); body.add(new THREE.Mesh(lathe, mat));
   const arms = [-1, 1].map(s => { const a = new THREE.Mesh(arm, mat); a.position.set(s * .43, 1.16, -.05); body.add(a); return a; }), p = new Parts(MATC), calm = new Parts(MATC), wild = new Parts(MATC);
-  DRESS[k](p); for (const s of [-1, 1]) { calm.sph(.05, s * .12, 1.62, -.29, '#0c2a40', { ...gl, sy: 1.4 }, 14); wild.sph(.075, s * .13, 1.62, -.28, '#fff2b0', { m: 'glow' }, 14); wild.cap(.028, .15, s * .14, 1.74, -.33, '#3a0a06', { rz: s * 1.05 }); } wild.sph(.12, 0, 1.4, -.27, '#3a0a06', { sy: 1.25 }, 16);
+  DRESS[k](p); for (const s of [-1, 1]) { calm.sph(.066, s * .12, 1.62, -.27, '#050607', { sy: 1.2 }, 16); calm.sph(.011, s * .12, 1.615, -.334, '#dfeef0', { m: 'glow' }, 8); wild.sph(.088, s * .125, 1.63, -.265, '#040202', { sy: 1.35 }, 16); wild.sph(.017, s * .12, 1.62, -.352, '#ff5a30', { m: 'glow' }, 8); } calm.sph(.05, 0, 1.44, -.28, '#0a0c0d', { sy: .5 }, 14); wild.sph(.125, 0, 1.3, -.27, '#040202', { sy: 2.1, sx: .85 }, 20); for (let i = -2; i <= 2; i++) { wild.cyl(.002, .013, .09, i * .038, 1.5 - Math.abs(i) * .02, -.375, '#a89c78', { ...gl, rx: Math.PI }, 6); wild.cyl(.002, .012, .07, i * .036, 1.11 + Math.abs(i) * .02, -.36, '#a89c78', gl, 6); }
   const A = calm.group(false), B = wild.group(false); body.add(p.group(false), A, B); const base = mat.color.clone(), glow = mat.emissive.clone(); let fury = 0;
   return { root, body, kind: k, update(dt, s, t) {
     fury += ((s.s === 2 ? 1 : 0) - fury) * Math.min(1, dt * 4); mat.color.copy(base).lerp(RED, fury); mat.emissive.copy(glow).lerp(HOT, fury); A.visible = s.s !== 2; B.visible = s.s === 2;
@@ -34,9 +34,9 @@ export function makeGuest(k) {
   } };
 }
 // fumetto: disco color schiuma con la pazienza che si consuma attorno
-const VS = 'varying vec2 u;void main(){u=uv*2.-1.;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}', FS = 'varying vec2 u;uniform float k;uniform vec3 c;void main(){float r=length(u),w=fwidth(r)*1.5;float a=1.-smoothstep(.98-w,.98,r);float g=atan(u.x,u.y)/6.28318+.5;vec3 q=mix(vec3(.03,.13,.11),vec3(1.,.9,.67),1.-smoothstep(.76-w,.76,r));if(r>.8&&r<.94)q=g<k?c:vec3(.12,.27,.23);if(a<.02)discard;gl_FragColor=vec4(q,a*.96);}';
+const VS = 'varying vec2 u;void main(){u=uv*2.-1.;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}', FS = 'varying vec2 u;uniform float k;uniform vec3 c;void main(){float r=length(u),w=fwidth(r)*1.5;float a=1.-smoothstep(.98-w,.98,r);float g=atan(u.x,u.y)/6.28318+.5;vec3 q=mix(vec3(.04,.037,.033),vec3(.86,.8,.67),1.-smoothstep(.76-w,.76,r));if(r>.8&&r<.94)q=g<k?c:vec3(.2,.18,.15);if(a<.02)discard;gl_FragColor=vec4(q,a*.96);}';
 function bubble(kind) {
-  const g = new THREE.Group(), m = new THREE.ShaderMaterial({ transparent: true, uniforms: { k: { value: 1 }, c: { value: new THREE.Color('#ffa51c') } }, vertexShader: VS, fragmentShader: FS }), o = itemModel(kind), box = new THREE.Box3().setFromObject(o), sz = box.getSize(new THREE.Vector3()), mid = box.getCenter(new THREE.Vector3()), k = .52 / Math.max(sz.x, sz.y, sz.z), pic = new THREE.Group();
+  const g = new THREE.Group(), m = new THREE.ShaderMaterial({ transparent: true, uniforms: { k: { value: 1 }, c: { value: new THREE.Color('#d99a3c') } }, vertexShader: VS, fragmentShader: FS }), o = itemModel(kind), box = new THREE.Box3().setFromObject(o), sz = box.getSize(new THREE.Vector3()), mid = box.getCenter(new THREE.Vector3()), k = .52 / Math.max(sz.x, sz.y, sz.z), pic = new THREE.Group();
   o.position.sub(mid); pic.add(o); pic.scale.setScalar(k); pic.position.z = .26; g.add(new THREE.Mesh(new THREE.PlaneGeometry(.92, .92), m), pic); return { g, u: m.uniforms, pic, kind };
 }
 const side = new THREE.Vector3(), inv = new THREE.Quaternion();
@@ -49,8 +49,8 @@ export class Patrons {
       const r = g.root, q = 1 - Math.exp(-dt * 10); if (Math.hypot(s.x - r.position.x, s.z - r.position.z) > 5) r.position.set(s.x, 0, s.z); r.position.x += (s.x - r.position.x) * q; r.position.z += (s.z - r.position.z) * q; const a = s.yaw - r.rotation.y; r.rotation.y += Math.atan2(Math.sin(a), Math.cos(a)) * q;
       r.visible = Math.hypot(r.position.x - cam.position.x, r.position.z - cam.position.z) < 32; g.update(dt, s, t);
       if (g.bub?.kind !== s.o) { g.bub?.g.removeFromParent(); g.bub = s.o ? bubble(s.o) : null; if (g.bub) { g.pop = 0; r.add(g.bub.g); } }
-      if (g.bub) { g.pop = Math.min(1, g.pop + dt * 3); const B = g.bub, e = 1 + Math.sin(g.pop * Math.PI) * .25; side.set(1, 0, 0).applyQuaternion(cam.quaternion); inv.copy(r.quaternion).invert(); B.g.position.copy(side).multiplyScalar(.92).applyQuaternion(inv); B.g.position.y = 1.86 + Math.sin(t * 2) * .03; B.g.quaternion.copy(inv).multiply(cam.quaternion); B.g.scale.setScalar(g.pop * e); B.pic.rotation.y = Math.sin(t * 1.1) * .5; B.u.k.value = s.t / (s.s === 2 ? FURY : PATIENCE); B.u.c.value.set(s.s === 2 || s.t < 30 ? '#e2482d' : '#ffa51c'); }
-      if (s.s === 2 && Math.random() < dt * 9) fx.puff(r.position.x, .4, r.position.z, 1, '#ff6a3c', { size: .3, alpha: .4, up: .8, spread: .3, life: .8 });
+      if (g.bub) { g.pop = Math.min(1, g.pop + dt * 3); const B = g.bub, e = 1 + Math.sin(g.pop * Math.PI) * .25; side.set(1, 0, 0).applyQuaternion(cam.quaternion); inv.copy(r.quaternion).invert(); B.g.position.copy(side).multiplyScalar(.92).applyQuaternion(inv); B.g.position.y = 1.86 + Math.sin(t * 2) * .03; B.g.quaternion.copy(inv).multiply(cam.quaternion); B.g.scale.setScalar(g.pop * e); B.pic.rotation.y = Math.sin(t * 1.1) * .5; B.u.k.value = s.t / (s.s === 2 ? FURY : PATIENCE); B.u.c.value.set(s.s === 2 || s.t < 30 ? '#c8402a' : '#d99a3c'); }
+      if (s.s === 2 && Math.random() < dt * 9) fx.puff(r.position.x, .4, r.position.z, 1, '#3a2a28', { size: .5, alpha: .5, up: .8, spread: .3, life: .8 });
     }
   }
   /** Ordini aperti, il più urgente in cima. */

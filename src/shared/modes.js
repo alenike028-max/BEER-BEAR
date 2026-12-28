@@ -1,4 +1,5 @@
 /** Le modalità di squadra: orso traditore, due furgoni, rissa da bar. `r` è sempre la Room. La notte normale non passa da qui. */
+import * as Grip from './grip.js';
 import * as K from './constants.js';
 import { segBlocked } from './physics.js';
 import * as Chaos from './chaos.js';
@@ -58,7 +59,7 @@ export function sabotage(r, p) {
 const voters = (r) => list(r).filter(p => !p.out);
 export function callVote(r) {
   r.vote = { t: VOTE, by: {} }; let i = 0;
-  for (const p of voters(r)) { const it = r.drop(p); if (it) it.soft = true; p.ride = 0; p.down = 0; p.dance = 0; const s = r.level.spawn[i++]; p.x = s.x; p.z = s.z; r.send(p.id, { t: 'tp', x: s.x, z: s.z, yaw: 0 }); }
+  for (const p of voters(r)) { Grip.free(r, p); const it = r.drop(p); if (it) it.soft = true; p.ride = 0; p.down = 0; p.dance = 0; const s = r.level.spawn[i++]; p.x = s.x; p.z = s.z; r.send(p.id, { t: 'tp', x: s.x, z: s.z, yaw: 0 }); }
   for (const m of r.monsters) { if (m.mode === 'hunt') { m.mode = 'wander'; m.goal = null; } m.wind = 0; } r.ev('riunione');
 }
 export function ballot(r, p, id) { if (!r.vote || p.out || p.id in r.vote.by || !(id === null || r.players.has(id) && !r.players.get(id).out && id !== p.id)) return; r.vote.by[p.id] = id; }

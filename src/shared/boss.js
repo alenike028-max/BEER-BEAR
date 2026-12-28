@@ -1,4 +1,5 @@
 /** I boss: ogni cinque notti uno occupa la sala grande e il furgone non parte finché non è a terra. `r` è sempre la Room. */
+import * as Grip from './grip.js';
 import * as K from './constants.js';
 import { segBlocked, moveCircle } from './physics.js';
 import { spill } from './chaos.js';
@@ -29,7 +30,7 @@ export function hit(r, m, dmg, p) {
 function wake(r, m) { m.mode = 'lotta'; m.cd = 1.8; r.ev('boss', { x: r2(m.x), z: r2(m.z), k: m.type }); }
 
 const front = (m, o) => { const dx = o.x - m.x, dz = o.z - m.z, d = Math.hypot(dx, dz) || .01, [fx, fz] = fwd(m.yaw); return { d, dx: dx / d, dz: dz / d, cos: (dx * fx + dz * fz) / d }; };
-const strike = (r, m, p, dmg, push) => { const f = front(m, p); if (r.hurt(p, dmg, m.type) || push > 11) r.shove(p, f.dx * push, f.dz * push); };
+const strike = (r, m, p, dmg, push) => { const f = front(m, p); if (r.hurt(p, dmg, m.type) || push > 11) { if (push < 9) r.shove(p, f.dx * push, f.dz * push); else Grip.fly(r, p, f.dx, f.dz, push * .42, { h: push * .1 }); } };
 const foes = (r) => [...r.players.values()].filter(p => p.alive && inArena(r, p, 1.5));
 
 /** Ogni mossa: `wind` secondi di preavviso, poi `go` parte e `run` va avanti finché ritorna true. */

@@ -3,6 +3,7 @@ import * as K from './constants.js';
 import { segBlocked, moveCircle } from './physics.js';
 import * as Boss from './boss.js';
 import * as Modes from './modes.js';
+import * as Grip from './grip.js';
 import * as Brews from './brews.js';
 import { facing, nearCart } from './reach.js';
 
@@ -96,7 +97,7 @@ export function cough(r, m) {
 }
 export function bite(r, m, p) {
   m.mode = 'caccia'; m.t = 6; m.cd = 1.3; m.path = null; m.yaw = Math.atan2(-(p.x - m.x), -(p.z - m.z)); r.ev('bite', { x: r2(m.x), z: r2(m.z) });
-  if (r.hurt(p, Math.min(34, 18 + r.night * 2), 'mimo')) { const d = dist(p, m) || 1; r.shove(p, (p.x - m.x) / d * 7, (p.z - m.z) / d * 7); }
+  if (r.hurt(p, Math.min(34, 18 + r.night * 2), 'mimo')) { if (p.alive) Grip.grab(r, p, 'morso', m); }
 }
 export function stepMimo(r, m, dt, hard) {
   if (m.mode === 'finto') {
@@ -118,11 +119,11 @@ export function stepButtafuori(r, m, dt, hard) {
   m.d = 0; m.mem = Math.max(0, m.mem - dt); const [fx, fz] = fwd(m.yaw), clear = (o) => !segBlocked(m.x, m.z, o.x, o.z, r.cols);
   if (m.wind > 0) {
     if ((m.wind -= dt) > 0) return; const p = r.players.get(m.tgt); m.cd = 1.4;
-    if (p?.alive && !dancing(r, p) && !Brews.is(p, 'storta') && dist(p, m) < 1.9) { kick(r, p); Object.assign(m, { cd: 7, tgt: 0, mem: 0, mode: 'done', goal: null }); } return;
+    if (p?.alive && !p.grip && !dancing(r, p) && !Brews.is(p, 'storta') && dist(p, m) < 1.9) Grip.grab(r, p, 'porta', m); return;
   }
   let best = null, bd = 99, party = r.evt?.k === 'karaoke' && dist(r.evt, m) < 7;
   for (const p of r.players.values()) {
-    if (!p.alive || !inHouse(p)) continue; const d = dist(p, m); if (d > 11 || !clear(p)) continue;
+    if (!p.alive || p.grip || !inHouse(p)) continue; const d = dist(p, m); if (d > 11 || !clear(p)) continue;
     if (Brews.is(p, 'storta')) continue; if (dancing(r, p)) { if (d < 7) party = true; continue; } // chi balla è un cliente
     if ((d < 2.4 && !p.sneak || (( p.x - m.x) * fx + (p.z - m.z) * fz) / d > .35 || m.tgt === p.id && m.mem > 0) && d < bd) { bd = d; best = p; }
   }
@@ -133,10 +134,6 @@ export function stepButtafuori(r, m, dt, hard) {
     r.go(m, m.goal, 4.7 * hard, dt); return;
   }
   m.tgt = 0; r.wander(m, 1.9 * hard, dt);
-}
-function kick(r, p) {
-  r.drop(p); p.ride = 0; p.st.fuori++; p.hp = Math.max(5, p.hp - 10); r.ev('kick', { x: r2(p.x), z: r2(p.z), id: p.id });
-  p.x = r.level.doorX; p.z = D + 1.4; r.send(p.id, { t: 'tp', x: p.x, z: p.z, yaw: Math.PI, fly: 1 }); r.shove(p, 0, 13); r.fall(p, 1.5);
 }
 
 // ------------------------------------------------------------------- eventi a sorpresa

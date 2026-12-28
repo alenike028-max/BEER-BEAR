@@ -35,7 +35,7 @@ test('il gigante alza da solo i pezzi pesanti, incassa metà e stende con la pan
 test('con la birra storta i mostri ti ignorano, anche il Mastro che sente i passi', () => {
   for (const type of ['gnomo', 'mastro', 'buttafuori']) for (const on of [false, true]) {
     const { r, p } = setup(), c = room(r); clear(r); put(p, c.x, c.z, 0); if (on) { apply(r, p, 'storta'); } const m = foe(type, c.x, c.z + 1.4, { still: true }); r.monsters = [m];
-    for (let i = 0; i < 80; i++) { r.stepMonster(m, .05); r.now += .05; } const hit = p.hp < 100 || p.z > D; assert.equal(hit, !on, `${type} ${on}`);
+    for (let i = 0; i < 80; i++) { r.stepMonster(m, .05); r.now += .05; } const hit = p.hp < 100 || !!p.grip; assert.equal(hit, !on, `${type} ${on}`);
   }
   const { r, p } = setup(), c = room(r); clear(r); put(p, c.x, c.z); const m = foe('mastro', c.x, c.z + 4); r.monsters = [m]; apply(r, p, 'storta'); p.speed = 6; p.stepN = 1.9; p.moved = .3; r.stepPlayer(p, .05); assert.equal(m.mode, 'wander');
 });

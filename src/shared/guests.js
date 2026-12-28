@@ -1,12 +1,13 @@
 /** Clienti fantasma: chiedono una birra precisa. Serviti aiutano, ignorati si arrabbiano. `r` è sempre la Room. */
+import * as Grip from './grip.js';
 import { ITEMS, D } from './constants.js';
 import { segBlocked } from './physics.js';
 import { facing } from './reach.js';
 import * as Brews from './brews.js';
 export const GUESTS = {
-  ragioniere: { name: 'Ragionier Spuma', help: 'lascia una mancia nell\'incasso', color: '#8fe8ff' },
-  nonna: { name: 'Nonna Luppola', help: 'addormenta i mostri e cura gli orsi', color: '#d9b3ff' },
-  facchino: { name: 'Facchino Ettore', help: 'porta un pezzo di valore nel furgone', color: '#a8ffcf' },
+  ragioniere: { name: 'Ragionier Spuma', help: 'lascia una mancia nell\'incasso', color: '#9fc4cc' },
+  nonna: { name: 'Nonna Luppola', help: 'addormenta i mostri e cura gli orsi', color: '#b9a9c6' },
+  facchino: { name: 'Facchino Ettore', help: 'porta un pezzo di valore nel furgone', color: '#a3bfae' },
 };
 export const PATIENCE = 120, FURY = 40, RANGE = 2.6;
 const EASY = ['boccale', 'bottiglia', 'cassa'], HARD = [...EASY, 'liquore', ...Brews.KINDS];
@@ -64,13 +65,13 @@ export function step(r, dt) {
     // tirata o posata vicino: vale come servita, purché l'abbia portata un orso
     const it = [...r.items.values()].find(i => i.kind === g.o && i.last && !i.by.length && !i.loaded && !i.cart && !(i.fuse > 0) && dist(i, g) < 1.35 && !segBlocked(i.x, i.z, g.x, g.z, r.cols)); if (it) { give(r, g, it, r.players.get(it.last)); continue; }
     if (g.s === 1 && !free(r, g.o) && !order(r, g, true)) { leave(r, g, 'niente'); continue; }
-    g.t -= dt;
+    if (g.grab) continue; g.t -= dt;
     if (g.s === 1) { if (g.t <= 0) { g.s = 2; g.t = FURY; g.cd = 1.5; r.ev('furia', { x: r2(g.x), z: r2(g.z), k: g.k, o: g.o }); r.noise(g.x, g.z, .9); } continue; }
     if (g.t <= 0) { leave(r, g, 'stanco'); continue; }
     g.cd = Math.max(0, g.cd - dt); if (g.stun > 0) { g.stun -= dt; continue; }
     const p = r.prey(g, 60); if (!p || g.cd > 0) continue;
     if (dist(p, g) < 1.2) { // strilla in faccia: cade quello che hai in mano e il Mastro sente
-      if (r.hurt(p, Math.max(0, Math.min(10, p.hp - 5)), 'cliente')) { const d = dist(p, g) || 1; r.shove(p, (p.x - g.x) / d * 6, (p.z - g.z) / d * 6); r.noise(p.x, p.z, .8); } g.cd = 4; continue;
+      g.cd = 4; if (r.hurt(p, Math.max(0, Math.min(10, p.hp - 5)), 'cliente')) { Grip.grab(r, p, 'urlo', g); r.noise(p.x, p.z, .8); } continue;
     }
     r.go(g, p, 3.5, dt);
   }

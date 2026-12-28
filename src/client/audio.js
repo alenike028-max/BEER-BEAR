@@ -1,3 +1,4 @@
+import { Space } from './space.js';
 /** Tutti i suoni sono sintetizzati: nessun file audio. */
 /** Clacson del furgone: ogni voce è un piccolo motivo originale. */
 const HORN = {
@@ -9,29 +10,70 @@ const HORN = {
   rutto: (s, b) => { s.burp(b, 0); s.burp(b, .5); s.burp(b, .85); },
   yodel: (s, b) => [[330, 0, .2], [523, .2, .16], [392, .36, .2], [659, .56, .16], [523, .72, .5]].forEach(([f, d, l]) => { s.tone(b, 'triangle', f * .97, f, l, .6, d); s.tone(b, 'sawtooth', f * .97, f, l, .12, d); }),
 };
+const SUONI = {
+  step: (s, b, j) => { s.hiss(b, 210 * j, .07, .8, 0, .8, 'lowpass'); s.tone(b, 'sine', 84 * j, 44, .1, .55); s.hiss(b, 2600 * j, .05, .07, .02, .6); if (Math.random() < .22) s.tone(b, 'triangle', 190 * j, 150 * j, .13, .05, .04); },
+  thud: (s, b, j) => s.botta(b, 52 * j), bump: (s, b, j) => { s.botta(b, 66 * j, .85, 0, .3); s.gola(b, 150 * j, 90, .16, { vol: .45, gr: .3, a: .01 }); },
+  crash: (s, b, j, r) => { s.botta(b, 90 * j, .5, 0, .2); s.vetro(b, 5, .7, .12); }, break: (s, b, j) => { s.botta(b, 74 * j, .7, 0, 1); s.vetro(b, 16, 1, .55); s.hiss(b, 900, .5, .35, .08, .5); },
+  growl: (s, b, j) => s.gola(b, 74 * j, 46, 1.5, { fm: [300, 720, 1700], gr: .95, rate: 26, vol: 1.1, a: .18, breath: .5 }), ruggito: (s, b, j) => { s.gola(b, 62 * j, 34, 2.6, { fm: [340, 820, 1900], gr: .85, rate: 23, vol: 1.7, a: .22, breath: .7 }); s.gola(b, 128 * j, 58, 2.1, { fm: [520, 1300, 2700], gr: .7, vol: .8, delay: .12, a: .2 }); s.tone(b, 'sine', 44, 30, 2.4, .9); },
+  sniff: (s, b) => { for (const d of [0, .24, .42]) { s.hiss(b, 1900, .16, .32, d, 1.4); s.hiss(b, 700, .18, .22, d, 2); } }, ehi: (s, b, j) => { s.gola(b, 118 * j, 96, .22, { fm: [620, 1050, 2400], gr: .45, vol: 1.3, a: .015 }); s.gola(b, 104 * j, 66, .5, { fm: [480, 980, 2300], gr: .6, vol: 1.4, delay: .27, a: .02 }); },
+  hurt: (s, b, j) => { s.botta(b, 70, .8, 0, 0); s.gola(b, 215 * j, 118, .42, { fm: [560, 1150, 2500], gr: .4, vol: 1, a: .012 }); }, death: (s, b) => { s.gola(b, 190, 48, 1.7, { fm: [500, 980, 2200], gr: .7, vol: 1.2, a: .03, breath: .5 }); s.tone(b, 'sine', 58, 30, 2.2, .8, .2); s.hiss(b, 380, 1.9, .3, .4, .6); },
+  steal: (s, b, j) => { for (let i = 0; i < 4; i++) s.gola(b, (620 + i * 70) * j, 480, .09, { fm: [1300, 2600, 3900], gr: .6, rate: 60, vol: .5, delay: i * .1, a: .008 }); }, giggle: (s, b, j) => { for (let i = 0; i < 6; i++) s.gola(b, (430 - i * 26) * j, 330 - i * 20, .085, { fm: [900, 1900, 3300], gr: .5, rate: 44, vol: .5, delay: i * .105 + Math.random() * .02, a: .01, breath: .6 }); },
+  strillo: (s, b, j) => { s.gola(b, 390 * j, 640, 1.15, { fm: [900, 1800, 3400], gr: .75, rate: 38, vol: 1.1, a: .05, breath: .9 }); s.hiss(b, 2900, 1, .3, .05, .8); s.tone(b, 'sine', 1180, 720, 1, .16, .05); }, morso: (s, b, j) => { s.botta(b, 88 * j, 1, 0, .2); s.hiss(b, 1700, .05, .9, .015, 1); s.gola(b, 96, 60, .4, { fm: [260, 620, 1500], gr: .9, vol: 1, delay: .04, a: .02 }); },
+  clang: (s, b, j) => { s.hiss(b, 3200, .04, .8); for (const [f, l] of [[311, .9], [523, .7], [842, .55], [1327, .4], [2114, .25]]) s.tone(b, 'sine', f * j, f * j * .996, l, .24); }, creak: (s, b, j, r) => { const n = 5 + r() * 6 | 0; for (let i = 0; i < n; i++) s.tone(b, 'sawtooth', (150 + i * 14) * j, (140 + i * 14) * j, .05, .14, i * (.05 + r() * .03)); },
+  boom: (s, b) => { s.botta(b, 40, 1.4, 0, 1); s.hiss(b, 700, .9, 1, 0, .4); s.hiss(b, 5200, 1.4, .32, .1, .7); s.vetro(b, 10, .8, .5); }, colpo: (s, b, j) => { s.botta(b, 58 * j, 1.1); s.hiss(b, 1300, .1, .5); }, calcio: (s, b) => { s.botta(b, 50, 1.2); s.hiss(b, 900, .5, .5, .06, .6); },
+  heart: (s, b) => { s.tone(b, 'sine', 58, 38, .16, 1); s.hiss(b, 90, .1, .7, 0, .7, 'lowpass'); s.tone(b, 'sine', 50, 33, .19, .8, .21); }, scrape: (s, b, j) => { s.hiss(b, 520 * j, .22, .4, 0, 3); s.hiss(b, 1500 * j, .14, .12, .02, 4); }, tap: (s, b) => { s.hiss(b, 2400, .02, .35, 0, 1.2); s.tone(b, 'sine', 190, 140, .05, .3); },
+  // prese dei mostri
+  afferra: (s, b, j) => { s.hiss(b, 1100, .13, .8, 0, .8); s.botta(b, 62, .9, .03); s.gola(b, 100 * j, 70, .6, { fm: [420, 880, 2100], gr: .75, vol: 1.2, delay: .06 }); }, striscia: (s, b, j) => { s.hiss(b, 620 * j, .24, .55, 0, 1.1); s.hiss(b, 170, .2, .45, 0, .8, 'lowpass'); if (Math.random() < .3) s.hiss(b, 3300, .1, .14, .03, 5); },
+  strozza: (s, b) => { s.hiss(b, 1200, .1, .8, 0, .8); s.botta(b, 56, .9); for (const d of [.18, .5, .85]) s.gola(b, 210, 170, .24, { fm: [380, 760, 1700], gr: .95, rate: 21, vol: .55, delay: d, breath: .9 }); s.gola(b, 60, 44, 1.3, { fm: [280, 640, 1500], gr: .9, rate: 24, vol: 1, a: .15 }); },
+  ingoia: (s, b) => { s.botta(b, 84, 1, 0, .2); for (let i = 0; i < 5; i++) { s.hiss(b, 480 + i * 60, .13, .7, .14 + i * .2, 1.4); s.tone(b, 'sine', 170, 70, .13, .7, .16 + i * .2); } }, balzo: (s, b) => { s.gola(b, 520, 760, .8, { fm: [1100, 2300, 3600], gr: .8, rate: 47, vol: 1.2, a: .008, breath: 1 }); s.hiss(b, 2300, .3, .6, 0, .7); s.tone(b, 'sine', 70, 38, .6, .9); },
+  strappo: (s, b, j) => { s.hiss(b, 1700 * j, .11, .7, 0, 1.2); s.gola(b, 180 * j, 140, .15, { vol: .5, gr: .4, a: .01 }); }, vola: (s, b, j) => { s.hiss(b, 520, .7, .6, 0, .8); s.gola(b, 260 * j, 190, .75, { fm: [600, 1200, 2600], gr: .35, vol: .8, a: .04 }); }, atterra: (s, b, j) => { s.botta(b, 42 * j, 1.3, 0, 1); s.gola(b, 150 * j, 80, .35, { gr: .5, vol: .8, delay: .05, a: .01 }); s.hiss(b, 700, .5, .3, .08, .5); },
+  // rumori lontani del locale
+  lontano: (s, b, j, r) => [() => { for (let i = 0; i < 4; i++) s.botta(b, 46, .5, i * .55, 0); }, () => { s.tone(b, 'sawtooth', 92 * j, 70 * j, 1.6, .16); s.tone(b, 'sawtooth', 97 * j, 74 * j, 1.6, .12); s.botta(b, 58, .7, 1.6); }, () => s.vetro(b, 3, .5, .3), () => s.gola(b, 88 * j, 62, 2.2, { fm: [340, 700, 1600], gr: .5, vol: .5, a: .5, breath: .8 }), () => { for (let i = 0; i < 3; i++) s.tone(b, 'sine', 320, 316, .5, .3, i * .32); }][r() * 5 | 0](),
+};
 export class Sound {
   constructor() { this.ctx = null; this.ear = { x: 0, z: 0, yaw: 0 }; this.muted = false; this.vol = 1; }
   start() {
     if (this.ctx) return void this.ctx.resume();
     const C = window.AudioContext || window.webkitAudioContext; if (!C) return;
-    const c = this.ctx = new C(); this.out = c.createGain(); this.out.gain.value = .7 * this.vol; const k = c.createDynamicsCompressor(); this.out.connect(k).connect(c.destination);
-    this.voce = c.createGain(); const kv = c.createDynamicsCompressor(); kv.threshold.value = -26; kv.ratio.value = 5; this.voce.connect(kv).connect(c.destination); // le voci hanno una strada loro: restano anche a volume zero
+    const c = this.ctx = new C({ latencyHint: 'interactive' }), sp = this.space = new Space(c); sp.light = this.light; this.out = c.createGain(); this.out.gain.value = .7 * this.vol; this.out.connect(sp.master); this.wet = c.createGain(); this.wet.gain.value = .7 * this.vol; this.wet.connect(sp.send); this.duck = c.createGain(); this.duck.connect(this.out);
+    this.voce = c.createGain(); const kv = c.createDynamicsCompressor(); kv.threshold.value = -28; kv.ratio.value = 4; kv.attack.value = .003; kv.release.value = .18; const pres = c.createBiquadFilter(); pres.type = 'peaking'; pres.frequency.value = 2900; pres.Q.value = .8; pres.gain.value = 3.5; this.voce.connect(kv).connect(pres).connect(c.destination); // le voci hanno una strada loro: restano anche a volume zero
     this.buf = c.createBuffer(1, c.sampleRate * 2, c.sampleRate); const d = this.buf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
-    const n = c.createBufferSource(), f = c.createBiquadFilter(); n.buffer = this.buf; n.loop = true; f.type = 'lowpass'; f.frequency.value = 130; this.amb = c.createGain(); this.amb.gain.value = 0; n.connect(f).connect(this.amb).connect(this.out); n.start();
+    // fondo: aria del locale, un ronzio basso di frigoriferi, vento quando si è fuori
+    this.amb = c.createGain(); this.amb.gain.value = 0; this.amb.connect(this.out); const loop = (type, f, q, v) => { const n = c.createBufferSource(), k = c.createBiquadFilter(), g = c.createGain(); n.buffer = this.buf; n.loop = true; n.loopStart = Math.random(); k.type = type; k.frequency.value = f; k.Q.value = q; g.gain.value = v; n.connect(k).connect(g).connect(this.amb); n.start(); return { k, g }; };
+    loop('lowpass', 120, .5, .9); this.hum = c.createGain(); this.hum.gain.value = .05; for (const [f, v] of [[50, 1], [100.4, .45], [150.7, .16]]) { const o = c.createOscillator(), g = c.createGain(); o.frequency.value = f; g.gain.value = v; o.connect(g).connect(this.hum); o.start(); } this.hum.connect(this.amb);
+    this.wind = loop('bandpass', 420, 1.6, 0); const l = c.createOscillator(), lg = c.createGain(); l.frequency.value = .11; lg.gain.value = 190; l.connect(lg).connect(this.wind.k.frequency); l.start();
   }
-  level(v) { this.vol = v; this.muted = v <= 0; if (this.out) this.out.gain.setTargetAtTime(.7 * v, this.ctx.currentTime, .03); }
+  /** Dove si trova chi ascolta: dentro o fuori, stanza grande o piccola, amici che parlano. */
+  where(out, size, talk) { if (!this.space) return; const t = this.ctx.currentTime; this.space.at(out ? 1 : 0, size); this.wind.g.gain.setTargetAtTime(out ? .55 : .03, t, .8); this.hum.gain.setTargetAtTime(out ? 0 : .05, t, .8); this.duck.gain.setTargetAtTime(talk ? .68 : 1, t, talk ? .06 : .35); }
+  level(v) { this.vol = v; this.muted = v <= 0; if (this.out) for (const g of [this.out, this.wet]) g.gain.setTargetAtTime(.7 * v, this.ctx.currentTime, .03); }
   /** Volume e posizione stereo di un punto del mondo. */
   bus(vol, at, range = 22) {
-    const g = this.ctx.createGain(); let v = vol, pan = 0;
-    if (at) { const dx = at.x - this.ear.x, dz = at.z - this.ear.z, d = Math.hypot(dx, dz); v *= Math.max(0, 1 - d / range) ** 1.6; pan = d > .3 ? (dx * Math.cos(this.ear.yaw) - dz * Math.sin(this.ear.yaw)) / d * .8 : 0; }
-    if (v < .004) return null; g.gain.value = v; const p = this.ctx.createStereoPanner(); p.pan.value = Math.max(-1, Math.min(1, pan)); g.connect(p).connect(this.out); return g;
+    const c = this.ctx, g = c.createGain(); let v = vol; if (!at) { g.gain.value = v; g.connect(this.duck); if (v > .2) { const w = c.createGain(); w.gain.value = .25; g.connect(w).connect(this.wet); } return g; }
+    const q = Space.rel(this.ear, at); v *= Math.max(0, 1 - q.d / range) ** 1.6; if (v < .004) return null; const wall = q.d > 1.5 && this.wall?.(at.x, at.z);
+    g.gain.value = v * (wall ? .75 : 1); const lp = c.createBiquadFilter(), p = this.space.pan(), w = c.createGain(); lp.type = 'lowpass'; lp.frequency.value = wall ? 750 : Math.max(2200, 15000 - q.d * 520); this.space.put(p, q); w.gain.value = .3 + Math.min(.7, q.d / 16); // da lontano resta soprattutto l'eco
+    g.connect(lp).connect(p).connect(this.duck); lp.connect(w).connect(this.wet); return g;
   }
   env(dst, t, a, peak, dur) { const g = this.ctx.createGain(); g.gain.setValueAtTime(.0001, t); g.gain.linearRampToValueAtTime(peak, t + a); g.gain.exponentialRampToValueAtTime(.0001, t + dur); g.connect(dst); return g; }
-  tone(b, type, f0, f1, dur, vol = 1, delay = 0) { const t = this.ctx.currentTime + delay, o = this.ctx.createOscillator(); o.type = type; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t + dur); o.connect(this.env(b, t, .008, vol, dur)); o.start(t); o.stop(t + dur + .02); return o; }
+  tone(b, type, f0, f1, dur, vol = 1, delay = 0) {
+    const c = this.ctx, t = c.currentTime + delay, e = this.env(b, t, .006, vol, dur), rough = type === 'square' || type === 'sawtooth', mk = (k, v) => { const o = c.createOscillator(); o.type = type; o.frequency.setValueAtTime(f0 * k, t); o.frequency.exponentialRampToValueAtTime(Math.max(20, f1 * k), t + dur); o.start(t); o.stop(t + dur + .02); const g = c.createGain(); g.gain.value = v; o.connect(g); return [o, g]; };
+    if (!rough) { const [o, g] = mk(1, 1); g.connect(e); return o; } // le onde grezze passano da un filtro che si chiude: niente suono da vecchio computer
+    const lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.Q.value = .9; lp.frequency.setValueAtTime(Math.min(6500, f0 * 7 + 500), t); lp.frequency.exponentialRampToValueAtTime(Math.max(180, f1 * 2.2), t + dur); lp.connect(e); const [o, g] = mk(1, .62), [, h] = mk(1.007, .5); g.connect(lp); h.connect(lp); return o;
+  }
+  /** Una gola: ringhi, grugniti e urla con le risonanze di una bocca vera. fm = risonanze, gr = quanto gratta. */
+  gola(b, f0, f1, dur, { fm = [420, 900, 2300], gr = .5, vol = 1, delay = 0, a = .05, rate = 31, breath = .3 } = {}) {
+    const c = this.ctx, t = c.currentTime + delay, o = c.createOscillator(), o2 = c.createOscillator(), am = c.createGain(), l = c.createOscillator(), lg = c.createGain(), mix = c.createGain(), n = c.createBufferSource(), ng = c.createGain(), sh = c.createWaveShaper(); sh.curve = this.dirt ||= Float32Array.from({ length: 513 }, (_, i) => Math.tanh((i / 256 - 1) * 4));
+    for (const [x, k] of [[o, 1], [o2, .503]]) { x.type = 'sawtooth'; x.frequency.setValueAtTime(f0 * k, t); x.frequency.linearRampToValueAtTime((f0 + (f1 - f0) * .4) * k * 1.06, t + dur * .35); x.frequency.exponentialRampToValueAtTime(Math.max(18, f1 * k), t + dur); x.connect(am); x.start(t); x.stop(t + dur + .05); }
+    am.gain.value = 1 - gr * .5; l.type = 'triangle'; l.frequency.setValueAtTime(rate, t); l.frequency.linearRampToValueAtTime(rate * .7, t + dur); lg.gain.value = gr * .5; l.connect(lg).connect(am.gain); l.start(t); l.stop(t + dur + .05); n.buffer = this.buf; n.loop = true; ng.gain.value = breath; n.connect(ng).connect(am); n.start(t, Math.random()); n.stop(t + dur + .05);
+    am.connect(sh); fm.forEach((f, i) => { const k = c.createBiquadFilter(), g = c.createGain(); k.type = 'bandpass'; k.Q.value = 4.5 + i * 1.5; k.frequency.setValueAtTime(f * .85, t); k.frequency.linearRampToValueAtTime(f * 1.12, t + dur * .4); k.frequency.linearRampToValueAtTime(f * .8, t + dur); g.gain.value = [1.5, 1, .55][i] || .4; sh.connect(k).connect(g).connect(mix); }); const body = c.createBiquadFilter(), bg = c.createGain(); body.type = 'lowpass'; body.frequency.value = 190; bg.gain.value = .55; sh.connect(body).connect(bg).connect(mix); mix.connect(this.env(b, t, a, vol, dur));
+  }
+  /** Un colpo con peso: attacco secco, corpo grave, polvere. */
+  botta(b, f, vol = 1, delay = 0, dust = .5) { this.hiss(b, 2600, .025, vol * .6, delay, .7); this.tone(b, 'sine', f * 2.6, f, .09, vol * .8, delay); this.tone(b, 'sine', f * 1.15, f * .55, .42, vol, delay + .008); this.hiss(b, 240, .24, vol * .9, delay, .8, 'lowpass'); if (dust) this.hiss(b, 1500, .4, vol * .14 * dust, delay + .05, .4); }
+  /** Vetro: frequenze sparse che risuonano a lungo. */
+  vetro(b, n, vol = 1, len = .3) { this.hiss(b, 6200, .05, vol * .8, 0, .7); this.hiss(b, 3800, .16, vol * .5, .01, .6); for (let i = 0; i < n; i++) { const f = 2100 + Math.random() * 5200, d = Math.random() ** 2 * len; this.tone(b, 'sine', f, f * .992, .08 + Math.random() * .26, vol * .16, d); this.tone(b, 'sine', f * 1.51, f * 1.5, .06, vol * .08, d); } }
   hiss(b, freq, dur, vol = 1, delay = 0, q = 1, type = 'bandpass') { const t = this.ctx.currentTime + delay, s = this.ctx.createBufferSource(), f = this.ctx.createBiquadFilter(); s.buffer = this.buf; f.type = type; f.frequency.value = freq; f.Q.value = q; s.connect(f).connect(this.env(b, t, .004, vol, dur)); s.start(t, Math.random()); s.stop(t + dur + .02); }
   play(name, at, o = {}) {
-    if (!this.ctx || this.muted) return; const b = this.bus(o.vol ?? .6, at, o.range); if (!b) return; const r = Math.random;
-    ({
+    if (!this.ctx || this.muted) return; const b = this.bus(o.vol ?? .6, at, o.range); if (!b) return; const r = Math.random, j = .92 + r() * .16; if (o.mudo) return;
+    if (SUONI[name]) return void SUONI[name](this, b, j, r); ({
       step: () => { this.hiss(b, 140 + r() * 60, .12, .9, 0, 1, 'lowpass'); this.tone(b, 'sine', 90, 50, .1, .5); },
       grab: () => this.tone(b, 'triangle', 240, 380, .09, .4), drop: () => this.tone(b, 'sine', 140, 60, .15, .7),
       crash: () => { this.hiss(b, 2600, .22, .8); this.tone(b, 'square', 420, 120, .1, .2); for (let i = 0; i < 3; i++) this.tone(b, 'sine', 1800 + r() * 2200, 1500, .16, .18, .03 + i * .05); },

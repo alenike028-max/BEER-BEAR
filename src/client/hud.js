@@ -1,6 +1,6 @@
 import * as K from '../shared/constants.js';
 const { S, W, D } = K, $ = (id) => document.getElementById(id);
-const FL = { legno: '#7a4d28', moquette: '#7a2d3c', piastrelle: '#3f8078', pietra: '#7d7062', cemento: '#64716f', pista: '#6a3f9c' };
+const FL = { legno: '#4a3826', moquette: '#46262a', piastrelle: '#3b443f', pietra: '#48423a', cemento: '#3a403e', pista: '#362a42' };
 /** Mappa: si scopre camminando. La riga verde è la strada per uscire. */
 export class MapView {
   reset(lv) { this.lv = lv; this.seen = new Set(); }
@@ -13,15 +13,15 @@ export class MapView {
   draw(g, k, { me, route, crew, marks, names, items, boss }) {
     const lv = this.lv, wall = (x0, z0, x1, z1) => { g.beginPath(); g.moveTo(x0 * k, z0 * k); g.lineTo(x1 * k, z1 * k); g.stroke(); }, G = K.DOOR_W / 2;
     for (const r of lv.rooms) {
-      const x = r.c * S, z = r.r * S, on = this.seen.has(r); g.fillStyle = on ? FL[r.floor] : '#123a35'; g.fillRect(x * k, z * k, S * k + .5, S * k + .5);
+      const x = r.c * S, z = r.r * S, on = this.seen.has(r); g.fillStyle = on ? FL[r.floor] : '#15120f'; g.fillRect(x * k, z * k, S * k + .5, S * k + .5);
     }
-    g.strokeStyle = '#fff3d6'; g.lineWidth = Math.max(2.5, k * .32); g.lineCap = 'round';
+    g.strokeStyle = '#b9ae96'; g.lineWidth = Math.max(1.5, k * .17); g.lineCap = 'round';
     for (const r of this.seen) for (const s of 'nswe') { const e = this.edge(r, s); if (e === 'open') continue; const h = s === 'n' || s === 's', a = (h ? r.c : r.r) * S, l = h ? (r.r + (s === 's' ? 1 : 0)) * S : (r.c + (s === 'e' ? 1 : 0)) * S, sg = (p, q) => h ? wall(p, l, q, l) : wall(l, p, l, q); if (e === 'wall') sg(a, a + S); else { sg(a, a + S / 2 - G); sg(a + S / 2 + G, a + S); } }
-    if (route) { g.strokeStyle = '#4dffa6'; g.lineWidth = Math.max(3, k * .38); g.setLineDash([k * .9, k * .8]); g.beginPath(); route.forEach(([x, z], i) => g[i ? 'lineTo' : 'moveTo'](x * k, z * k)); g.stroke(); g.setLineDash([]); }
-    if (lv.arena && boss) { const A = lv.arena, q = Math.max(1.1, 14 / k); g.strokeStyle = '#ffd23e'; g.lineWidth = Math.max(3, k * .4); g.strokeRect((A.x0 + .4) * k, (A.z0 + .4) * k, (A.x1 - A.x0 - .8) * k, (A.z1 - A.z0 - .8) * k); g.fillStyle = '#ffd23e'; g.beginPath(); [[-1.4, 1], [-1.6, -.9], [-.7, .05], [0, -1.3], [.7, .05], [1.6, -.9], [1.4, 1]].forEach(([x, y], i) => g[i ? 'lineTo' : 'moveTo']((A.cx + x * q) * k, (A.cz + y * q) * k)); g.closePath(); g.fill(); }
-    lv.trucks.forEach((T, i) => { g.fillStyle = i ? '#2f6fd0' : '#e2482d'; g.fillRect((T.x - 1.9) * k, (T.z - 2.6) * k, 3.8 * k, 7.5 * k); g.fillStyle = '#fff3d6'; g.fillRect((T.x - 1.5) * k, (T.z - 2.2) * k, 3 * k, 4.4 * k); });
+    if (route) { g.strokeStyle = '#8fae8a'; g.lineWidth = Math.max(2, k * .2); g.setLineDash([k * .9, k * .8]); g.beginPath(); route.forEach(([x, z], i) => g[i ? 'lineTo' : 'moveTo'](x * k, z * k)); g.stroke(); g.setLineDash([]); }
+    if (lv.arena && boss) { const A = lv.arena, q = Math.max(1.1, 14 / k); g.strokeStyle = '#cf9240'; g.lineWidth = Math.max(3, k * .4); g.strokeRect((A.x0 + .4) * k, (A.z0 + .4) * k, (A.x1 - A.x0 - .8) * k, (A.z1 - A.z0 - .8) * k); g.fillStyle = '#cf9240'; g.beginPath(); [[-1.4, 1], [-1.6, -.9], [-.7, .05], [0, -1.3], [.7, .05], [1.6, -.9], [1.4, 1]].forEach(([x, y], i) => g[i ? 'lineTo' : 'moveTo']((A.cx + x * q) * k, (A.cz + y * q) * k)); g.closePath(); g.fill(); }
+    lv.trucks.forEach((T, i) => { g.fillStyle = i ? '#46607c' : '#a5301f'; g.fillRect((T.x - 1.9) * k, (T.z - 2.6) * k, 3.8 * k, 7.5 * k); g.fillStyle = '#b9ae96'; g.fillRect((T.x - 1.5) * k, (T.z - 2.2) * k, 3 * k, 4.4 * k); });
     for (const [x, z, c] of items || []) { g.fillStyle = c; g.beginPath(); g.arc(x * k, z * k, Math.max(2, k * .28), 0, 7); g.fill(); }
-    if (names) { g.textAlign = 'center'; g.textBaseline = 'middle'; for (const r of this.seen) { g.fillStyle = r.tint; g.fillRect((r.c * S + 1) * k, (r.r * S + S - 1.3) * k, (S - 2) * k, .5 * k); g.font = '600 31px "Barlow Condensed", sans-serif'; g.lineWidth = 6; g.strokeStyle = 'rgba(5,20,20,.85)'; r.name.split(/ (?=\S+$)/).forEach((w, i, a) => { const y = r.cz * k + (i - (a.length - 1) / 2) * 31; g.strokeText(w, r.cx * k, y); g.fillStyle = '#fff3d6'; g.fillText(w, r.cx * k, y); }); } lv.trucks.forEach((T, i) => g.fillText(lv.trucks.length > 1 ? K.TEAMS[i][0] : 'Furgone', T.x * k, (T.z + 6.6) * k)); }
+    if (names) { g.textAlign = 'center'; g.textBaseline = 'middle'; for (const r of this.seen) { g.fillStyle = r.tint; g.fillRect((r.c * S + 1) * k, (r.r * S + S - 1.3) * k, (S - 2) * k, .5 * k); g.font = '600 31px "Barlow Condensed", sans-serif'; g.lineWidth = 6; g.strokeStyle = 'rgba(9,7,5,.9)'; r.name.split(/ (?=\S+$)/).forEach((w, i, a) => { const y = r.cz * k + (i - (a.length - 1) / 2) * 31; g.strokeText(w, r.cx * k, y); g.fillStyle = '#b9ae96'; g.fillText(w, r.cx * k, y); }); } lv.trucks.forEach((T, i) => g.fillText(lv.trucks.length > 1 ? K.TEAMS[i][0] : 'Furgone', T.x * k, (T.z + 6.6) * k)); }
     for (const m of marks) { g.strokeStyle = m.c; g.lineWidth = 4; g.beginPath(); g.arc(m.x * k, m.z * k, k * (.6 + m.p * .9), 0, 7); g.stroke(); }
     for (const p of [...crew, me]) { g.save(); g.translate(p.x * k, p.z * k); g.rotate(-p.yaw); g.fillStyle = p.c; g.strokeStyle = '#10201c'; g.lineWidth = 2; const q = Math.max(8, k * .95); g.beginPath(); g.moveTo(0, -q); g.lineTo(q * .72, q * .75); g.lineTo(0, q * .35); g.lineTo(-q * .72, q * .75); g.closePath(); g.fill(); g.stroke(); g.restore(); }
   }

@@ -8,6 +8,7 @@ import * as Modes from './modes.js';
 import * as Guide from './guide.js';
 import * as Brews from './brews.js';
 import * as Guests from './guests.js';
+import * as Grip from './grip.js';
 import { generateLevel } from './level.js';
 import { Nav } from './nav.js';
 import { score } from './daily.js';
@@ -65,7 +66,7 @@ export class Room {
   spawn(p, i = 0) {
     const s = this.lesson ? { x: this.level.doorX, z: D + 5 } : (this.mode !== 'notte' && Modes.spot(this, p, i)) || this.level.spawn[i % 4];
     Object.assign(p, { x: s.x, z: s.z, yaw: 0, pitch: 0, hp: this.maxHp(), alive: true, held: 0, drunk: 0, down: 0, sneak: false, vol: 0,
-      cds: { luce: 0, spingi: 0, bump: 0, boo: 0, drink: 0, use: 0 }, ride: 0, dance: 0, glow: 0, brew: '', brewT: 0, budget: 2, stepN: 0, hic: 5, fall: 8, moved: 0, ready: false, hurtCd: 0 });
+      cds: { luce: 0, spingi: 0, bump: 0, boo: 0, drink: 0, use: 0 }, ride: 0, grip: null, dance: 0, glow: 0, brew: '', brewT: 0, budget: 2, stepN: 0, hic: 5, fall: 8, moved: 0, ready: false, hurtCd: 0 });
     this.send(p.id, { t: 'tp', x: p.x, z: p.z, yaw: s.yaw || 0 });
   }
 
@@ -97,7 +98,7 @@ export class Room {
   // ---------------------------------------------------------------- messaggi
   msg(id, m) {
     const p = this.players.get(id); if (!p || !m || typeof m !== 'object') return;
-    const playing = this.phase === 'playing', act = playing && p.alive && p.down <= 0 && !this.vote;
+    const playing = this.phase === 'playing', act = playing && p.alive && p.down <= 0 && !this.vote && !Grip.stuck(p);
     switch (m.t) {
       case 'in': return this.input(p, m);
       case 'rtc': { // contatti per la voce: si inoltrano a un compagno, con un tetto alla raffica
@@ -137,7 +138,7 @@ export class Room {
         this.coins -= c; this.up[m.id]++; this.meta(); return;
       }
       case 'grab': return act && this.grab(p);
-      case 'throw': return act && (p.held ? this.throwItem(p) : this.bump(p));
+      case 'throw': if (playing && p.grip && !this.vote) return Grip.struggle(this, p); return act && (p.held ? this.throwItem(p) : this.bump(p));
       case 'use': return act && Chaos.use(this, p);
       case 'drink': return act && this.drink(p);
       case 'spell': return act && this.spell(p, m.id);
@@ -150,7 +151,7 @@ export class Room {
     if (x === null || z === null || yaw === null || pitch === null) return;
     p.yaw = yaw; p.pitch = pitch; p.sneak = !!m.sneak; p.vol = num(m.vol, 0, 1) ?? 0;
     const dx = x - p.x, dz = z - p.z, d = Math.hypot(dx, dz);
-    if (d < 1e-4 || p.ride || this.vote) return;
+    if (d < 1e-4 || p.ride || this.vote || Grip.stuck(p)) return;
     const k = Math.min(1, p.budget / d), q = { x: p.x, z: p.z };
     if (p.alive) moveCircle(q, dx * k, dz * k, K.BEAR_R, this.cols); else { q.x += dx * k; q.z += dz * k; }
     const went = Math.hypot(q.x - p.x, q.z - p.z);
@@ -192,7 +193,7 @@ export class Room {
       if (d > range || d < 1e-3 || (dx * fx + dz * fz) / d < cone || segBlocked(p.x, p.z, o.x, o.z, this.cols)) return null;
       const f = power * (1 - d / range * 0.5); return [dx / d * f, dz / d * f];
     };
-    for (const o of this.players.values()) { if (o === p || !o.alive || o.ride) continue; const v = hit(o); if (!v) continue; this.shove(o, v[0], v[1]); if (how && this.mode !== 'notte') Modes.hit(this, p, o, how); }
+    for (const o of this.players.values()) { if (o === p || !o.alive || o.ride || Grip.stuck(o)) continue; const v = hit(o); if (!v) continue; this.shove(o, v[0], v[1]); if (how && this.mode !== 'notte') Modes.hit(this, p, o, how); }
     for (const it of this.items.values()) {
       if (it.loaded || it.cart || it.by.length) continue; const v = hit(it); if (!v) continue;
       const m = ITEMS[it.kind].mass; it.vx += v[0] / m; it.vz += v[1] / m; it.vy = 1.5 / m;
@@ -299,6 +300,7 @@ export class Room {
     for (const p of this.players.values()) this.stepPlayer(p, dt);
     for (const it of [...this.items.values()]) if (!it.loaded && this.items.has(it.id)) this.stepItem(it, dt);
     for (const m of [...this.monsters]) this.stepMonster(m, dt);
+    Grip.step(this, dt);
     Brews.step(this, dt); Guests.step(this, dt); Chaos.stepEvents(this, dt); Boss.stepShots(this, dt);
     const n = this.puddles.length; for (const q of this.puddles) q.t -= dt;
     this.puddles = this.puddles.filter(q => q.t > 0); if (n !== this.puddles.length) this.pd = true;
@@ -339,6 +341,7 @@ export class Room {
     // sbornia
     p.drunk = Math.max(0, p.drunk - dt * 0.9);
     if (p.down > 0) { p.down -= dt; return; }
+    if (p.grip) return;
     if (p.drunk >= 99) { p.drunk = 70; return this.fall(p, 4.5); }
     if (p.drunk > 55 && (p.hic -= dt) <= 0) { p.hic = 4 + this.rnd() * 5; this.ev('hic', { x: p.x, z: p.z, id: p.id }); this.noise(p.x, p.z, 0.5); }
     if (p.drunk > 75 && (p.fall -= dt * (p.speed > 4.6 ? 2 : p.speed > 1 ? 1 : 0.2)) <= 0) { p.fall = 6 + this.rnd() * 8; return this.fall(p, 1.8); }
@@ -423,13 +426,14 @@ export class Room {
   }
   prey(m, range) {
     let best = null, bd = range;
-    for (const p of this.players.values()) { if (!p.alive || !inHouse(p) || Brews.is(p, 'storta') || (this.level.boss && !this.bossDown && Boss.inArena(this, p))) continue; const d = dist(p, m); if (d < bd) { bd = d; best = p; } }
+    for (const p of this.players.values()) { if (!p.alive || p.grip || !inHouse(p) || Brews.is(p, 'storta') || (this.level.boss && !this.bossDown && Boss.inArena(this, p))) continue; const d = dist(p, m); if (d < bd) { bd = d; best = p; } }
     return best;
   }
   stepMonster(m, dt) {
     if (m.boss) return Boss.step(this, m, dt);
     m.mv = 0; m.cd = Math.max(0, m.cd - dt);
-    if (m.stun > 0) { m.stun -= dt; return; }
+    if (m.stun > 0) { if (!m.grab) m.stun -= dt; return; }
+    if (m.grab) return;
     if (this.t < 15 && m.mode !== 'finto') return;
     const hard = Math.min(1.25, 0.86 + this.night * 0.04 + (this.crew - 1) * 0.04);
     if (m.type === 'mastro') {
@@ -437,7 +441,11 @@ export class Room {
       if (m.wind > 0) { // martello alzato: c'è il tempo di scansarsi
         if ((m.wind -= dt) > 0) return;
         const [fx, fz] = fwd(m.yaw); m.cd = 1.6; m.stun = 0.8; this.ev('slam', { x: r2(m.x + fx), z: r2(m.z + fz) });
-        for (const o of this.players.values()) { const dx = o.x - m.x, dz = o.z - m.z, d = Math.hypot(dx, dz) || 1; if (o.alive && d < 2.3 && (d < 0.8 || (dx * fx + dz * fz) / d > 0.2) && this.hurt(o, Math.min(45, 27 + this.night * 3), 'mastro')) this.shove(o, dx / d * 8, dz / d * 8); }
+        m.hits = (m.hits || 0); let held = false;
+        for (const o of [...this.players.values()].sort((a, b) => dist(a, m) - dist(b, m))) {
+          const dx = o.x - m.x, dz = o.z - m.z, d = Math.hypot(dx, dz) || 1; if (!o.alive || o.grip || d > 2.3 || (d > 0.8 && (dx * fx + dz * fz) / d < 0.2) || !this.hurt(o, Math.min(45, 27 + this.night * 3), 'mastro') || !o.alive || dist(o, m) > 4) continue;
+          if (!held && m.hits++ % 2 && (m.stun = 0, Grip.grab(this, o, 'gola', m))) held = true; else Grip.fly(this, o, dx, dz, 4.6, { h: 1.2 }); // una martellata ti fa volare, quella dopo ti prende per il collo
+        }
         return;
       }
       if (p && m.cd <= 0 && (!p.sneak || dist(p, m) < 1) && !segBlocked(m.x, m.z, p.x, p.z, this.cols)) {
@@ -461,10 +469,7 @@ export class Room {
       if (!p) return this.wander(m, 2 * hard, dt);
       m.mode = 'hunt'; m.goal = { x: p.x, z: p.z };
       if (dist(p, m) < 1.15 && m.cd <= 0) {
-        if (this.hurt(p, Math.min(50, 29 + this.night * 3), 'gnomo')) { // colpisce e sparisce in una stanza lontana
-          m.cd = 3; const far = this.level.rooms.filter(r => Math.hypot(r.cx - p.x, r.cz - p.z) > 18), r = far[this.rnd() * far.length | 0] || this.level.rooms[0];
-          Object.assign(m, this.nav.pos(this.nav.cell({ x: r.cx + 2.6, z: r.cz + 2.6 })), { mode: 'done', goal: null, path: null, stun: 6 });
-        }
+        if (this.hurt(p, Math.min(50, 29 + this.night * 3), 'gnomo')) { if (!Grip.grab(this, p, 'faccia', m)) Grip.vanish(this, m, p); } // ti salta in faccia, poi sparisce lontano
         return;
       }
       this.go(m, m.goal, 4.6 * hard, dt);
@@ -493,8 +498,8 @@ export class Room {
   packItem(i) { return [i.id, i.kind, r2(i.x), r2(i.y), r2(i.z), r2(i.yaw), Math.round(i.value), r2(i.litres), i.loaded ? 1 + i.tk : 0, i.by, r2(i.hp), i.cart || 0, i.fuse > 0 ? 1 : 0, i.ch ?? 0]; }
   snapshot() {
     return { t: 's', time: Math.ceil(this.time), money: Math.round(this.money), litres: Math.round(this.litres), ok: this.quotaMet(), spare: this.spare, ...(this.mode === 'notte' ? {} : Modes.pack(this)), gu: this.lesson ? Guide.pack(this.guide) : undefined, cl: this.guests.length ? Guests.pack(this) : undefined,
-      p: [...this.players.values()].map(p => ({ id: p.id, x: r2(p.x), z: r2(p.z), yaw: r2(p.yaw), pitch: r2(p.pitch), hp: Math.round(p.hp), a: p.alive, held: p.held, dr: Math.round(p.drunk), down: p.down > 0, sn: p.sneak, v: r2(p.vol), g: p.glow > 0, br: p.brew || undefined, bt: p.brew ? Math.ceil(p.brewT * 10) / 10 : undefined, ri: p.ride, cd: [r2(p.cds.luce), r2(p.cds.spingi)] })),
-      m: this.monsters.map(m => ({ k: m.type, x: r2(m.x), z: r2(m.z), yaw: r2(m.yaw), mv: m.mv ? 1 : 0, h: m.mode === 'hunt' || m.mode === 'caccia' ? 1 : 0, f: m.mode === 'finto' ? 1 : 0, d: m.d ? 1 : 0, st: m.stun > 0 || m.daze > 0 ? 1 : 0, b: m.boss ? { h: Math.max(1, Math.ceil(m.hp / m.max * 100)), a: m.act, z: m.mode === 'dorme' ? 1 : 0 } : undefined, w: m.wind > 0 ? 1 : 0, c: m.carry ? 1 : 0, seen: m.seen ? 1 : 0 })),
+      p: [...this.players.values()].map(p => ({ id: p.id, x: r2(p.x), z: r2(p.z), yaw: r2(p.yaw), pitch: r2(p.pitch), hp: Math.round(p.hp), a: p.alive, held: p.held, dr: Math.round(p.drunk), down: p.down > 0, sn: p.sneak, v: r2(p.vol), g: p.glow > 0, br: p.brew || undefined, bt: p.brew ? Math.ceil(p.brewT * 10) / 10 : undefined, ri: p.ride, gr: Grip.pack(this, p), cd: [r2(p.cds.luce), r2(p.cds.spingi)] })),
+      m: this.monsters.map(m => ({ k: m.type, x: r2(m.x), z: r2(m.z), yaw: r2(m.yaw), mv: m.mv ? 1 : 0, h: m.mode === 'hunt' || m.mode === 'caccia' ? 1 : 0, f: m.mode === 'finto' ? 1 : 0, d: m.d ? 1 : 0, st: m.stun > 0 || m.daze > 0 ? 1 : 0, b: m.boss ? { h: Math.max(1, Math.ceil(m.hp / m.max * 100)), a: m.act, z: m.mode === 'dorme' ? 1 : 0 } : undefined, w: m.wind > 0 ? 1 : 0, c: m.carry ? 1 : 0, gb: m.grab || undefined, seen: m.seen ? 1 : 0 })),
       i: [...this.items.values()].filter(i => i.dirty).map(i => this.packItem(i)), gone: this.gone || undefined, fx: this.evt ? { k: this.evt.k, x: r2(this.evt.x), z: r2(this.evt.z), t: Math.ceil(this.evt.t) } : undefined, pd: this.pd ? this.puddles : undefined, ev: this.events };
   }
 }

@@ -1,6 +1,6 @@
 {
   "name": "beer-bear",
-  "version": "0.13.1",
+  "version": "0.14.0",
   "private": true,
   "type": "module",
   "description": "Orsi ciccioni svaligiano bar infestati. Co-op horror comico nel browser.",
@@ -15,7 +15,7 @@
   },
   "dependencies": {
     "@fontsource/barlow-condensed": "^6.0.1",
-    "@fontsource/bowlby-one": "^6.0.0",
+    "@fontsource/grenze-gotisch": "^6.0.1",
     "esbuild": "^0.28.2",
     "pg": "^8.23.1",
     "three": "^0.188.0",

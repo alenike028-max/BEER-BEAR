@@ -3,9 +3,9 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>BEER BEAR</title>
-<meta name="description" content="Orsi ciccioni svaligiano bar infestati. Gioco 3D in squadra, da 1 a 4, direttamente nel browser.">
+<meta name="description" content="Una squadra di orsi, un furgone e locali chiusi da anni dove qualcosa beve ancora. Horror in squadra. Gioco 3D in squadra, da 1 a 4, direttamente nel browser.">
 <meta name="claude:search" content="Gioco 3D horror comico in prima persona per PC, telefono e controller. Un orso ciccione svaligia bar, birrerie e magazzini infestati: carica birra e bottino sul furgone entro 12 minuti, evita tre mostri e può ubriacarsi. Orso personalizzabile. Genere co-op horror di recupero oggetti, in italiano.">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230d3b33'/%3E%3Crect x='7' y='12' width='14' height='14' rx='2' fill='%23f6a81c'/%3E%3Cpath d='M21 15h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2h-3' fill='none' stroke='%23fff3d6' stroke-width='2.4'/%3E%3Ccircle cx='10' cy='11' r='4' fill='%23fff3d6'/%3E%3Ccircle cx='15' cy='9' r='4.6' fill='%23fff3d6'/%3E%3Ccircle cx='19' cy='11.5' r='3.6' fill='%23fff3d6'/%3E%3C/svg%3E">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%230d0a08'/%3E%3Cg stroke='%23a3291c' stroke-width='2.6' stroke-linecap='round'%3E%3Cpath d='M8 6l4 20M14 5l4 22M20 6l4 20'/%3E%3C/g%3E%3C/svg%3E">
 <link rel="stylesheet" href="main.css">
 </head>
 <body>
@@ -17,7 +17,7 @@
   <section id="goal" aria-label="Obiettivo"><div id="glass"><i id="beer"></i></div>
     <div class="nums"><p><b id="litres"></b><span>di birra</span></p><p><b id="money"></b><span>d'incasso</span></p><div class="bar"><i id="moneybar"></i></div></div></section>
   <section id="score" aria-label="Punteggio" hidden></section>
-  <div id="clock"><b id="time"></b><span id="place"></span><p id="evt" hidden></p><div id="boss" hidden><b id="bossname"></b><div class="bar red"><i id="bosshp"></i></div></div></div>
+  <div id="clock"><b id="time"></b><span id="place"></span><p id="hunt" hidden></p><p id="evt" hidden></p><div id="boss" hidden><b id="bossname"></b><div class="bar red"><i id="bosshp"></i></div></div></div>
   <aside id="nav"><canvas id="mini" data-key="Map" width="360" height="360" aria-label="Mappa"></canvas><p id="way"></p><ul id="orders" aria-label="Clienti da servire" hidden></ul></aside>
   <ul id="crew"></ul>
   <div id="cross"></div><p id="grab" hidden>Clicca per giocare</p><div id="prompt"></div><div id="toast" role="status"></div><div id="floats"></div>

@@ -7,7 +7,7 @@ import { itemModel } from './props.js';
 import { groundShadow } from './fx.js';
 import { dispose } from './parts.js';
 
-const W = 1600, H = 1200, BAND = 270, TOP = 34, BB = '"Bowlby One", Impact, sans-serif', BC = '600 SZpx "Barlow Condensed", "Arial Narrow", sans-serif';
+const W = 1600, H = 1200, BAND = 270, TOP = 34, BB = '"Grenze Gotisch", serif', BC = '600 SZpx "Barlow Condensed", "Arial Narrow", sans-serif';
 const SPOTS = [[[0, 0]], [[-.85, 0], [.85, .05]], [[-1.65, .3], [0, -.1], [1.65, .3]], [[-2.4, .4], [-.82, -.05], [.82, 0], [2.4, .4]]];
 /** Posa per premio: ognuno viene immortalato per quello che ha combinato. */
 const POSE = { ko: 'pancia', furti: 'ciao', carichi: 'porta', sorsi: 'brinda', serviti: 'brinda', rotti: 'balla', cadute: 'giu', botte: 'giu', fuori: 'ciao', panciate: 'pancia' };

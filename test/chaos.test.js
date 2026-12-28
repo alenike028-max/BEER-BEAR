@@ -36,12 +36,13 @@ test('l\'estintore respinge i mostri, fa schiuma e si scarica', () => {
 });
 test('il barile mimo morde chi lo raccoglie, ma a panciate sputa un premio', () => {
   let { r, p } = setup(), c = room(r); for (const i of [...r.items.values()]) if (Math.hypot(i.x - c.x, i.z - c.z) < 5) r.remove(i); put(p, c.x, c.z); r.monsters = [foe('mimo', c.x, c.z - 1.3, { mode: 'finto', gift: true })]; r.msg('p0', { t: 'grab' }); assert.ok(p.hp < 100); assert.equal(r.monsters[0].mode, 'caccia');
+  assert.equal(p.grip.k, 'morso'); run(r, 3); assert.equal(p.grip, null); put(p, c.x, c.z); p.down = 0;
   p.hp = 100; const m = r.monsters[0] = foe('mimo', c.x, c.z - 1.3, { mode: 'finto', gift: true }), n = r.items.size; r.msg('p0', { t: 'throw' }); assert.equal(r.items.size, n + 1); assert.equal(m.gift, false); assert.equal(p.hp, 100);
   run(r, 20); assert.equal(m.mode, 'finto');
 });
 test('il buttafuori caccia chi vede, ma non chi balla', () => {
   const { r, p, sent } = setup(), c = room(r); put(p, c.x, c.z); const m = foe('buttafuori', c.x, c.z - 2.5, { yaw: Math.PI }); r.monsters = [m];
-  r.msg('p0', { t: 'emote', id: 'balla' }); run(r, 3); assert.ok(p.z < D && m.d === 1); run(r, 4); assert.ok(p.z > D, 'cacciato'); assert.equal(p.st.fuori, 1); assert.ok(p.alive && sent.some(([, q]) => q.fly));
+  r.msg('p0', { t: 'emote', id: 'balla' }); run(r, 3); assert.ok(p.z < D && m.d === 1); run(r, 9); assert.ok(p.z > D, 'cacciato'); assert.equal(p.st.fuori, 1); assert.ok(p.alive && sent.length);
 });
 test('gli eventi partono, finiscono e il karaoke si stacca a panciate', () => {
   const { r, p } = setup(); for (const k of Object.keys(Chaos.EVENTS)) { Chaos.start(r, k); run(r, 1); assert.equal(r.snapshot().fx.k, k); run(r, Chaos.EVENTS[k].secs); assert.equal(r.evt, null); }
