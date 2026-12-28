@@ -8,7 +8,7 @@ export async function api(path, body, opt = {}) {
 const any = (l) => { const f = l.filter(o => (o.lv || 1) === 1 && !o.goal); return f[Math.random() * f.length | 0].id; };
 const parse = (s) => { try { return JSON.parse(s); } catch { return null; } };
 /** Profilo del giocatore: quello dell'account se ha fatto l'accesso, altrimenti salvato nel browser. */
-const fresh = () => { const l = { fur: any(PARTS.fur), suit: any(PARTS.suit), hat: 'berretto', face: any(PARTS.face), belly: any(PARTS.belly) }; store.set('look', JSON.stringify(l)); return l; }; // ogni orso nuovo nasce diverso
+const fresh = () => { const l = { fur: any(PARTS.fur), suit: any(PARTS.suit), hat: 'berretto', face: any(PARTS.face), belly: any(PARTS.belly), paint: any(PARTS.paint) }; store.set('look', JSON.stringify(l)); return l; }; // ogni orso nuovo nasce diverso
 export const me = {
   user: null, cfg: { accounts: false, mode: 'off' }, guest: { name: store.get('name') || '', look: parse(store.get('look')) || fresh(), xp: Math.max(0, Number(store.get('xp')) || 0), goals: cleanGoals(parse(store.get('goals'))) }, won: [],
   get xp() { return this.user ? this.user.xp : this.guest.xp; }, get level() { return levelOf(this.xp); },

@@ -226,7 +226,7 @@ export class Room {
   boo(p) { if (p.cds.boo > 0) return; p.cds.boo = 5; this.ev('boo', { x: p.x, z: p.z }); this.noise(p.x, p.z, 0.95); this.push(p, 3, 3, -1, 0); }
   horn(p) {
     const t = this.level.trucks[this.mode === 'duello' ? p.team : 0]; if (Math.hypot(p.x - t.x, p.z - t.z) > 7) return;
-    this.ev('horn', { x: t.x, z: t.z }); if (this.quotaMet()) this.finish(true);
+    this.ev('horn', { x: t.x, z: t.z, id: p.id, tk: this.mode === 'duello' ? p.team : 0 }); if (this.quotaMet()) this.finish(true);
   }
   quotaMet() { return this.mode !== 'duello' && this.mode !== 'rissa' && !Boss.alive(this) && this.money >= this.level.quota.money && this.litres >= this.level.quota.litres; }
 

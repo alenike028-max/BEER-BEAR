@@ -1,7 +1,7 @@
 import { BREWS } from '../shared/brews.js';
 import { EVENTS } from '../shared/chaos.js';
 import * as K from '../shared/constants.js';
-import { PARTS, EMOTES, xpFor, unlocked, find } from '../shared/looks.js';
+import { PARTS, EMOTES, xpFor, unlocked, find, VAN } from '../shared/looks.js';
 import { GOALS } from '../shared/goals.js';
 import { me, api, store } from './account.js';
 import { KEYS } from './input.js';
@@ -24,7 +24,7 @@ export const keysHtml = (mode) => `<dl class="keys">${KEYS[mode].map(([a, b]) =>
 export const foeHtml = (k, img, tag = 'h3') => { const [n, a, b] = FOES[k]; return `<div class="foe">${img ? `<img src="${img}" alt="">` : '<span class="ph"></span>'}<div><${tag}>${n}</${tag}><p>${a}</p><p class="do">${b}</p></div></div>`; };
 
 const ACC = SOLO ? [] : [['classifica', 'Classifica']], TABS = [['gioca', 'Gioca'], ...(SOLO ? [] : [['amici', 'Amici']]), ['guardaroba', 'Guardaroba'], ['obiettivi', 'Obiettivi'], ...ACC, ['guida', 'Come si gioca'], ['opzioni', 'Opzioni']];
-const PART = { fur: 'Pelo', suit: 'Salopette', hat: 'Cappello', face: 'Muso', belly: 'Pancia' };
+const PART = { fur: 'Pelo', suit: 'Salopette', hat: 'Cappello', face: 'Muso', belly: 'Pancia', paint: 'Colore', deco: 'Adesivi', roof: 'Tetto', horn: 'Clacson' };
 
 const HEAD = '<circle cx="6" cy="7" r="4"/><circle cx="20" cy="7" r="4"/><circle cx="13" cy="14" r="10"/><ellipse class="mz" cx="13" cy="18" rx="4.6" ry="3.6"/>';
 const heads = (n) => `<svg class="ic" viewBox="0 0 48 40" aria-hidden="true">${(n === 1 ? [[7.5, 2, 1.3]] : [[0, 3, .85], [26, 3, .85], [9.5, 9, 1.12]]).map(([x, y, k]) => `<g transform="translate(${x} ${y}) scale(${k})">${HEAD}</g>`).join('')}</svg>`;
@@ -43,8 +43,9 @@ export class UI {
   async act(a, v, b) {
     const h = this.h; h.click();
     if (a === 'go') return this.go(v);
+    if (a === 'garage') { this.part = v; return this.draw(); }
     if (a === 'part') { this.part = v; return this.draw(); }
-    if (a === 'wear') { me.setLook({ ...me.look, [this.part]: v }); h.dress(); return this.draw(); }
+    if (a === 'wear') { me.setLook({ ...me.look, [this.part]: v }); h.dress(); if (this.part === 'horn') h.honk(v); return this.draw(); }
     if (a === 'equip') { const g = GOALS.find(o => o.id === v); me.setLook({ ...me.look, [g.part]: g.item }); h.dress(); return this.draw(); }
     if (a === 'accept') return h.social.call('add', v);
     if (a === 'invite') return h.social.call('invite', v, { code: h.state()?.code });
@@ -72,7 +73,7 @@ export class UI {
   async loadTop() { try { this.top = (await api('top')).top; } catch (e) { this.err = e.message; } this.draw(); }
   async loadRooms() { if (me.cfg.mode !== 'p2p' || this.h.state()) return; try { this.rooms = (await api('rooms')).rooms; } catch { this.rooms = []; } if (this.view === 'gioca') this.draw(); }
 
-  draw(keepPw) {
+  draw(keepPw) { $('ui').dataset.view = this.view;
     const s = this.h.state(), el = $('panel'), a = document.activeElement, fid = a?.id, val = a?.tagName === 'INPUT' ? a.value : null, top = el.scrollTop;
     $('ui').hidden = s?.phase === 'playing'; if ($('ui').hidden) return;
     const lobby = !!s, v = this.view, xp0 = xpFor(me.level), xp1 = xpFor(me.level + 1);
@@ -115,22 +116,27 @@ export class UI {
   }
   /** Targhetta sotto l'orso: nome e guardaroba stanno accanto a chi riguardano. */
   plate({ xp0, xp1 }) {
+    if (this.garage) return '<div class="plate short"><button class="fix" data-do="go" data-v="gioca">Fatto</button></div>';
     const g = this.view === 'gioca' ? '<button class="fix" data-do="go" data-v="guardaroba">Cambia look</button>' : '<button class="fix" data-do="go" data-v="gioca">Fatto</button>';
     return `<div class="plate">${me.user ? `<div class="grow"><b class="nm">${esc(me.user.name)}</b><div class="bar xp" role="img" aria-label="${me.xp - xp0} punti su ${xp1 - xp0} per il livello ${me.level + 1}"><i style="width:${(me.xp - xp0) / (xp1 - xp0) * 100}%"></i></div></div>` : `<div class="grow"><label for="nm">Come si chiama il tuo orso?</label><input type="text" id="nm" maxlength="14" autocomplete="off" spellcheck="false" placeholder="Orso" value="${esc(me.guest.name)}"></div>`}${g}</div>`;
   }
   guardaroba() {
-    const l = me.look, P = this.part, col = P === 'fur' || P === 'suit';
-    return `<h2>Guardaroba</h2><p class="soft">Trascina l'orso per girarlo.</p><div class="tabs">${Object.entries(PART).map(([k, n]) => `<button data-do="part" data-v="${k}" aria-selected="${P === k}">${n}</button>`).join('')}</div>
+    const l = me.look, P = this.part, col = P === 'fur' || P === 'suit' || P === 'paint', van = this.van, s = this.h.state(), crew = s && !s.solo;
+    return `<h2>Guardaroba</h2><div class="seg">${[['fur', 'Orso'], ['paint', 'Furgone']].map(([k, n]) => `<button data-do="garage" data-v="${k}" aria-selected="${van === (k === 'paint')}">${n}</button>`).join('')}</div><p class="soft">${!van ? 'Trascina l\'orso per girarlo.' : crew && s.host !== s.me ? 'Questo è il tuo furgone. In questa squadra si usa quello del capo.' : 'Trascina il furgone per girarlo. In squadra si usa quello del capo.'}</p><div class="tabs">${Object.entries(PART).filter(([k]) => k in VAN === van).map(([k, n]) => `<button data-do="part" data-v="${k}" aria-selected="${P === k}">${n}</button>`).join('')}</div>
       <div class="opts ${col ? 'sw' : ''}">${PARTS[P].map(o => { const lock = !unlocked(o, me.level, me.done); return `<button data-do="wear" data-v="${o.id}" aria-pressed="${l[P] === o.id}" aria-label="${o.name || o.id}" ${lock ? 'disabled' : ''} ${o.c ? `style="--c:${o.c}"` : ''}>${col ? '' : o.name}${lock ? `<small>${o.goal ? 'obiettivo' : `livello ${o.lv}`}</small>` : ''}</button>`; }).join('')}</div>
-      ${PARTS[P].some(o => o.goal && !me.done.includes(o.goal)) ? '<p>Alcuni pezzi si vincono con gli obiettivi. <button class="link" data-do="go" data-v="obiettivi">Guarda quali</button></p>' : ''}<p class="soft">${me.user ? 'Le modifiche si salvano nel tuo account.' : me.cfg.accounts ? 'Per ritrovare l\'orso su altri computer, crea un account.' : 'Le modifiche restano in questo browser.'}</p>`;
+      ${P === 'horn' ? '<p class="soft">Tocca un clacson per sentirlo. In partita ognuno suona il suo.</p>' : ''}${PARTS[P].some(o => o.goal && !me.done.includes(o.goal)) ? '<p>Alcuni pezzi si vincono con gli obiettivi. <button class="link" data-do="go" data-v="obiettivi">Guarda quali</button></p>' : ''}<p class="soft">${me.user ? 'Le modifiche si salvano nel tuo account.' : me.cfg.accounts ? 'Per ritrovare l\'orso su altri computer, crea un account.' : 'Le modifiche restano in questo browser.'}</p>`;
   }
   obiettivi() {
     const p = me.goals, n = me.done.length, worn = (g) => me.look[g.part] === g.item;
-    return `<h2>Obiettivi</h2><p>${n} su ${GOALS.length} raggiunti. Ognuno sblocca un pezzo di guardaroba.</p><ul class="goals">${GOALS.map(g => { const v = Math.min(g.n, p[g.id] || 0), ok = v >= g.n; return `<li class="${ok ? 'ok' : ''}"><div><h3>${g.name}</h3><p>${g.desc}</p>${g.n > 1 && !ok ? `<div class="bar" role="img" aria-label="${v} su ${g.n}"><i style="width:${v / g.n * 100}%"></i></div>` : ''}<p class="soft">${this.piece(g)}${g.n > 1 && !ok ? `, ${v} su ${g.n}` : ''}</p></div>${ok ? `<button data-do="equip" data-v="${g.id}" ${worn(g) ? 'disabled' : ''}>${worn(g) ? 'Indosso' : 'Indossa'}</button>` : ''}</li>`; }).join('')}</ul>${me.user || !me.cfg.accounts ? '' : '<p class="soft">Per ora i progressi restano in questo browser. Se crei un account, li porti con te.</p>'}`;
+    return `<h2>Obiettivi</h2><p>${n} su ${GOALS.length} raggiunti. Ognuno sblocca un pezzo di guardaroba o del furgone.</p><ul class="goals">${GOALS.map(g => { const v = Math.min(g.n, p[g.id] || 0), ok = v >= g.n; return `<li class="${ok ? 'ok' : ''}"><div><h3>${g.name}</h3><p>${g.desc}</p>${g.n > 1 && !ok ? `<div class="bar" role="img" aria-label="${v} su ${g.n}"><i style="width:${v / g.n * 100}%"></i></div>` : ''}<p class="soft">${this.piece(g)}${g.n > 1 && !ok ? `, ${v} su ${g.n}` : ''}</p></div>${ok ? `<button data-do="equip" data-v="${g.id}" ${worn(g) ? 'disabled' : ''}>${this.verb(g, worn(g))}</button>` : ''}</li>`; }).join('')}</ul>${me.user || !me.cfg.accounts ? '' : '<p class="soft">Per ora i progressi restano in questo browser. Se crei un account, li porti con te.</p>'}`;
   }
+  get van() { return this.part in VAN; }
+  /** In garage la telecamera guarda il furgone. */
+  get garage() { return this.view === 'guardaroba' && this.van; }
   piece(g) { return `${PART[g.part]}: ${find(g.part, g.item).name}`; }
+  verb(g, on) { return g.part in VAN ? (on ? 'Montato' : 'Monta') : on ? 'Indosso' : 'Indossa'; }
   /** Obiettivi appena raggiunti, nella schermata di fine partita. */
-  medals(s) { return (s.won || []).map(id => GOALS.find(g => g.id === id)).filter(Boolean).map(g => `<div class="medal"><div><h3>Obiettivo raggiunto: ${g.name}</h3><p>${this.piece(g)}</p></div><button data-do="equip" data-v="${g.id}" ${me.look[g.part] === g.item ? 'disabled' : ''}>${me.look[g.part] === g.item ? 'Indosso' : 'Indossa'}</button></div>`).join(''); }
+  medals(s) { return (s.won || []).map(id => GOALS.find(g => g.id === id)).filter(Boolean).map(g => `<div class="medal"><div><h3>Obiettivo raggiunto: ${g.name}</h3><p>${this.piece(g)}</p></div><button data-do="equip" data-v="${g.id}" ${me.look[g.part] === g.item ? 'disabled' : ''}>${this.verb(g, me.look[g.part] === g.item)}</button></div>`).join(''); }
   amici() {
     if (!me.cfg.accounts) return '<h2>Amici</h2><p>La lista amici si attiva con gli account.</p>';
     if (!me.user) return '<h2>Amici</h2><p>Con un account vedi quali amici sono in linea e li inviti in squadra con un tocco, senza mandare codici.</p><button class="pour" data-do="auth" data-v="signup">Crea account</button><button class="link" data-do="auth" data-v="login">Ho già un account</button>';

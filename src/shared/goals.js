@@ -1,5 +1,5 @@
 /**
- * Obiettivi: ognuno sblocca un pezzo di guardaroba. Le stesse regole valgono nel browser (senza account) e sul server.
+ * Obiettivi: ognuno sblocca un pezzo di guardaroba o del furgone. Le stesse regole valgono nel browser (senza account) e sul server.
  * `add(r)` dice quanto avanza il conto con una partita; `n` è il traguardo. `r` esce sempre da `cleanRun`.
  */
 const real = (r) => r.win && !r.prova;
@@ -17,7 +17,10 @@ export const GOALS = [
   { id: 'fisso', name: 'Appuntamento fisso', desc: 'Supera la sfida del giorno in 5 giorni diversi.', n: 5, part: 'suit', item: 'gala', add: (r) => +(r.win && r.fresh) },
   { id: 'gioco', name: 'Doppio gioco', desc: 'Vinci una partita da traditore.', n: 1, part: 'hat', item: 'corna', add: (r) => +(r.mode === 'traditore' && r.traitor && r.won) },
   { id: 'ladro', name: 'Zampa lesta', desc: 'Ruba 10 pezzi dal furgone avversario.', n: 10, part: 'face', item: 'mascherina', add: (r) => r.mode === 'duello' ? r.furti : 0 },
-  { id: 'rissoso', name: 'Ultimo in piedi', desc: 'Vinci 3 risse da bar.', n: 3, part: 'face', item: 'cerotto', add: (r) => +(r.mode === 'rissa' && r.won) }];
+  { id: 'rissoso', name: 'Ultimo in piedi', desc: 'Vinci 3 risse da bar.', n: 3, part: 'face', item: 'cerotto', add: (r) => +(r.mode === 'rissa' && r.won) },
+  { id: 'pendolare', name: 'Pendolare della notte', desc: 'Supera 10 notti.', n: 10, part: 'paint', item: 'oro', add: (r) => +real(r) },
+  { id: 'strapieno', name: 'Fino al tetto', desc: 'Supera una notte caricando tu almeno 15 pezzi.', n: 1, part: 'deco', item: 'fiamme', add: (r) => +(real(r) && r.carichi >= 15) },
+  { id: 'cacciatore', name: 'Cacciatore di corone', desc: 'Butta giù 5 boss.', n: 5, part: 'roof', item: 'trofeo', add: (r) => +!!r.boss }];
 export const goalOf = (part, item) => GOALS.find(g => g.part === part && g.item === item);
 
 const int = (v, max) => Number.isFinite(v) ? Math.max(0, Math.min(max, Math.floor(v))) : 0;

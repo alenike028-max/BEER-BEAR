@@ -12,7 +12,18 @@ export const FACES = [
   { id: 'nessuno', name: 'Niente', lv: 1 }, { id: 'baffi', name: 'Baffoni', lv: 1 }, { id: 'occhiali', name: 'Occhiali', lv: 2 }, { id: 'benda', name: 'Benda', lv: 4 }, { id: 'schiuma', name: 'Barba di schiuma', lv: 5 }, { id: 'monocolo', name: 'Monocolo', lv: 9 },
   { id: 'stelle', name: 'Occhiali a stella', goal: 'coraggio' }, { id: 'naso', name: 'Naso rosso', goal: 'spugna' }, { id: 'mascherina', name: 'Mascherina', goal: 'ladro' }, { id: 'cerotto', name: 'Cerotto', goal: 'rissoso' }];
 export const BELLIES = [{ id: 'tonda', name: 'Tonda', k: 1 }, { id: 'enorme', name: 'Enorme', k: 1.14 }, { id: 'modesta', name: 'Modesta', k: 0.9 }];
-export const PARTS = { fur: FURS, suit: SUITS, hat: HATS, face: FACES, belly: BELLIES };
+// Furgone: viaggia insieme all'aspetto dell'orso, così si salva e si controlla allo stesso modo.
+export const PAINTS = [
+  { id: 'rosso', name: 'Rosso ditta', c: '#d23a22', lv: 1 }, { id: 'bottiglia', name: 'Verde bottiglia', c: '#1d6b48', lv: 1 }, { id: 'notte', name: 'Blu notte', c: '#28448c', lv: 1 }, { id: 'zucca', name: 'Zucca', c: '#d9731a', lv: 2 },
+  { id: 'lampone', name: 'Lampone', c: '#b8305f', lv: 4 }, { id: 'pece', name: 'Nero pece', c: '#24262c', lv: 6 }, { id: 'menta', name: 'Menta', c: '#4f9c84', lv: 8 }, { id: 'oro', name: 'Oro', c: '#e0a020', metal: true, goal: 'pendolare' }];
+export const DECOS = [
+  { id: 'ditta', name: 'Insegna della ditta', lv: 1 }, { id: 'bolle', name: 'Bollicine', lv: 1 }, { id: 'zampe', name: 'Zampate', lv: 2 }, { id: 'corsa', name: 'Strisce da corsa', lv: 3 }, { id: 'scacchi', name: 'Scacchi', lv: 5 }, { id: 'schiuma', name: 'Schiuma che cola', lv: 7 }, { id: 'fiamme', name: 'Fiamme', goal: 'strapieno' }];
+export const ROOFS = [
+  { id: 'botti', name: 'Botti e casse', lv: 1 }, { id: 'libero', name: 'Libero', lv: 1 }, { id: 'boccale', name: 'Boccale gigante', lv: 3 }, { id: 'ombrellone', name: 'Ombrellone', lv: 5 }, { id: 'specchi', name: 'Palla a specchi', lv: 9 }, { id: 'trofeo', name: 'Corona gigante', goal: 'cacciatore' }];
+export const HORNS = [
+  { id: 'classico', name: 'Classico', lv: 1 }, { id: 'trombetta', name: 'Trombetta', lv: 1 }, { id: 'nave', name: 'Sirena da nave', lv: 2 }, { id: 'mucca', name: 'Mucca', lv: 4 }, { id: 'polca', name: 'Polca', lv: 6 }, { id: 'rutto', name: 'Rutto', lv: 8 }, { id: 'yodel', name: 'Yodel', lv: 10 }];
+export const BEAR = { fur: FURS, suit: SUITS, hat: HATS, face: FACES, belly: BELLIES }, VAN = { paint: PAINTS, deco: DECOS, roof: ROOFS, horn: HORNS };
+export const PARTS = { ...BEAR, ...VAN };
 export const levelOf = (xp) => Math.floor(Math.sqrt(Math.max(0, xp) / 120)) + 1;
 export const xpFor = (lv) => (lv - 1) ** 2 * 120;
 export const find = (part, id) => PARTS[part].find((o) => o.id === id) || PARTS[part][0];

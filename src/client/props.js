@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { Parts, MAT } from './parts.js';
+import { Parts, MAT, dispose } from './parts.js';
 import { label, fit, neon } from './textures.js';
 
 const WOOD = '#7c4925', DARK = '#472917', PALE = '#b98a55', IRON = '#4a5059', BRASS = '#d8a03a', FOAM = '#fff4da', STEEL = '#c3cbd0', LEATHER = '#8a2b2b', GREEN = '#1f6b45', BROWNGLASS = '#6a3510';
@@ -125,30 +125,56 @@ export function itemModel(kind, color = '#fff') {
 }
 
 // ------------------------------------------------------------------- furgone
-export function makeTruck(paint = '#d23a22') {
-  const root = new THREE.Group(), p = new Parts(), R = paint, C = '#f6e3b4', K = '#15171c';
+/** Che cosa c'è sul tetto del cassone (y = 2.84). */
+const ROOF = {
+  libero() {},
+  botti: (p) => { cask(p, .36, .85, 0, 2.84, .4, '#a8652c'); cask(p, .36, .85, .85, 2.84, .2, '#8a5228'); crate(p, -.9, 2.84, .3, .8, .5, .6, '#1f6f9c'); },
+  boccale: (p) => { p.cyl(1, 1.05, .1, 0, 2.9, 0, WOOD); mug(p, 0, 2.95, 0, 5.4); },
+  ombrellone: (p) => { p.cyl(.4, .46, .14, 0, 2.92, 0, IRON, sh); p.cyl(.05, .05, 1.7, 0, 3.7, 0, '#e9dcc0', gl); for (let i = 0; i < 10; i++) p.lat([[1.7, 0], [1.72, .05], [.9, .42], [0, .66], [0, .6], [.88, .36]], 0, 4.05, 0, i % 2 ? '#fff3d6' : '#e2482d', gl, 3, i * .62832, .62832); p.sph(.08, 0, 4.76, 0, BRASS, sh, 14); p.cyl(.62, .62, .06, 0, 3.4, 0, WOOD, gl); mug(p, .3, 3.43, .1, 1.3); mug(p, -.28, 3.43, -.15, 1.3); },
+  specchi: (p) => { for (const s of [-1, 1]) p.cap(.05, 1.75, s * .95, 3.75, 0, STEEL, sh); p.cap(.05, 1.86, 0, 4.66, 0, STEEL, { ...sh, rz: HX }); p.cyl(.02, .02, .2, 0, 4.56, 0, IRON, sh, 8); p.sph(.68, 0, 3.8, 0, '#dfe8f2', { ...sh, paint: (x, y, z) => ((Math.atan2(z, x) * 5 + 40 | 0) + (y * 8 | 0)) % 2 ? '#7f93b0' : '#f2f7ff' }, 40); ['#ff4fa3', '#38d8ff', '#ffb52e', '#8d4bff'].forEach((c, i) => p.sph(.1, i % 2 ? 1.5 : -1.5, 2.95, i < 2 ? -1.9 : 1.9, c, gw, 14)); },
+  trofeo: (p) => { p.cyl(1.05, 1.15, .16, 0, 2.92, 0, '#7c1626', gl, 32); p.lat([[.9, 0], [.98, 0], [1.06, .62], [.98, .62]], 0, 3, 0, '#ffc93a', sh, 40); p.lat([[0, .06], [.86, .06], [.84, .5], [.5, .85], [0, .95]], 0, 3, 0, '#a3202e', {}, 32); for (let i = 0; i < 8; i++) { const a = i * .785, x = Math.sin(a) * 1.02, z = Math.cos(a) * 1.02; p.cyl(.012, .2, .6, x, 3.88, z, '#ffc93a', sh, 10); p.sph(.11, x, 4.22, z, ['#ff4672', '#38e0c8'][i % 2], gw, 14); } p.tor(1.03, .045, 0, 3.1, 0, '#ffe08a', { ...sh, rx: HX }); },
+};
+// Fiancate: disegni opachi su fondo trasparente, il colore del furgone fa da sfondo.
+const NAME = (g, w, y, size = 172, ink = '#f6e3b4') => { g.lineJoin = 'round'; g.strokeStyle = 'rgba(16,10,8,.85)'; g.lineWidth = 22; g.fillStyle = ink; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = `${size}px "Bowlby One", Impact, sans-serif`; g.strokeText('BEER BEAR', w / 2, y); g.fillText('BEER BEAR', w / 2, y); };
+const paw = (g, x, y, k, a) => { g.save(); g.translate(x, y); g.rotate(a); g.scale(k, k); g.beginPath(); g.ellipse(0, 12, 27, 22, 0, 0, 7); g.fill(); for (const [u, v] of [[-31, -14], [-12, -30], [12, -30], [31, -14]]) { g.beginPath(); g.ellipse(u, v, 10, 13, u * .012, 0, 7); g.fill(); } g.restore(); };
+const DECO = {
+  ditta: (g, w) => { g.fillStyle = '#f6e3b4'; g.font = '172px "Bowlby One", Impact, sans-serif'; fit(g, 'BEER BEAR', w / 2, 160, 1060, 172); g.fillStyle = '#ffc43a'; fit(g, 'Traslochi notturni', w / 2, 320, 800, 84, '"Barlow Condensed", sans-serif'); },
+  bolle: (g, w, h) => { for (let i = 0; i < 70; i++) { const x = (i * 193.7) % w, y = h - ((i * i * 7.3 + i * 31) % h), r = 8 + (i * 37 % 34) * (.35 + y / h * .65); g.globalAlpha = .9; g.fillStyle = i % 3 ? '#ffc43a' : '#fff3d6'; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); g.globalAlpha = .8; g.fillStyle = '#fffdf4'; g.beginPath(); g.arc(x - r * .3, y - r * .32, r * .24, 0, 7); g.fill(); } g.globalAlpha = 1; NAME(g, w, h / 2); },
+  zampe: (g, w, h) => { g.fillStyle = '#f6e3b4'; for (let i = 0; i < 9; i++) paw(g, 80 + i * 134, i % 2 ? 300 : 105, 1.5, HX + (i % 2 ? .12 : -.12)); },
+  corsa: (g, w, h) => { g.fillStyle = '#fff3d6'; for (const [y, t] of [[96, 34], [146, 14]]) { g.beginPath(); g.moveTo(0, y); g.lineTo(w * .36, y); g.lineTo(w * .56, y + 170); g.lineTo(w, y + 170); g.lineTo(w, y + 170 + t); g.lineTo(w * .55, y + 170 + t); g.lineTo(w * .35, y + t); g.lineTo(0, y + t); g.fill(); } for (const x of [w * .2, w * .82]) { const y = x < w / 2 ? 262 : 142; g.beginPath(); g.arc(x, y, 104, 0, 7); g.fill(); g.fillStyle = '#17181c'; g.font = '124px "Bowlby One", Impact, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('66', x, y + 6); g.fillStyle = '#fff3d6'; } },
+  scacchi: (g, w, h) => { const k = 51; for (const y0 of [0, h - k * 2]) for (let r = 0; r < 2; r++) for (let c = 0; c < w / k; c++) { g.fillStyle = (r + c) % 2 ? '#17181c' : '#fff3d6'; g.fillRect(c * k, y0 + r * k, k, k); } NAME(g, w, h / 2 + 4, 148); },
+  schiuma: (g, w, h) => { g.fillStyle = '#fff6df'; g.beginPath(); g.moveTo(0, 0); for (let i = 0; i <= 17; i++) { const x = i * 72, d = 96 + (i * 83 % 170); g.lineTo(x, 80); g.lineTo(x, d); g.arc(x + 25, d, 25, Math.PI, 0, true); g.lineTo(x + 50, 80); g.arc(x + 61, 82, 11, Math.PI, 0); } g.lineTo(w, 0); g.fill(); g.fillStyle = '#e9d8ae'; for (let i = 0; i < 26; i++) { g.beginPath(); g.arc((i * 211) % w, 14 + (i * 29 % 60), 5 + i % 7, 0, 7); g.fill(); } NAME(g, w, h * .72, 150, '#ffc43a'); },
+  fiamme: (g, w, h) => { [['#e2482d', 1, 0], ['#ff9a1c', .74, 18], ['#ffe27a', .46, 34]].forEach(([c, k, o]) => { g.fillStyle = c; g.strokeStyle = '#17110c'; g.lineWidth = k === 1 ? 12 : 0; g.beginPath(); g.moveTo(w, o); for (let i = 0; i < 5; i++) { const y = o + i * (h - 2 * o) / 5, s = (h - 2 * o) / 5, L = w * k * [.72, .95, .8, 1, .66][i]; g.bezierCurveTo(w - L * .4, y - s * .1, w - L * .6, y + s * .9, w - L, y + s * .45); g.bezierCurveTo(w - L * .6, y + s * 1.25, w - L * .42, y + s * .8, w - L * .3, y + s); } g.lineTo(w, h - o); g.closePath(); g.fill(); if (k === 1) g.stroke(); }); },
+};
+function truckBody(paint, metal, deco, roof) {
+  const root = new THREE.Group(), p = new Parts(), R = paint, C = '#f6e3b4', K = '#15171c', rl = metal ? { ...sh } : { ...gl };
   p.rbox(3.9, .16, 7.4, .04, 0, .3, 1.1, K); p.box(3.46, .06, 5, 0, .1, 0, '#6b4a2c'); for (let i = 0; i < 9; i++) p.box(3.4, .012, .04, 0, .136, -2.2 + i * .55, '#3a2616');
   for (const s of [-1, 1]) {
-    p.rbox(.13, 2.45, 5.2, .04, s * 1.83, 1.55, 0, R, gl); p.box(.02, .34, 5.1, s * 1.9, .72, 0, C, gl); p.box(.02, .06, 5.1, s * 1.905, .95, 0, '#e2a11c', gl);
+    p.rbox(.13, 2.45, 5.2, .04, s * 1.83, 1.55, 0, R, rl); p.box(.02, .34, 5.1, s * 1.9, .72, 0, C, gl); p.box(.02, .06, 5.1, s * 1.905, .95, 0, '#e2a11c', gl);
     for (let i = 0; i < 5; i++) { p.rbox(.05, .16, 4.9, .01, s * 1.745, .55 + i * .42, 0, '#a5723f'); } for (const z of [-1.4, .4]) p.box(.04, 2.2, .07, s * 1.71, 1.4, z, STEEL, sh);
     p.box(.03, .03, 5, s * 1.72, 2.62, 0, '#ffc86a', gw);
-    for (const z of [-1.75, 4]) { p.cyl(.54, .54, .36, s * 1.78, .54, z, '#101114', { rz: HX }, 32); p.cyl(.33, .33, .38, s * 1.79, .54, z, STEEL, { ...sh, rz: HX }, 24); p.cyl(.12, .14, .42, s * 1.79, .54, z, R, { ...gl, rz: HX }); for (let i = 0; i < 6; i++) p.cyl(.03, .03, .4, s * 1.79, .54 + Math.cos(i * 1.047) * .22, z + Math.sin(i * 1.047) * .22, K, { rz: HX }, 8); p.tor(.62, .07, s * 1.8, .56, z, K, { ry: HX }, Math.PI); }
+    for (const z of [-1.75, 4]) { p.cyl(.54, .54, .36, s * 1.78, .54, z, '#101114', { rz: HX }, 32); p.cyl(.33, .33, .38, s * 1.79, .54, z, STEEL, { ...sh, rz: HX }, 24); p.cyl(.12, .14, .42, s * 1.79, .54, z, R, { ...rl, rz: HX }); for (let i = 0; i < 6; i++) p.cyl(.03, .03, .4, s * 1.79, .54 + Math.cos(i * 1.047) * .22, z + Math.sin(i * 1.047) * .22, K, { rz: HX }, 8); p.tor(.62, .07, s * 1.8, .56, z, K, { ry: HX }, Math.PI); }
     p.rbox(.16, .34, .06, .02, s * 1.72, 1, -2.62, '#ff2a1c', gw); p.rbox(.16, .16, .06, .02, s * 1.72, 1.28, -2.62, '#ffa01c', gw);
     p.sph(.2, s * 1.15, 1.02, 4.98, '#fff0c0', { ...gw, sz: .3 }); p.tor(.21, .035, s * 1.15, 1.02, 5, STEEL, sh); p.rbox(.2, .09, .05, .02, s * 1.5, .72, 5.02, '#ffa01c', gw);
     p.rbox(.06, .34, .2, .02, s * 2.02, 1.95, 4.45, K, gl); p.cyl(.02, .02, .3, s * 1.88, 1.95, 4.45, K, { rz: HX }); p.rbox(.04, .06, .22, .01, s * 1.8, 1.35, 3.6, STEEL, sh); p.rbox(.02, .62, .95, .02, s * 1.735, 1.95, 3.75, '#7fb4c4', { m: 'glass' });
   }
-  p.rbox(3.8, .13, 5.2, .04, 0, 2.78, 0, R, gl); p.rbox(3.6, 2.5, .1, .02, 0, 1.45, 2.55, '#8a5a30'); p.rbox(3.76, .14, .1, .03, 0, 2.7, -2.58, C, gl);
-  p.rbox(3.5, 1.05, 2.2, .18, 0, .98, 3.85, R, gl); p.rbox(3.4, 1.15, 1.75, .28, 0, 1.95, 3.6, C, gl); p.rbox(2.9, .72, .05, .05, 0, 2, 4.47, '#8cc2d2', { ...gl, rx: -.05 }); p.rbox(1.5, .42, .06, .04, 0, 1.02, 4.95, K, gl); for (let i = 0; i < 5; i++) p.rbox(1.4, .03, .05, .01, 0, .87 + i * .075, 4.98, STEEL, sh); p.rbox(3.6, .2, .16, .05, 0, .55, 5, STEEL, sh);
+  p.rbox(3.8, .13, 5.2, .04, 0, 2.78, 0, R, rl); p.rbox(3.6, 2.5, .1, .02, 0, 1.45, 2.55, '#8a5a30'); p.rbox(3.76, .14, .1, .03, 0, 2.7, -2.58, C, gl);
+  p.rbox(3.5, 1.05, 2.2, .18, 0, .98, 3.85, R, rl); p.rbox(3.4, 1.15, 1.75, .28, 0, 1.95, 3.6, C, gl); p.rbox(2.9, .72, .05, .05, 0, 2, 4.47, '#8cc2d2', { ...gl, rx: -.05 }); p.rbox(1.5, .42, .06, .04, 0, 1.02, 4.95, K, gl); for (let i = 0; i < 5; i++) p.rbox(1.4, .03, .05, .01, 0, .87 + i * .075, 4.98, STEEL, sh); p.rbox(3.6, .2, .16, .05, 0, .55, 5, STEEL, sh);
   p.rbox(3.2, .06, 1.1, .02, 0, .06, -3.05, STEEL, { ...sh, rx: .1 }); for (let i = 0; i < 5; i++) p.box(3, .02, .04, 0, .1 + i * .01, -3.45 + i * .2, '#e2ad2b', { rx: .1 });
   p.cyl(.05, .05, .9, 1.55, 2.9, 2.75, STEEL, sh); p.cap(.05, .5, -.4, 2.68, 3.5, BRASS, { ...sh, rx: HX }); p.lat([[.04, 0], [.05, .1], [.13, .2]], -.4, 2.68, 3.78, BRASS, { ...sh, rx: HX });
-  cask(p, .36, .85, 0, 2.84, .4, '#a8652c'); cask(p, .36, .85, .85, 2.84, .2, '#8a5228'); crate(p, -.9, 2.84, .3, .8, .5, .6, '#1f6f9c');
+  ROOF[roof](p);
   root.add(p.group());
-  const side = label(1024, 420, (g, w, h) => { g.fillStyle = '#f6e3b4'; g.font = '172px "Bowlby One", Impact, sans-serif'; fit(g, 'BEER BEAR', w / 2, 168, 960, 172); g.fillStyle = '#ffc43a'; fit(g, 'Traslochi notturni', w / 2, 330, 800, 84, '700 "Barlow Condensed", sans-serif'.replace('700 ', '')); }, 'truckside');
-  for (const s of [-1, 1]) { const m = new THREE.Mesh(new THREE.PlaneGeometry(4.2, 1.7), new THREE.MeshStandardMaterial({ map: side, transparent: true, roughness: .4 })); m.position.set(s * 1.905, 1.85, 0); m.rotation.y = s * HX; root.add(m); }
+  for (const s of [-1, 1]) { const flip = deco === 'fiamme' && s > 0, side = label(1224, 408, (g, w, h) => { if (flip) { g.translate(w, 0); g.scale(-1, 1); } DECO[deco](g, w, h); }, 'fianco-' + deco + flip); const m = new THREE.Mesh(new THREE.PlaneGeometry(5.1, 1.7), new THREE.MeshStandardMaterial({ map: side, transparent: true, roughness: .4 })); m.position.set(s * 1.906, 1.84, 0); m.rotation.y = s * HX; root.add(m); }
+  return root;
+}
+/** Furgone: `dress` cambia colore, adesivi e tetto senza toccare lo schermo né i fari. */
+export function makeTruck() {
+  const root = new THREE.Group(); let body = null, worn = '';
+  const dress = (paint, deco, roof, metal = false) => { const k = [paint, deco, roof].join(); if (k === worn) return; worn = k; if (body) { body.removeFromParent(); dispose(body); } root.add(body = truckBody(paint, metal, deco, roof)); };
   // schermo della quota, in fondo al cassone
   const c = document.createElement('canvas'); c.width = 640; c.height = 260; const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; const scr = new THREE.Mesh(new THREE.PlaneGeometry(2.3, .93), new THREE.MeshBasicMaterial({ map: tex })); scr.material.color.setScalar(1.35); scr.position.set(0, 2.05, 2.48); scr.rotation.y = Math.PI; root.add(scr);
   let last = ''; const g = c.getContext('2d');
-  return { root, screen(l, lq, m, mq) {
+  return { root, dress, screen(l, lq, m, mq) {
     const k = [l, lq, m, mq].join(); if (k === last) return; last = k; g.fillStyle = '#07120d'; g.fillRect(0, 0, 640, 260);
     [['BIRRA', l, lq, ' l', '#ffb52e'], ['INCASSO', m, mq, ' €', '#7dffb0']].forEach(([t, a, b, u, col], i) => { const y = 14 + i * 122; g.fillStyle = col; g.font = '600 38px "Barlow Condensed", sans-serif'; g.textAlign = 'left'; g.textBaseline = 'top'; g.fillText(t, 24, y); g.textAlign = 'right'; g.font = '600 54px "Barlow Condensed", sans-serif'; g.fillText(a >= b ? 'FATTO' : `${a} / ${b}${u}`, 616, y - 8); g.globalAlpha = .22; g.fillRect(24, y + 58, 592, 30); g.globalAlpha = 1; g.fillRect(24, y + 58, 592 * Math.min(1, a / b), 30); });
     g.fillStyle = 'rgba(0,0,0,.28)'; for (let y = 0; y < 260; y += 4) g.fillRect(0, y, 640, 1.5); tex.needsUpdate = true;

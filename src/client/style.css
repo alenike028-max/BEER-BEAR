@@ -178,3 +178,7 @@ html[data-input=touch] #score { left: calc(1rem + env(safe-area-inset-left)); to
 html[data-input=touch] { #lesson { top: 3.9rem; width: min(25rem, 46vw); padding: .4rem .8rem .5rem; } #lesson h2 { font-size: 1.1rem; } #lesson p { font-size: 1.05rem; margin: .1rem 0 .35rem; line-height: 1.2; } }
 .hero.one { font-size: clamp(2.2rem, min(5vw, 9vh), 3.9rem); line-height: 1; white-space: nowrap; } .hero.one br { display: none; }
 html[data-input=touch] { #skills:has(#t-H.ready) [data-key=KeyV] { display: none; } #hud:has(#lesson:not([hidden])) #place { display: none; } #hud:has(#lesson:not([hidden])) #toast { bottom: calc(4.4rem + env(safe-area-inset-bottom)); font-size: 1rem; padding: .25rem .8rem; } }
+
+/* telefono dritto: nel guardaroba il pannello lascia vedere quello che si sta vestendo */
+@media (max-width: 860px) and (orientation: portrait) { #ui[data-view=guardaroba] #panel { align-self: end; max-height: 44vh; } #ui[data-view=guardaroba] #panel h2, #ui[data-view=guardaroba] #dock { display: none; } }
+.plate.short { width: auto; }

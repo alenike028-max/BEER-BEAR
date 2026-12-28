@@ -1,4 +1,14 @@
 /** Tutti i suoni sono sintetizzati: nessun file audio. */
+/** Clacson del furgone: ogni voce è un piccolo motivo originale. */
+const HORN = {
+  classico: (s, b) => { for (const f of [233, 294, 349]) s.tone(b, 'sawtooth', f, f, .7, .22); },
+  trombetta: (s, b) => { for (const d of [0, .24]) { s.tone(b, 'square', 420, 610, .07, .3, d); s.tone(b, 'square', 610, 380, .13, .3, d + .07); } },
+  nave: (s, b) => { for (const f of [73, 98, 147]) s.tone(b, 'sawtooth', f * 1.02, f, 1.7, .35); s.hiss(b, 260, 1.6, .5, 0, .7, 'lowpass'); },
+  mucca: (s, b) => { s.tone(b, 'sawtooth', 130, 185, .35, .5); s.tone(b, 'sawtooth', 185, 118, .95, .5, .33); s.tone(b, 'triangle', 262, 236, .9, .3, .33); },
+  polca: (s, b) => [[262, 0], [392, .14], [330, .28], [392, .42], [523, .56], [494, .7], [523, .84]].forEach(([f, d], i) => { s.tone(b, 'square', f, f, .12, .2, d); if (i % 2 === 0) s.tone(b, 'triangle', f / 4, f / 4, .13, .8, d); }),
+  rutto: (s, b) => { s.burp(b, 0); s.burp(b, .5); s.burp(b, .85); },
+  yodel: (s, b) => [[330, 0, .2], [523, .2, .16], [392, .36, .2], [659, .56, .16], [523, .72, .5]].forEach(([f, d, l]) => { s.tone(b, 'triangle', f * .97, f, l, .6, d); s.tone(b, 'sawtooth', f * .97, f, l, .12, d); }),
+};
 export class Sound {
   constructor() { this.ctx = null; this.ear = { x: 0, z: 0, yaw: 0 }; this.muted = false; }
   start() {
@@ -32,7 +42,7 @@ export class Sound {
       hurt: () => { this.tone(b, 'sawtooth', 320, 110, .35, .5); this.hiss(b, 500, .2, .7); }, death: () => { this.tone(b, 'sawtooth', 260, 50, 1.1, .5); [392, 370, 349, 311].forEach((f, i) => this.tone(b, 'triangle', f, f * .97, .34, .35, .3 + i * .3)); },
       luce: () => [660, 990, 1320].forEach((f, i) => this.tone(b, 'sine', f, f * 1.5, .5, .25, i * .06)), spingi: () => { this.hiss(b, 420, .6, 1, 0, .5); this.tone(b, 'sine', 260, 40, .5, .9); },
       boo: () => { this.tone(b, 'sine', 300, 180, .8, .5); this.tone(b, 'sine', 304, 176, .8, .5); }, steal: () => { for (let i = 0; i < 4; i++) this.tone(b, 'square', 700 + (i % 2) * 260, 640, .07, .15, i * .08); },
-      horn: () => { for (const f of [233, 294, 349]) this.tone(b, 'sawtooth', f, f, .7, .22); }, revive: () => [392, 523, 659, 784].forEach((f, i) => this.tone(b, 'triangle', f, f, .3, .4, i * .1)),
+      horn: () => (HORN[o.k] || HORN.classico)(this, b), revive: () => [392, 523, 659, 784].forEach((f, i) => this.tone(b, 'triangle', f, f, .3, .4, i * .1)),
       scrape: () => this.hiss(b, 700 + r() * 300, .16, .35, 0, 4), heart: () => { this.tone(b, 'sine', 62, 40, .14, 1); this.tone(b, 'sine', 55, 36, .16, .8, .2); }, creak: () => this.tone(b, 'sawtooth', 160 + r() * 90, 110, .7, .12), tick: () => this.tone(b, 'square', 900, 900, .04, .2),
       nota: () => { this.tone(b, 'square', o.f, o.f, .2, .22); this.tone(b, 'triangle', o.f * 1.5, o.f * 1.5, .18, .2); }, basso: () => this.tone(b, 'triangle', o.f, o.f * .98, .3, .9), scroscio: () => this.hiss(b, 900 + r() * 500, .22, .5, 0, .6),
       boom: () => { this.hiss(b, 700, .9, 1, 0, .4); this.tone(b, 'sine', 170, 30, .7, 1); this.hiss(b, 5200, 1.3, .35, .1, .7); for (let i = 0; i < 6; i++) this.tone(b, 'sine', 1700 + r() * 2600, 1300, .2, .15, .05 + r() * .3); },
