@@ -11,8 +11,8 @@ export class XRay {
     for (const [o, e] of this.on) if (now.get(o) !== e.c) { e.l.forEach(m => m.removeFromParent()); this.on.delete(o); }
     for (const [o, c] of now) {
       if (this.on.has(o)) continue; const src = [], l = [];
-      o.traverse(m => { if (m.isMesh && !m.userData.x && m.material !== MATC.glass && !m.material.transparent) src.push(m); });
-      for (const s of src) { const m = new THREE.Mesh(s.geometry, mat(c)); m.userData.x = true; m.renderOrder = 8; m.frustumCulled = s.frustumCulled; m.raycast = () => {}; s.add(m); l.push(m); }
+      o.traverse(m => { if (m.isMesh && !m.userData.ray && (m.isSkinnedMesh ? m.castShadow : !m.userData.x) && m.material !== MATC.glass && !m.material.transparent) src.push(m); }); // dei corpi si prende chi fa ombra: il pelo ha già la sua sagoma
+      for (const s of src) { const m = s.isSkinnedMesh ? new THREE.SkinnedMesh(s.geometry, mat(c)) : new THREE.Mesh(s.geometry, mat(c)); if (s.isSkinnedMesh) m.bind(s.skeleton, s.bindMatrix); m.userData.x = m.userData.ray = true; m.renderOrder = 8; m.frustumCulled = s.frustumCulled; m.raycast = () => {}; s.add(m); l.push(m); }
       this.on.set(o, { c, l });
     }
   }
