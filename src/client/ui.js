@@ -19,6 +19,9 @@ export const foeHtml = (k, img, tag = 'h3') => { const [n, a, b] = FOES[k]; retu
 const ACC = SOLO ? [] : [['classifica', 'Classifica']], TABS = [['gioca', 'Gioca'], ['guardaroba', 'Guardaroba'], ...ACC, ['guida', 'Come si gioca'], ['opzioni', 'Opzioni']];
 const PART = { fur: 'Pelo', suit: 'Salopette', hat: 'Cappello', face: 'Muso', belly: 'Pancia' };
 
+const HEAD = '<circle cx="6" cy="7" r="4"/><circle cx="20" cy="7" r="4"/><circle cx="13" cy="14" r="10"/><ellipse class="mz" cx="13" cy="18" rx="4.6" ry="3.6"/>';
+const heads = (n) => `<svg class="ic" viewBox="0 0 48 40" aria-hidden="true">${(n === 1 ? [[7.5, 2, 1.3]] : [[0, 3, .85], [26, 3, .85], [9.5, 9, 1.12]]).map(([x, y, k]) => `<g transform="translate(${x} ${y}) scale(${k})">${HEAD}</g>`).join('')}</svg>`;
+const KEY = '<svg class="ic" viewBox="0 0 48 40" aria-hidden="true"><path d="M5 9h38v7a4.5 4.5 0 0 0 0 9v7H5v-7a4.5 4.5 0 0 0 0-9z"/><path class="mz" d="M15 17h18v2.6H15zM15 22.5h12v2.6H15z"/></svg>'; // un biglietto
 /** Menu: disegna le schermate e chiama `h` per le azioni. */
 export class UI {
   constructor(h) {
@@ -34,6 +37,10 @@ export class UI {
     if (a === 'part') { this.part = v; return this.draw(); }
     if (a === 'wear') { me.setLook({ ...me.look, [this.part]: v }); h.dress(); return this.draw(); }
     if (a === 'form') { this.form = v; this.err = ''; return this.draw(); }
+    if (a === 'rooms') return this.loadRooms();
+    if (a === 'auth') { this.form = v; return this.go('account'); }
+    if (a === 'peek') { const i = $('pw'), on = i.type === 'password'; i.type = on ? 'text' : 'password'; b.textContent = on ? 'Nascondi' : 'Mostra'; b.setAttribute('aria-pressed', on); return i.focus(); }
+    if (a === 'keepcode') { try { await navigator.clipboard.writeText(this.recovery); b.textContent = 'Copiato'; } catch { b.textContent = 'Selezionalo e copialo a mano'; } return; }
     if (a === 'logout') { try { await api('logout', {}); me.user = null; this.form = 'login'; h.dress(); } catch (e) { this.err = e.message; } return this.draw(); }
     if (a === 'copy') { const u = `${location.origin}${location.pathname}?squadra=${v}`; try { await navigator.clipboard.writeText(u); b.textContent = 'Copiato'; } catch { this.err = u; this.draw(); } return; }
     if (a === 'enter') { this.busy = true; this.err = ''; this.draw(); await h.enter(v, b.dataset.code); this.busy = false; return this.draw(); }
@@ -41,9 +48,9 @@ export class UI {
   }
   async submit(id, f) {
     if (id === 'join') { const c = String(f.get('code')).trim().toUpperCase(); if (c.length !== 4) { this.err = 'Il codice ha 4 lettere.'; return this.draw(); } this.busy = true; this.err = ''; this.draw(); await this.h.enter('join', c); this.busy = false; return this.draw(); }
-    const o = Object.fromEntries(f); this.keep = o.name; if (o.password2 !== undefined && o.password !== o.password2) { this.err = 'Le due password non coincidono.'; return this.draw(); }
+    const o = Object.fromEntries(f); this.keep = o.name;
     if (id === 'delete' && !this.sure) { this.sure = true; this.err = 'Premi di nuovo per cancellare davvero account e progressi. Non si torna indietro.'; return this.draw(o.password); }
-    this.busy = true; this.err = ''; this.draw(); try { const r = await api(id, { ...o, password2: undefined, look: id === 'signup' ? me.look : undefined }); me.user = id === 'delete' ? null : r.user; this.recovery = r.recovery || null; this.h.dress(); } catch (e) { this.err = e.message; } this.busy = this.sure = false; this.draw();
+    this.busy = true; this.err = ''; this.draw(); try { const r = await api(id, { ...o, look: id === 'signup' ? me.look : undefined }); me.user = id === 'delete' ? null : r.user; this.recovery = r.recovery || null; this.h.dress(); if (id === 'login') { this.busy = false; return this.go('gioca'); } } catch (e) { this.err = e.message; } this.busy = this.sure = false; this.draw(o.password);
   }
   async loadTop() { try { this.top = (await api('top')).top; } catch (e) { this.err = e.message; } this.draw(); }
   async loadRooms() { if (me.cfg.mode !== 'p2p' || this.h.state()) return; try { this.rooms = (await api('rooms')).rooms; } catch { this.rooms = []; } if (this.view === 'gioca') this.draw(); }
@@ -53,23 +60,27 @@ export class UI {
     $('ui').hidden = s?.phase === 'playing'; if ($('ui').hidden) return;
     const lobby = !!s, v = this.view, xp0 = xpFor(me.level), xp1 = xpFor(me.level + 1);
     $('top').innerHTML = `<button class="mark" ${v === 'gioca' && !lobby ? 'hidden' : ''} data-do="go" data-v="gioca" aria-label="Beer Bear, torna a Gioca">Beer<br>Bear</button><nav>${(lobby ? TABS.filter(t => t[0] !== 'classifica') : TABS).map(([k, n]) => `<button data-do="go" data-v="${k}" aria-selected="${v === k}">${lobby && k === 'gioca' ? 'Squadra' : n}</button>`).join('')}</nav>
-      <div id="who"><span class="lv" title="Livello ${me.level}">${me.level}</span>${me.user ? `<button data-do="go" data-v="account">${esc(me.user.name)}</button>` : me.cfg.accounts && !lobby ? '<button data-do="go" data-v="account">Accedi</button>' : `<span>${esc(me.name)}</span>`}</div>`;
+      <div id="who"><span class="lv" title="Livello ${me.level}" aria-label="Livello ${me.level}">${me.level}</span>${me.user ? `<button data-do="go" data-v="account">${esc(me.user.name)}</button>` : me.cfg.accounts && !lobby ? '<button data-do="auth" data-v="login">Accedi</button><button class="new" data-do="auth" data-v="signup">Crea account</button>' : `<span>${esc(me.name)}</span>`}</div>`;
     el.innerHTML = v === 'gioca' && s ? this[s.phase === 'lobby' ? 'lobby' : 'after'](s) : (this[v] || this.gioca).call(this, { s, xp0, xp1 }); this.wrap(el, v, s);
-    $('dock').innerHTML = s && v === 'gioca' ? EMOTES.map(e => `<button data-do="emote" data-v="${e.id}">${e.name}</button>`).join('') : '';
-    if (keepPw) { const i = el.querySelector('#delete [name=password]'); if (i) i.value = keepPw; } if (fid && fid !== 'panel') { const n = $(fid); if (n && val !== null) n.value = val; n?.focus({ preventScroll: true }); } el.scrollTop = top;
+    $('dock').innerHTML = s && v === 'gioca' ? EMOTES.map(e => `<button data-do="emote" data-v="${e.id}">${e.name}</button>`).join('') : !s && (v === 'gioca' || v === 'guardaroba') ? this.plate({ xp0, xp1 }) : '';
+    if (keepPw) { const i = el.querySelector('[name=password]'); if (i) i.value = keepPw; } if (fid && fid !== 'panel') { const n = $(fid); if (n && val !== null) n.value = val; n?.focus({ preventScroll: true }); } el.scrollTop = top;
   }
   wrap(el, v, s) { if (v === 'gioca' && !s) return; el.innerHTML = `<div class="sign">${el.innerHTML}</div>`; }
 
   gioca() {
-    const c = me.cfg, on = c.mode !== 'off', dis = this.busy ? 'disabled' : '';
-    return `<h1 class="hero">Beer<br>Bear</h1><p class="lead">Orsi ciccioni, bar infestati, birra da portare via prima che faccia giorno.</p><div class="stack">
-      ${me.user ? '' : `<div><label for="nm">Nome dell'orso</label><input type="text" id="nm" maxlength="14" autocomplete="off" placeholder="Orso" value="${esc(me.guest.name)}"></div>`}
-      <button class="pour" data-do="enter" data-v="solo" ${dis}>Gioca da solo</button>
-      ${on ? `<button data-do="enter" data-v="create" ${dis}>${this.busy ? 'Collegamento in corso' : 'Crea una squadra'}</button>
-      <form id="join" class="row"><input type="text" id="code" name="code" maxlength="4" autocomplete="off" placeholder="Codice squadra" aria-label="Codice squadra" value="${esc(this.h.invite || '')}"><button class="fix" ${dis}>Entra</button></form>` : SOLO ? '' : '<p class="soft">Il gioco in squadra si attiva quando il sito è collegato al database.</p>'}
-      <p class="err" role="alert">${esc(this.err)}</p>
-      ${this.rooms?.length ? `<div class="sign"><h3>Squadre aperte</h3><ul class="list">${this.rooms.map(r => `<li><span>${esc(r.host)}, notte ${r.night}</span><span class="soft">${r.players} su 4</span><button data-do="enter" data-v="join" data-code="${esc(r.code)}" ${dis}>Entra</button></li>`).join('')}</ul></div>` : ''}
-      ${matchMedia('(pointer: coarse)').matches ? '<p class="soft">Per giocare servono mouse e tastiera. Da qui puoi vestire il tuo orso.</p>' : ''}</div>`;
+    const on = me.cfg.mode !== 'off', dis = this.busy ? 'disabled' : '', pick = (v, cls, ic, t, d) => `<button class="pick ${cls}" data-do="enter" data-v="${v}" ${dis}>${heads(ic)}<span><b>${t}</b><small>${d}</small></span></button>`;
+    return `<h1 class="hero">Beer<br>Bear</h1><div class="play">
+      ${pick('solo', 'pour', 1, 'Gioca da solo', 'Si parte subito')}
+      ${on ? `${pick('create', '', 3, 'Crea una squadra', 'Fino a 4 orsi, con un codice da mandare')}
+      <form id="join" class="pick">${KEY}<span><label for="code"><b>Entra con un codice</b></label><span class="row"><input type="text" id="code" name="code" maxlength="4" autocomplete="off" spellcheck="false" placeholder="4 lettere" value="${esc(this.h.invite || '')}"><button class="fix" ${dis}>Entra</button></span></span></form>` : SOLO ? '' : '<p class="soft">Il gioco in squadra per ora non è disponibile.</p>'}
+      <p class="${this.busy ? 'soft' : 'err'}" role="status">${this.busy ? 'Collegamento in corso' : esc(this.err)}</p></div>
+      ${on ? `<div class="open"><h3>Squadre aperte</h3>${this.rooms?.length ? `<ul class="list">${this.rooms.map(r => `<li><span>${esc(r.host)}, notte ${r.night}</span><span class="soft">${r.players} su 4</span><button data-do="enter" data-v="join" data-code="${esc(r.code)}" ${dis}>Entra</button></li>`).join('')}</ul>` : '<p class="soft">Nessuna in questo momento.</p>'}<button class="link" data-do="rooms">Aggiorna</button></div>` : ''}
+      ${matchMedia('(pointer: coarse)').matches ? '<p class="soft">Per giocare servono mouse e tastiera. Da qui puoi vestire il tuo orso.</p>' : ''}`;
+  }
+  /** Targhetta sotto l'orso: nome e guardaroba stanno accanto a chi riguardano. */
+  plate({ xp0, xp1 }) {
+    const g = this.view === 'gioca' ? '<button class="fix" data-do="go" data-v="guardaroba">Cambia look</button>' : '<button class="fix" data-do="go" data-v="gioca">Fatto</button>';
+    return `<div class="plate">${me.user ? `<div class="grow"><b class="nm">${esc(me.user.name)}</b><div class="bar xp" role="img" aria-label="${me.xp - xp0} punti su ${xp1 - xp0} per il livello ${me.level + 1}"><i style="width:${(me.xp - xp0) / (xp1 - xp0) * 100}%"></i></div></div>` : `<div class="grow"><label for="nm">Come si chiama il tuo orso?</label><input type="text" id="nm" maxlength="14" autocomplete="off" spellcheck="false" placeholder="Orso" value="${esc(me.guest.name)}"></div>`}${g}</div>`;
   }
   guardaroba() {
     const l = me.look, P = this.part, col = P === 'fur' || P === 'suit';
@@ -82,13 +93,15 @@ export class UI {
   classifica() { return `<h2>Classifica</h2><p class="err">${esc(this.err)}</p>${!me.cfg.accounts ? '<p>La classifica si attiva con gli account.</p>' : !this.top ? '<p>Carico i punteggi.</p>' : this.top.length ? `<ol class="list">${this.top.map(t => `<li><span class="lv">${t.level}</span><span>${esc(t.name)}</span><span>notte ${t.best}, ${t.litres} l</span></li>`).join('')}</ol>` : '<p>Nessuno ha ancora superato una notte. Il primo posto è libero.</p>'}`; }
   account({ xp0, xp1 }) {
     const e = `<p class="err" role="alert">${esc(this.err)}</p>`, dis = this.busy ? 'disabled' : '', u = me.user;
-    if (this.recovery) return `<h2>Codice di recupero</h2><p>Conservalo: è l'unico modo per rientrare se dimentichi la password.</p><p class="code" style="font-size:1.5rem;letter-spacing:.04em">${esc(this.recovery)}</p><button class="pour" data-do="go" data-v="guardaroba">L'ho salvato</button>`;
+    if (this.recovery) return `<h2>Codice di recupero</h2><p>Conservalo: è l'unico modo per rientrare se dimentichi la password.</p><p class="code" style="font-size:1.5rem;letter-spacing:.04em">${esc(this.recovery)}</p><button data-do="keepcode">Copia il codice</button><button class="pour" data-do="go" data-v="gioca">L'ho salvato, si gioca</button>`;
     if (u) return `<h2>${esc(u.name)}</h2><div><p>Livello ${u.level}, ${u.xp - xp0} di ${xp1 - xp0} punti per il prossimo</p><div class="bar xp"><i style="width:${(u.xp - xp0) / (xp1 - xp0) * 100}%"></i></div></div><div class="stats"><p><b>${u.nights}</b>notti superate</p><p><b>${u.best}</b>notte più alta</p><p><b>${u.litres}</b>litri caricati</p><p><b>${u.money} €</b>incassati</p></div><button data-do="logout">Esci dall'account</button><hr><form id="delete" class="stack"><div><label for="dpw">Per cancellare l'account scrivi la password</label><input type="password" id="dpw" name="password" autocomplete="current-password" required></div>${e}<button ${dis}>Cancella account</button></form>`;
     if (!me.cfg.accounts) return '<h2>Account</h2><p>Gli account si attivano quando il sito è collegato al database.</p>';
-    const f = this.form, nm = `<div><label for="un">Nome utente</label><input type="text" id="un" name="name" maxlength="14" autocomplete="username" required value="${esc(this.keep || '')}"></div>`, pw = (l, ac) => `<div><label for="pw">${l}</label><input type="password" id="pw" name="password" minlength="8" autocomplete="${ac}" required></div>`;
-    if (f === 'signup') return `<h2>Crea il tuo account</h2><p class="soft">Bastano un nome e una password. Livello, orso e record ti seguono su ogni computer.</p><form id="signup" class="stack">${nm}${pw('Password, almeno 8 caratteri', 'new-password')}<div><label for="pw2">Ripeti la password</label><input type="password" id="pw2" name="password2" autocomplete="new-password" required></div>${e}<button class="pour" ${dis}>Crea account</button></form><button class="link" data-do="form" data-v="login">Ho già un account</button>`;
-    if (f === 'recover') return `<h2>Password dimenticata</h2><form id="recover" class="stack">${nm}<div><label for="rc">Codice di recupero</label><input type="text" id="rc" name="recovery" autocomplete="off" required></div>${pw('Nuova password', 'new-password')}${e}<button class="pour" ${dis}>Cambia password</button></form><button class="link" data-do="form" data-v="login">Torna all'accesso</button>`;
-    return `<h2>Accedi</h2><form id="login" class="stack">${nm}${pw('Password', 'current-password')}${e}<button class="pour" ${dis}>Accedi</button></form><div class="row"><button class="link" data-do="form" data-v="signup">Crea un account</button><button class="link" data-do="form" data-v="recover">Password dimenticata</button></div>`;
+    const f = this.form, nm = `<div><label for="un">${f === 'signup' ? "Nome dell'orso" : 'Nome'}</label><input type="text" id="un" name="name" maxlength="14" autocomplete="username" spellcheck="false" required value="${esc(this.keep ?? (f === 'signup' ? me.guest.name : ''))}">${f === 'signup' ? '<small class="soft">Da 3 a 14 lettere o numeri, senza spazi.</small>' : ''}</div>`;
+    const pw = (l, ac, hint = '') => `<div><label for="pw">${l}</label><div class="row"><input type="password" id="pw" name="password" minlength="8" autocomplete="${ac}" required><button type="button" class="fix" data-do="peek" aria-pressed="false">Mostra</button></div>${hint}</div>`;
+    const tabs = `<div class="seg">${[['login', 'Accedi'], ['signup', 'Crea account']].map(([k, n]) => `<button data-do="form" data-v="${k}" aria-selected="${f === k}">${n}</button>`).join('')}</div>`, go = (l) => `<button class="pour" ${dis}>${this.busy ? 'Un momento' : l}</button>`;
+    if (f === 'signup') return `${tabs}<h2>Dai un nome al tuo orso</h2><p>Con l'account ritrovi orso, livello e record su ogni computer, ed entri in classifica.</p><form id="signup" class="stack">${nm}${pw('Password', 'new-password', '<small class="soft">Almeno 8 caratteri. Non serve l\'email.</small>')}${e}${go('Crea account')}</form>`;
+    if (f === 'recover') return `<h2>Password dimenticata</h2><p>Serve il codice di recupero che hai salvato quando hai creato l'account.</p><form id="recover" class="stack">${nm}<div><label for="rc">Codice di recupero</label><input type="text" id="rc" name="recovery" autocomplete="off" spellcheck="false" required></div>${pw('Nuova password', 'new-password')}${e}${go('Cambia password')}</form><button class="link" data-do="form" data-v="login">Torna all'accesso</button>`;
+    return `${tabs}<h2>Bentornato al furgone</h2><form id="login" class="stack">${nm}${pw('Password', 'current-password')}${e}${go('Accedi')}</form><button class="link" data-do="form" data-v="recover">Password dimenticata</button>`;
   }
   job(s) { const q = s.lv.quota, m = K.MODS[s.lv.mod]; return `<div><h3>Notte ${s.night}: ${esc(s.lv.name)}</h3><p>${q.litres} litri di birra e ${q.money} € di roba, in ${K.NIGHT_TIME / 60} minuti.</p>${m.name ? `<p class="do" style="color:var(--beer)">${m.name}: ${m.desc}</p>` : ''}</div>`; }
   crew(s) { return s.solo ? '' : `<ul class="list">${s.players.map(p => `<li><i class="dot" style="background:${K.COLORS[p.color]}"></i><span>${esc(p.name)}${p.id === s.me ? ' (tu)' : ''}</span><span class="soft">${p.id === s.host ? 'capo' : p.ready ? 'pronto' : 'si prepara'}</span></li>`).join('')}${s.players.length < 4 ? '<li class="soft">Posto libero</li>' : ''}</ul>`; }

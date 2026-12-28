@@ -87,3 +87,26 @@ kbd { font: inherit; background: var(--foam); color: #1b1a14; border-radius: 6px
 #evt { margin: .35rem auto 0; width: max-content; max-width: 80vw; padding: .1rem .8rem; border-radius: 8px; background: var(--red); color: var(--foam); font-size: 1.2rem; text-shadow: none; }
 #hud:has(#evt:not([hidden])) #toast { top: 9rem; }
 #mic.on { border-color: #7dffb0; } #mic.on b { color: #7dffb0; }
+
+/* Home: tre modi di giocare, uno sotto l'altro */
+#ui { grid-template-columns: minmax(0, 25rem) 1fr; }
+.hero { font-size: clamp(2.6rem, min(6.4vw, 12.5vh), 5.6rem); margin-bottom: clamp(.7rem, 2.4vh, 1.3rem); }
+.play { display: grid; gap: .6rem; }
+.pick { display: grid; grid-template-columns: 3.4rem 1fr; gap: .9rem; align-items: center; width: 100%; text-align: left; padding: .7rem 1rem; border: 2px solid var(--foam); border-radius: 12px; background: var(--bottle); font: inherit; color: var(--foam); }
+.pick b { display: block; font: 400 1.15rem/1.15 'Bowlby One', Impact, sans-serif; } .pick small { display: block; font-size: 1rem; line-height: 1.2; color: var(--mute); }
+.pick label { margin: 0 0 .35rem; color: inherit; } .pick .row { display: flex; } .pick input { text-transform: uppercase; letter-spacing: .1em; } .pick input::placeholder { text-transform: none; letter-spacing: 0; }
+.pick.pour { padding: 1rem; border-width: 3px; background: var(--malt); color: #2a1204; } .pick.pour b { font-size: 1.5rem; } .pick.pour small { color: #4a2408; }
+.ic { width: 3.4rem; fill: var(--beer); } .ic .mz { fill: var(--deep); } .ic g + g { stroke: var(--bottle); stroke-width: 1.6; } .ic g .mz { stroke: none; } .pour .ic { fill: #2a1204; } .pour .ic .mz { fill: #ffd27a; }
+.open { margin-top: 1rem; display: grid; grid-template-columns: 1fr auto; gap: .1rem 1rem; align-items: baseline; text-shadow: 0 1px 4px #000; } .open > .list, .open > p { grid-column: 1 / -1; grid-row: 2; } .open .link { grid-area: 1 / 2; }
+/* Targhetta dell'orso */
+.plate { display: flex; align-items: flex-end; gap: .7rem; width: min(27rem, 88vw); padding: .8rem 1rem .9rem; background: var(--bottle); border: 3px solid var(--foam); border-radius: 14px; } .plate .grow { flex: 1; min-width: 0; } .plate .fix { flex: none; }
+.plate input, .plate .fix { height: 2.9rem; } .plate .nm { display: block; font: 400 1.4rem/1.1 'Bowlby One', Impact, sans-serif; margin-bottom: .45rem; overflow: hidden; text-overflow: ellipsis; }
+/* Account */
+.seg { display: grid; grid-template-columns: 1fr 1fr; gap: .3rem; padding: .3rem; border-radius: 12px; background: var(--deep); } .seg button { border-color: transparent; } .seg button[aria-selected=true] { color: #2a1204; } .seg button::before { background: var(--beer); } .seg button:hover:not([aria-selected=true])::before { transform: translateY(88%); }
+small.soft { display: block; margin-top: .25rem; font-size: 1rem; }
+#who .new { background: var(--beer); border-color: var(--foam); color: #2a1204; } #who .new::before { background: #ffd27a; } #who button { white-space: nowrap; }
+@media (max-width: 860px) {
+  #ui { grid-template: auto minmax(0, 1fr) auto / minmax(0, 1fr); } #panel { grid-row: 2; max-height: 100%; } #dock { grid-area: 3 / 1; justify-self: stretch; } .plate { width: 100%; }
+  nav { overflow-x: auto; scrollbar-width: none; } nav button { flex: none; white-space: nowrap; } .mark { font-size: 1.35rem; } .hero { font-size: 2.6rem; }
+  .pick { padding: .55rem .8rem; } .pick.pour { padding: .75rem .8rem; } .pick.pour b { font-size: 1.3rem; } .pick b { font-size: 1.05rem; } .ic, .pick { --i: 2.8rem; } .pick { grid-template-columns: 2.8rem 1fr; } .ic { width: 2.8rem; }
+}
