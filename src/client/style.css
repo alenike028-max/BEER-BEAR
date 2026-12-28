@@ -169,3 +169,12 @@ html[data-input=touch] #score { left: calc(1rem + env(safe-area-inset-left)); to
 @media (max-width: 1100px) { #top { gap: .8rem; } nav { gap: 0; overflow-x: auto; scrollbar-width: none; } nav button { font-size: 1.05rem; padding: .4em .55em; flex: none; } #who { flex: none; } }
 @media (min-width: 861px) { #invite { left: auto; right: 2rem; top: 5.6rem; translate: none; animation-name: drop; } }
 @media (max-width: 600px) { nav { flex-wrap: wrap; overflow: visible; } #top::before { height: 11.5rem; } }
+
+/* Prima notte guidata: la lezione del momento, sempre nello stesso posto */
+#lesson { position: absolute; left: 50%; top: 6.6rem; translate: -50%; width: min(33rem, 46vw); padding: .75rem 1.2rem .8rem; text-align: center; text-shadow: none; background: var(--bottle); border: 3px solid var(--foam); border-radius: 14px; } #lesson.in { animation: calo .3s ease-out; }
+#lesson h2 { font-size: 1.35rem; color: var(--beer); } #lesson p { margin: .3rem 0 .6rem; font-size: 1.25rem; line-height: 1.35; } #lesson kbd { margin: 0 .1em; }
+.pegs { display: flex; gap: 4px; } .pegs i { flex: 1; height: 7px; border-radius: 4px; background: var(--deep); } .pegs .ok { background: var(--beer); } .pegs .now { background: var(--foam); }
+#hud:has(#lesson:not([hidden])) #toast { top: auto; bottom: 7.5rem; }
+html[data-input=touch] { #lesson { top: 3.9rem; width: min(25rem, 46vw); padding: .4rem .8rem .5rem; } #lesson h2 { font-size: 1.1rem; } #lesson p { font-size: 1.05rem; margin: .1rem 0 .35rem; line-height: 1.2; } }
+.hero.one { font-size: clamp(2.2rem, min(5vw, 9vh), 3.9rem); line-height: 1; white-space: nowrap; } .hero.one br { display: none; }
+html[data-input=touch] { #skills:has(#t-H.ready) [data-key=KeyV] { display: none; } #hud:has(#lesson:not([hidden])) #place { display: none; } #hud:has(#lesson:not([hidden])) #toast { bottom: calc(4.4rem + env(safe-area-inset-bottom)); font-size: 1rem; padding: .25rem .8rem; } }

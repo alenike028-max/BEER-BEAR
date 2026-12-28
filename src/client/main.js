@@ -22,6 +22,7 @@ import { UI, esc, foeHtml, keysHtml, FOES } from './ui.js';
 import { Input } from './input.js';
 import { RingFx, Vote, roleHtml } from './versus.js';
 import { Social } from './social.js';
+import { Lesson } from './lesson.js';
 import { me as acc, store } from './account.js';
 import { daily } from '../shared/daily.js';
 import { connectLocal, connectServer, hostPeer, joinPeer } from './net.js';
@@ -64,8 +65,8 @@ const keys = new Set(); let locked = false, free = false, paused = false;
 const mine = () => snap?.p.find(p => p.id === myId), playing = () => meta?.phase === 'playing', act = (m) => conn?.send(m);
 const voice = new Voice((w) => { if (playing()) act({ t: 'spell', id: w }); }, (tr) => chat.setTrack(tr)), chat = new Chat(snd, act); chat.on = store.get('voci') !== '0';
 
-function setLevel(seed, night, crew, how) {
-  built?.dispose(); lv = generateLevel(seed, night, crew, how); built = buildLevel(lv); scene.add(built.root); map.reset(lv); map.edge = built.edge; built.truck.screen(0, lv.quota.litres, 0, lv.quota.money);
+function setLevel(seed, night, crew, how, quota) {
+  built?.dispose(); lv = generateLevel(seed, night, crew, how); if (quota) lv.quota = quota; built = buildLevel(lv); scene.add(built.root); map.reset(lv); map.edge = built.edge; built.truck.screen(0, lv.quota.litres, 0, lv.quota.money);
   yardL.forEach((l, i) => l.position.set(lv.doorX + (i ? 6.3 : -6.3), 4.2, D + 4)); lamps.forEach(l => { l.color.copy(built.color); l.intensity = 0; l.userData.r = null; }); if (over) over.color.copy(built.color); rim.target.position.set(lv.doorX, 0, D); scene.add(rim.target);
   for (const it of items.values()) it.obj.removeFromParent(); items.clear(); for (const m of mons) { m.root.removeFromParent(); m.icon.removeFromParent(); } mons = []; trail.length = 0; bossFx.clear();
 }
@@ -84,9 +85,9 @@ function onMsg(m) {
   else if (m.t === 'ruolo') { role = m.r; sabo = saboMax = 20; }
   else if (m.t === 'sabo') { sabo = saboMax = m.cd; snd.play('sputa', null, { vol: .4 }); toast(m.k === 'evt' ? 'Guaio in arrivo. Nessuno sa che sei stato tu.' : `Sparito dal furgone: ${ITEMS[m.k].name}.`, 3); }
   else if (m.t === 'imp') { me.ix += m.vx; me.iz += m.vz; me.shake = .5; }
-  else if (m.t === 'level') { setLevel(m.seed, m.night, m.crew, m.mode); myTruck(); m.items.forEach(setItem); stock(); puds.set(m.puddles); }
+  else if (m.t === 'level') { setLevel(m.seed, m.night, m.crew, m.mode, m.quota); if (m.quota) lesson.start(lv); myTruck(); m.items.forEach(setItem); stock(); puds.set(m.puddles); }
   else if (m.t === 'meta') { const was = meta?.phase; meta = m; myTruck(); chat.ice = acc.cfg.ice || []; chat.sync(myId, m.players.map(p => p.id)); if (was !== m.phase) phase(m.phase, was); ui.draw(); }
-  else if (m.t === 's') { snap = m; m.i.forEach(setItem); m.gone?.forEach(id => { items.get(id)?.obj.removeFromParent(); items.delete(id); }); stock(); if (m.pd) puds.set(m.pd); for (const e of m.ev) event(e); ballot(); hud(); }
+  else if (m.t === 's') { snap = m; m.i.forEach(setItem); m.gone?.forEach(id => { items.get(id)?.obj.removeFromParent(); items.delete(id); }); stock(); if (m.pd) puds.set(m.pd); for (const e of m.ev) event(e); ballot(); if (lesson.show(playing() ? m.gu : null)) snd.play('coin'); hud(); }
 }
 const START = { traditore: () => `Riempite il furgone: ${lv.quota.litres} litri e ${lv.quota.money} €. Le votazioni arrivano da sole.`, duello: () => `Sei nei ${K.TEAMS[teamOf(myId)][0]}: riempi il tuo furgone. Un euro vale 1 punto, un litro 10.`, rissa: () => 'Panciate (clic), bottiglie e birre agitate (R). Resta dentro il cerchio!' };
 const vote = new Vote((id) => { act({ t: 'vota', id }); snd.play('tap'); });
@@ -96,8 +97,8 @@ function ballot() { // il gioco si ferma: il mouse serve per votare, poi si ripr
 }
 function phase(p, was) {
   $('hud').hidden = p !== 'playing'; snd.music(p !== 'playing'); ui.view = 'gioca'; ballot(); drawInvite(); social.ping(); if (p !== 'playing') role = null;
-  if (p === 'playing') { me.stam = 1; me.pitch = 0; met.clear(); $('intro').hidden = true; introT = 0; document.documentElement.dataset.mode = mode(); if (role) { $('intro').innerHTML = `<div class="sign">${inp.hint(roleHtml(role))}</div>`; $('intro').hidden = false; introT = 12; snd.play('sting'); } toast(START[mode()]?.() || `${lv.name}: ${lv.quota.litres} litri e ${lv.quota.money} € da portare al furgone.${lv.boss ? ` Prima però va battuto ${K.BOSSES[lv.boss].name}: è nella sala segnata in oro sulla mappa (Tab).` : ''}${lv.mod !== 'niente' ? ' ' + K.MODS[lv.mod].desc : ''}`, 8); lock(); }
-  else { document.exitPointerLock?.(); setPause(false); keys.clear(); inp.reset(); bigMap = false; if (was === 'playing') { snd.play(p === 'shop' || meta.result.winners?.includes(myId) ? 'win' : 'lose'); gained = 0; acc.won = []; acc.result(meta.result, myId).then(async g => { gained = g; if (acc.won.length) snd.play('coin'); if (meta?.day) await ui.loadDay(); ui.draw(); }); } }
+  if (p === 'playing') { hud.c = null; me.stam = 1; me.pitch = 0; met.clear(); $('intro').hidden = true; introT = 0; document.documentElement.dataset.mode = mode(); if (role) { $('intro').innerHTML = `<div class="sign">${inp.hint(roleHtml(role))}</div>`; $('intro').hidden = false; introT = 12; snd.play('sting'); } if (!meta.guide) toast(START[mode()]?.() || `${lv.name}: ${lv.quota.litres} litri e ${lv.quota.money} € da portare al furgone.${lv.boss ? ` Prima però va battuto ${K.BOSSES[lv.boss].name}: è nella sala segnata in oro sulla mappa (Tab).` : ''}${lv.mod !== 'niente' ? ' ' + K.MODS[lv.mod].desc : ''}`, 8); lock(); }
+  else { document.exitPointerLock?.(); setPause(false); keys.clear(); inp.reset(); bigMap = false; if (was === 'playing') { snd.play(p === 'shop' || meta.result.winners?.includes(myId) ? 'win' : 'lose'); gained = 0; acc.won = []; if (meta.guide) return void store.set('guidato', 1); acc.result(meta.result, myId).then(async g => { gained = g; if (acc.won.length) snd.play('coin'); if (meta?.day) await ui.loadDay(); ui.draw(); }); } }
 }
 
 // --------------------------------------------------------------- eventi
@@ -173,7 +174,7 @@ function hud() {
   const p = mine(); if (!p || !playing()) return; const q = lv.quota;
   text('litres', `${snap.litres} / ${q.litres} l`); text('money', `${snap.money} / ${q.money} €`); score(p); $('litres').className = snap.litres >= q.litres ? 'ok' : ''; $('money').className = snap.money >= q.money ? 'ok' : ''; if (snap.te) snap.te.forEach((n, i) => built.trucks[i]?.score(K.TEAMS[i][0], n, K.TEAMS[i][1])); else built.truck.screen(snap.litres, q.litres, snap.money, q.money);
   $('beer').style.height = Math.min(1, snap.litres / q.litres) * 88 + '%'; $('beer').style.opacity = snap.litres ? 1 : 0; pct($('moneybar'), snap.money / q.money);
-  text('time', `${snap.time / 60 | 0}:${String(snap.time % 60).padStart(2, '0')}`); $('time').className = snap.time <= 60 ? 'low' : ''; if (snap.time !== lastTime) { lastTime = snap.time; if (snap.time <= 10) snd.play('tick'); if (snap.time === 60) toast('Un minuto alla fine.', 3); }
+  if (snap.gu) text('time', 'Guida'); else text('time', `${snap.time / 60 | 0}:${String(snap.time % 60).padStart(2, '0')}`); $('time').className = snap.time <= 60 ? 'low' : ''; if (snap.time !== lastTime) { lastTime = snap.time; if (snap.time <= 10) snd.play('tick'); if (snap.time === 60) toast('Un minuto alla fine.', 3); }
   pct($('hp'), p.hp / (100 + meta.up.pancia * 25)); pct($('drunk'), p.dr / 100); text('drunkword', p.a ? WORDS.find(w => p.dr >= w[0])[1] : snap.ou?.includes(myId) ? 'fuori' : 'fantasma');
   pct2('sk-luce', p.cd[0] / K.SPELLS.luce.cd); pct2('sk-spingi', p.cd[1] / K.SPELLS.spingi.cd);
   { const e = snap.fx; $('evt').hidden = !e; if (e) text('evt', `${EVENTS[e.k].name}, ${e.t} s`); }
@@ -211,12 +212,13 @@ function prompt(p) {
 }
 const seesMe = (x, z) => !segBlocked(me.x, me.z, x, z, lv.colliders);
 let introT = 0; function introduce(dt) { // la prima volta che ne incontri uno, il gioco te lo presenta
+  if (snap.gu) return;
   if (introT > 0 && (introT -= dt) <= 0) $('intro').hidden = true;
   for (const m of snap.m) { if (m.f || met.has(m.k) || introT > 0) continue; const dx = m.x - me.x, dz = m.z - me.z, d = Math.hypot(dx, dz), [fx1, fz1] = fwd(me.yaw); if (d > 13 || (dx * fx1 + dz * fz1) / d < .6 || !seesMe(m.x, m.z)) continue; met.add(m.k); if (known.has(m.k + '3')) continue; const n = [1, 2, 3].find(i => !known.has(m.k + i)); known.add(m.k + n); store.set('met', [...known].join(',')); $('intro').innerHTML = `<div class="sign">${inp.hint(foeHtml(m.k, ui.img[m.k]))}</div>`; $('intro').hidden = false; $('intro').style.animation = 'none'; void $('intro').offsetWidth; $('intro').style.animation = ''; introT = 7; snd.play('sting'); }
 }
 
 // --------------------------------------------------------------- menu
-const inp = new Input({ press: (c) => press(c), release: (c) => release(c), playing, voting, paused: () => paused || voting(), sens: () => opt.sens, look: (dx, dy) => { me.yaw -= dx; me.pitch = clamp(me.pitch - dy, -1.45, 1.45); }, back: () => { if (paused) setPause(false); else if (ui.view !== 'gioca') ui.go('gioca'); }, changed: () => { prompt.s = null; if (inp.mode !== 'mouse') edge = 0; if (paused) drawPause(); else if (!playing() && ui.view === 'guida') ui.draw(); } });
+const lesson = new Lesson(null), inp = lesson.inp = new Input({ press: (c) => press(c), release: (c) => release(c), playing, voting, paused: () => paused || voting(), sens: () => opt.sens, look: (dx, dy) => { me.yaw -= dx; me.pitch = clamp(me.pitch - dy, -1.45, 1.45); }, back: () => { if (paused) setPause(false); else if (ui.view !== 'gioca') ui.go('gioca'); }, changed: () => { prompt.s = null; if (inp.mode !== 'mouse') edge = 0; if (paused) drawPause(); else if (!playing() && ui.view === 'guida') ui.draw(); } });
 let camp = 0; const social = new Social({ where: () => ({ code: conn && !conn.solo ? meta?.code || null : null, playing: playing() }), changed: () => { drawInvite(); if (!playing() && ['amici', 'gioca'].includes(ui.view)) ui.draw(); else ui.dot(); }, invited: (i) => { snd.play('coin'); if (playing()) toast(`${i.name} ti invita in squadra. Trovi l'invito nel menu.`, 5); } });
 const ui = new UI({ social, hint: (s) => inp.hint(s), mode: () => inp.mode,
   click: () => { snd.start(); snd.play('tap'); }, state: () => meta && conn ? { ...meta, lv, me: myId, solo: meta.code === 'SOLO', p2p: acc.cfg.mode === 'p2p', gained, won: acc.won, canOpen: 'open' in conn, open: conn.open } : null, invite: new URLSearchParams(location.search).get('squadra')?.replace(/[^a-z]/gi, '').slice(0, 4).toUpperCase() || '',
@@ -224,6 +226,7 @@ const ui = new UI({ social, hint: (s) => inp.hint(s), mode: () => inp.mode,
     if (conn) return; snd.start(); const who = { name: acc.name, look: acc.look }, close = (m) => quit(m), cfg = acc.cfg;
     try {
       if (kind === 'solo') { conn = { send() {}, close() {} }; conn = connectLocal(who, onMsg); }
+      else if (kind === 'guidata') { conn = { send() {}, close() {} }; conn = connectLocal(who, onMsg, null, true); ui.h.start(); }
       else if (kind === 'day') { conn = { send() {}, close() {} }; conn = connectLocal(who, onMsg, daily(await ui.loadDay())); }
       else if (cfg.mode === 'ws') conn = connectServer(cfg, who, kind === 'join' ? code : '', onMsg, close);
       else if (kind === 'join') conn = await joinPeer(cfg, who, code, onMsg, close);
@@ -232,6 +235,7 @@ const ui = new UI({ social, hint: (s) => inp.hint(s), mode: () => inp.mode,
     } catch (e) { conn = null; ui.err = e.message; }
   },
   start: () => { lock(); act({ t: 'start' }); }, gamemode: (v) => act({ t: 'mode', v }), team: () => act({ t: 'team' }), ready: () => act({ t: 'ready' }), from: (n) => act({ t: 'from', n: +n }), emote: (id) => act({ t: 'emote', id }), buy: (id) => { act({ t: 'buy', id }); snd.play('coin'); }, open: () => { conn.open = !conn.open; ui.draw(); }, quit: () => quit(),
+  next: (v) => { quit(); ui.act('enter', v, { dataset: {} }); },
   joinFriend: async (code) => { social.dismiss(); if (conn) quit(); await ui.act('enter', 'join', { dataset: { code } }); }, signed: () => social.reset(),
   dress: () => { dressMe(); hero(); act({ t: 'look', look: acc.look }); }, settings, set: (v) => setOpt(v), option: (k, v) => { if (k === 'sens') { opt.sens = +v; store.set('sens', v); } if (k === 'q' && v !== opt.q) { store.set('q', v); if (!conn) location.reload(); else ui.note = 'La nuova qualità vale dalla prossima apertura.'; refresh(); } },
 });
@@ -243,9 +247,9 @@ function settings() {
 const refresh = () => { ui.draw(); if (paused) drawPause(); };
 async function setOpt(v) { if (v === 'snd') snd.toggle(); if (v === 'calm') { opt.calm = !opt.calm; store.set('calm', opt.calm ? 1 : 0); } if (v === 'mic') ui.note = await voice.toggleMic(); if (v === 'voci') { chat.toggle(); store.set('voci', chat.on ? 1 : 0); } if (v.startsWith('zitto:')) chat.mute(v.slice(6)); if (v === 'words') ui.note = voice.toggleWords(); refresh(); }
 const framed = SOLO && window.self !== window.top; $('mic').hidden = framed; // nei riquadri incorporati il microfono è vietato
-function drawPause() { $('pause').innerHTML = `<div class="sign"><h2>Pausa</h2>${meta && meta.code !== 'SOLO' ? '<p class="soft">La squadra continua a giocare.</p>' : ''}<button class="pour" id="resume">Riprendi</button>${settings()}<h3>Comandi</h3>${keysHtml(inp.mode)}<button class="link" id="leave">Esci dalla partita</button></div>`; }
+function drawPause() { $('pause').innerHTML = `<div class="sign"><h2>Pausa</h2>${meta && meta.code !== 'SOLO' ? '<p class="soft">La squadra continua a giocare.</p>' : ''}<button class="pour" id="resume">Riprendi</button>${settings()}${meta?.guide ? '<button id="skip">Salta questo passo</button>' : ''}<h3>Comandi</h3>${keysHtml(inp.mode)}<button class="link" id="leave">${meta?.guide ? 'Esci dalla guida' : 'Esci dalla partita'}</button></div>`; }
 function setPause(v) { paused = v && playing() && !voting(); $('pause').hidden = !paused; if (conn?.solo) conn.paused = paused; if (paused) { keys.clear(); inp.reset(); drawPause(); } }
-$('pause').addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; if (b.id === 'resume') { setPause(false); lock(); } else if (b.id === 'leave') quit(); else if (b.dataset.do === 'set') setOpt(b.dataset.v); });
+$('pause').addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; if (b.id === 'resume' || b.id === 'skip') { if (b.id === 'skip') act({ t: 'salta' }); setPause(false); lock(); } else if (b.id === 'leave') quit(); else if (b.dataset.do === 'set') setOpt(b.dataset.v); });
 $('pause').addEventListener('input', (e) => { if (e.target.dataset.opt) ui.h.option(e.target.dataset.opt, e.target.value); });
 function drawInvite() { const i = social.list.invites[0], el = $('invite'); el.hidden = !i || playing(); if (!el.hidden) el.innerHTML = `<p><b>${esc(i.name)}</b> ti invita in squadra</p><div class="row"><button data-do="joinFriend" data-v="${esc(i.code)}" class="yes">Entra</button><button data-do="dismiss">Non ora</button></div>`; }
 $('invite').addEventListener('click', (e) => { const b = e.target.closest('[data-do]'); if (!b) return; if (b.dataset.do === 'dismiss') social.dismiss(); else ui.h.joinFriend(b.dataset.v); });
@@ -280,7 +284,7 @@ function press(c) {
 function fullscreen() { const el = document.documentElement; if (SOLO || document.fullscreenElement || !el.requestFullscreen) return; el.requestFullscreen({ navigationUI: 'hide' }).then(() => screen.orientation?.lock?.('landscape')).catch(() => { /* iPhone: si gioca nella pagina */ }); }
 function ping() { if (target) return act({ t: 'ping', x: target.x, z: target.z, k: target.kind }); const [fx1, fz1] = fwd(me.yaw), far = me.pitch < -.06 ? Math.min(18, me.eye / Math.tan(-me.pitch)) : 18; let d = 1; while (d < far && seesMe(me.x + fx1 * (d + .5), me.z + fz1 * (d + .5))) d += .5; act({ t: 'ping', x: me.x + fx1 * d, z: me.z + fz1 * d }); }
 // scia di profumo di birra fino al furgone
-const trail = []; let sniffCd = 0; function sniff() { if (sniffCd > 0 || !mine()?.a) return; sniffCd = 9; snd.play('sniff'); const r = map.route(me, built); let acc2 = 0, n = 0; for (let i = 1; i < r.length; i++) { const [ax, az] = r[i - 1], [bx, bz] = r[i], l = Math.hypot(bx - ax, bz - az); for (let d = 0; d < l; d += .55) { acc2 += .55; trail.push({ x: ax + (bx - ax) * d / l, z: az + (bz - az) * d / l, t: n++ * .035, n: 5 }); } } }
+const trail = []; let sniffCd = 0; function sniff() { if (sniffCd > 0 || !mine()?.a) return; sniffCd = 9; snd.play('sniff'); if (meta.guide) act({ t: 'fiuta' }); const r = map.route(me, built); let acc2 = 0, n = 0; for (let i = 1; i < r.length; i++) { const [ax, az] = r[i - 1], [bx, bz] = r[i], l = Math.hypot(bx - ax, bz - az); for (let d = 0; d < l; d += .55) { acc2 += .55; trail.push({ x: ax + (bx - ax) * d / l, z: az + (bz - az) * d / l, t: n++ * .035, n: 5 }); } } }
 
 // --------------------------------------------------------------- ciclo
 function control(dt) {
@@ -321,10 +325,11 @@ function view(dt, p) {
   torch.position.set(me.x - fz1 * .25, me.eye + .12, me.z + fx1 * .25); torch.target.position.set(me.x + fx1 * c * 6, me.eye + Math.sin(me.pitch) * 6, me.z + fz1 * c * 6); { let d = 1; while (d < 7 && seesMe(me.x + fx1 * d, me.z + fz1 * d)) d += .7; const h = target ? 1.2 : d; me.glare = (me.glare ?? 1) + ((.34 + .66 * Math.min(1, h / 6)) - (me.glare ?? 1)) * Math.min(1, dt * 6); } torch.intensity = (p.a ? 11 : 4) * me.glare;  if (third > .1) { torch.position.set(me.x + fx1 * 4, 2.6, me.z + fz1 * 4); torch.target.position.set(me.x, 1, me.z); }
   Object.assign(snd.ear, { x: me.x, z: me.z, yaw: me.yaw });
   if ((mapT -= dt) <= 0) { mapT = .06; const r = built.room(me.x, me.z); map.visit(r); for (const o of snap.p) if (o.a) map.visit(built.room(o.x, o.z)); $('place').style.color = r?.tint || ''; text('place', r ? r.name : me.z > D ? 'Cortile' : ''); if (r && r !== view.r) { view.r = r; }
-    const T = lv.truck, route = map.route(me, built), o = { boss: !!theBoss(), me: { x: me.x, z: me.z, yaw: me.yaw, c: '#ffffff' }, route, crew: snap.p.filter(q => q.id !== myId).map(q => ({ x: q.x, z: q.z, yaw: q.yaw, c: colorOf(q.id) })), marks: snap.fx && snap.fx.k !== 'blackout' ? [...marks, { x: snap.fx.x, z: snap.fx.z, c: snap.fx.k === 'karaoke' ? '#ff4fa3' : '#ffb52e', p: t * 1.2 % 1 }] : marks, items: [...items.values()].filter(i => !i.loaded && !i.cart && !i.by.length && map.seen.has(built.room(i.x, i.z))).map(i => [i.x, i.z, ITEMS[i.kind].tool ? '#7fd0ff' : i.kind === 'peluche' ? '#ff7ad0' : i.litres > 3 ? '#ffb52e' : i.value > 40 ? '#6ff0d0' : '#c9a77a']) };
+    const T = lv.truck, route = map.route(me, built), o = { boss: !!theBoss(), me: { x: me.x, z: me.z, yaw: me.yaw, c: '#ffffff' }, route, crew: snap.p.filter(q => q.id !== myId).map(q => ({ x: q.x, z: q.z, yaw: q.yaw, c: colorOf(q.id) })), marks: snap.fx && snap.fx.k !== 'blackout' ? [...marks, { x: snap.fx.x, z: snap.fx.z, c: snap.fx.k === 'karaoke' ? '#ff4fa3' : '#ffb52e', p: t * 1.2 % 1 }] : snap.gu?.x != null ? [...marks, { x: snap.gu.x, z: snap.gu.z, c: '#ffd23e', p: t * 1.2 % 1 }] : marks, items: [...items.values()].filter(i => !i.loaded && !i.cart && !i.by.length && map.seen.has(built.room(i.x, i.z))).map(i => [i.x, i.z, ITEMS[i.kind].tool ? '#7fd0ff' : i.kind === 'peluche' ? '#ff7ad0' : i.litres > 3 ? '#ffb52e' : i.value > 40 ? '#6ff0d0' : '#c9a77a']) };
     map.mini(o); $('bigmap').hidden = !bigMap; if (bigMap) map.big(o); let m = 0; for (let i = 1; i < route.length; i++) m += Math.hypot(route[i][0] - route[i - 1][0], route[i][1] - route[i - 1][1]); text('way', `Furgone a ${Math.round(r ? m : Math.hypot(T.x - me.x, T.z - me.z))} m`); }
   sniffCd = Math.max(0, sniffCd - dt); pct2('sk-fiuta', sniffCd / 9);
-  for (let i = trail.length - 1; i >= 0; i--) { const q = trail[i]; if ((q.t -= dt) <= 0) { if (Math.hypot(q.x - me.x, q.z - me.z) < 26) fx.puff(q.x, .3, q.z, 1, q.n % 2 ? '#ffc24d' : '#7dffb0', { size: .22, alpha: .85, up: .1, spread: .08, life: 1.3, grow: .3 }); q.t = 1; if (!--q.n) trail.splice(i, 1); } }
+  lesson.lead(dt, me, snap.gu).forEach((q, i) => trail.push({ ...q, t: i * .04, n: 1, c: '#fff1c4' }));
+  for (let i = trail.length - 1; i >= 0; i--) { const q = trail[i]; if ((q.t -= dt) <= 0) { if (Math.hypot(q.x - me.x, q.z - me.z) < 26) fx.puff(q.x, .3, q.z, 1, q.c || (q.n % 2 ? '#ffc24d' : '#7dffb0'), { size: .22, alpha: .85, up: .1, spread: .08, life: 1.3, grow: .3 }); q.t = 1; if (!--q.n) trail.splice(i, 1); } }
   if ((heartT -= dt) <= 0) { const m = Math.min(99, ...snap.m.filter(m => m.k !== 'procione' && !m.f && !m.d).map(m => Math.hypot(m.x - me.x, m.z - me.z))); heartT = m < 12 && p.a ? .45 + m * .06 : .4; if (m < 12 && p.a) snd.play('heart', null, { vol: .75 - m * .05 }); }
   if ((creakT -= dt) <= 0) { creakT = 7 + Math.random() * 14; snd.play(Math.random() < .5 ? 'creak' : 'drip', { x: me.x + Math.random() * 20 - 10, z: me.z + Math.random() * 20 - 10 }, { vol: .5 }); }
 }
@@ -351,6 +356,7 @@ function drawCrew(dt) {
     const l = others[oi++]; if (l) { const [fx1, fz1] = fwd(b.yaw), c = Math.cos(p.pitch); l.intensity = p.a && !p.down ? 7 : 0; l.position.set(b.x + fx1 * .5, 1.85, b.z + fz1 * .5); l.target.position.set(b.x + fx1 * c * 6, 1.8 + Math.sin(p.pitch) * 6, b.z + fz1 * c * 6); }
   });
   for (let i = marks.length - 1; i >= 0; i--) { const m = marks[i]; m.t -= dt; m.p = (t * 1.2) % 1; if (m.t <= 0) marks.splice(i, 1); else if (live) list.push([m.x, .9, m.z, m.what || 'Qui', `${m.who}, ${Math.round(Math.hypot(m.x - me.x, m.z - me.z))} m`, 0, m.c]); }
+  { const g = live && snap?.gu && lesson.aim; if (g && g.m > 2.6) list.push([g.x, .5, g.z, 'Di qua', `${Math.round(g.m)} m`, 0, '#ffd23e']); }
   tags(list); for (; oi < 3; oi++) others[oi].intensity = 0; for (const [id, b] of bears) if (!snap?.p.some(p => p.id === id)) { b.root.removeFromParent(); bears.delete(id); }
 }
 const solo = () => meta?.code === 'SOLO';

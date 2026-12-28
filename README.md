@@ -26,6 +26,8 @@ Per provare anche gli account senza installare un database: `DEV_DB=1 npm start`
 
 ### Obiettivi e amici
 
+Chi non ha mai giocato trova nella home la **Prima notte guidata**: 12 passi in un locale fisso, senza orologio né sconfitta. Passi e testi stanno in `src/shared/guide.js`. Si ripete da "Come si gioca".
+
 Quattordici obiettivi sbloccano pezzi di guardaroba: le regole sono in `src/shared/goals.js` e valgono sia nel browser sia sul server. I progressi arrivano dal browser di chi gioca, quindi servono solo per l'aspetto.
 
 La lista amici (`src/api/friends.js`, `src/client/social.js`) richiede un account. Solo chi ha accettato la richiesta vede se l'altro è in linea. Gli inviti durano 3 minuti.
