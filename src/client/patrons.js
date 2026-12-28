@@ -41,11 +41,11 @@ function bubble(kind) {
 }
 const side = new THREE.Vector3(), inv = new THREE.Quaternion();
 export class Patrons {
-  constructor(scene) { this.scene = scene; this.map = new Map(); this.html = ''; }
+  constructor(scene) { this.scene = scene; this.map = new Map(); this.html = ''; this.seen = new Set(); }
   update(dt, t, list, cam, fx) {
     const on = new Set((list || []).map(s => s.k)); for (const [k, g] of this.map) if (!on.has(k)) { g.root.removeFromParent(); this.map.delete(k); }
     for (const s of list || []) {
-      let g = this.map.get(s.k); if (!g) { g = makeGuest(s.k); g.root.position.set(s.x, 0, s.z); g.root.rotation.y = s.yaw; this.scene.add(g.root); this.map.set(s.k, g); }
+      let g = this.map.get(s.k); if (!g) { g = makeGuest(s.k); g.root.position.set(s.x, 0, s.z); g.root.rotation.y = s.yaw; this.scene.add(g.root); this.map.set(s.k, g); this.seen.add('+' + s.k); }
       const r = g.root, q = 1 - Math.exp(-dt * 10); if (Math.hypot(s.x - r.position.x, s.z - r.position.z) > 5) r.position.set(s.x, 0, s.z); r.position.x += (s.x - r.position.x) * q; r.position.z += (s.z - r.position.z) * q; const a = s.yaw - r.rotation.y; r.rotation.y += Math.atan2(Math.sin(a), Math.cos(a)) * q;
       r.visible = Math.hypot(r.position.x - cam.position.x, r.position.z - cam.position.z) < 32; g.update(dt, s, t);
       if (g.bub?.kind !== s.o) { g.bub?.g.removeFromParent(); g.bub = s.o ? bubble(s.o) : null; if (g.bub) { g.pop = 0; r.add(g.bub.g); } }

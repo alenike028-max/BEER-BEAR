@@ -8,6 +8,7 @@ import { EVENTS } from '../shared/chaos.js';
 import { BREWS } from '../shared/brews.js';
 import { XRay } from './xray.js';
 import { Patrons, say } from './patrons.js';
+import { Photo } from './photo.js';
 import { GUESTS } from '../shared/guests.js';
 import { Surprise } from './surprise.js';
 import { BossFx } from './bosses.js';
@@ -36,7 +37,7 @@ const lerpA = (a, b, k) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * k,
 const opt = { q: QUALITY[store.get('q')] ? store.get('q') : matchMedia('(hover: none) and (pointer: coarse)').matches ? 'bassa' : 'media', sens: clamp(Number(store.get('sens')) || 1, .3, 2.5), calm: store.get('calm') ? store.get('calm') === '1' : matchMedia('(prefers-reduced-motion: reduce)').matches };
 
 // --------------------------------------------------------------- scena
-const { renderer, scene, cam, q: Q, post, render } = makeGfx($('view'), opt.q);
+const { renderer, scene, cam, q: Q, post, render, resize } = makeGfx($('view'), opt.q);
 const hemi = new THREE.HemisphereLight('#a9bfe8', '#5a3d26', .95); scene.add(hemi);
 const spot = (int, shadow, size) => { const l = new THREE.SpotLight('#ffe9c4', int, 38, .62, .75, .8); l.castShadow = shadow; if (shadow) { l.shadow.mapSize.set(size, size); l.shadow.bias = -.0005; l.shadow.normalBias = .03; l.shadow.camera.near = .25; l.shadow.radius = 3; } scene.add(l, l.target); return l; };
 const torch = spot(12, true, Q.shadow), others = [spot(0), spot(0), spot(0)];
@@ -45,7 +46,7 @@ const lamps = Array.from({ length: 6 }, () => { const l = new THREE.PointLight('
 const yardL = [-1, 1].map(() => { const l = new THREE.PointLight('#ffc678', 60, 24, 1.4); scene.add(l); return l; });
 const rim = new THREE.DirectionalLight('#6fa8ff', .55); rim.position.set(12, 20, 16); scene.add(rim);
 const glows = [0, 1].map(() => { const l = new THREE.PointLight('#fff4c8', 0, 20, 1); scene.add(l); return l; });
-const fx = new Fx(scene), snd = new Sound(), puds = new Puddles(scene), map = new MapView(), surprise = new Surprise(scene), bossFx = new BossFx(scene), ringFx = new RingFx(scene), patrons = new Patrons(scene);
+const fx = new Fx(scene), snd = new Sound(), puds = new Puddles(scene), map = new MapView(), surprise = new Surprise(scene), bossFx = new BossFx(scene), ringFx = new RingFx(scene), patrons = new Patrons(scene), photo = new Photo({ renderer, scene, torch, resize, done: () => ui.draw() });
 // luccichio sugli oggetti da prendere: ambra la birra, verde acqua i valori
 const GN = 200, gp = new Float32Array(GN * 3), gc = new Float32Array(GN * 4), gg = new THREE.BufferGeometry(); gg.setAttribute('position', new THREE.BufferAttribute(gp, 3)); gg.setAttribute('aC', new THREE.BufferAttribute(gc, 4));
 const glint = new THREE.Points(gg, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { h: fx.u.h }, vertexShader: 'attribute vec4 aC;varying vec4 c;uniform float h;void main(){c=aC;vec4 m=modelViewMatrix*vec4(position,1.);gl_Position=projectionMatrix*m;gl_PointSize=.3*h/max(.6,-m.z);}', fragmentShader: 'varying vec4 c;void main(){vec2 p=abs(gl_PointCoord-.5)*2.;float a=pow(max(0.,1.-p.x),3.)*exp(-p.y*14.)+pow(max(0.,1.-p.y),3.)*exp(-p.x*14.);gl_FragColor=vec4(c.rgb*1.6,a*c.a);}' })); glint.frustumCulled = false; scene.add(glint);
@@ -72,7 +73,7 @@ const voice = new Voice((w) => { if (playing()) act({ t: 'spell', id: w }); }, (
 function setLevel(seed, night, crew, how, quota) {
   built?.dispose(); lv = generateLevel(seed, night, crew, how); if (quota) lv.quota = quota; built = buildLevel(lv); scene.add(built.root); map.reset(lv); map.edge = built.edge; built.truck.screen(0, lv.quota.litres, 0, lv.quota.money);
   yardL.forEach((l, i) => l.position.set(lv.doorX + (i ? 6.3 : -6.3), 4.2, D + 4)); lamps.forEach(l => { l.color.copy(built.color); l.intensity = 0; l.userData.r = null; }); if (over) over.color.copy(built.color); rim.target.position.set(lv.doorX, 0, D); scene.add(rim.target);
-  for (const it of items.values()) it.obj.removeFromParent(); items.clear(); for (const m of mons) { m.root.removeFromParent(); m.icon.removeFromParent(); } mons = []; trail.length = 0; bossFx.clear();
+  for (const it of items.values()) it.obj.removeFromParent(); items.clear(); for (const m of mons) { m.root.removeFromParent(); m.icon.removeFromParent(); } mons = []; trail.length = 0; bossFx.clear(); patrons.seen.clear();
 }
 function myTruck() { const T = lv?.trucks[teamOf(myId)]; if (T) { lv.truck = T; lv.zone = T.zone; } } // nella sfida a squadre ognuno ha il suo
 function setItem(a) {
@@ -99,10 +100,12 @@ function ballot() { // il gioco si ferma: il mouse serve per votare, poi si ripr
   const was = vote.open; vote.show(playing() ? snap?.vo : null, meta, myId, snap?.ou || [], colorOf, inp.mode === 'mouse'); if (was === vote.open) return;
   if (vote.open) { keys.clear(); inp.reset(); bigMap = false; setPause(false); document.exitPointerLock?.(); } else if (playing() && inp.mode === 'mouse' && !free && !locked) { relock = performance.now(); try { $('view').requestPointerLock?.()?.catch?.(() => {}); } catch { /* si riprende con un clic */ } }
 }
+/** Chi c'era stanotte, per farlo spuntare nella foto: prima il boss, poi mostri e clienti diversi tra loro. */
+const foes = () => [...new Set([lv.boss, ...mons.filter(Boolean).map(m => m.kind), ...patrons.seen].filter(Boolean))];
 function phase(p, was) {
   $('hud').hidden = p !== 'playing'; snd.music(p !== 'playing'); ui.view = 'gioca'; ballot(); drawInvite(); social.ping(); if (p !== 'playing') role = null;
-  if (p === 'playing') { hud.c = null; me.stam = 1; me.pitch = 0; met.clear(); $('intro').hidden = true; introT = 0; document.documentElement.dataset.mode = mode(); if (role) { $('intro').innerHTML = `<div class="sign">${inp.hint(roleHtml(role))}</div>`; $('intro').hidden = false; introT = 12; snd.play('sting'); } if (!meta.guide) toast(START[mode()]?.() || `${lv.name}: ${lv.quota.litres} litri e ${lv.quota.money} € da portare al furgone.${lv.boss ? ` Prima però va battuto ${K.BOSSES[lv.boss].name}: è nella sala segnata in oro sulla mappa (Tab).` : ''}${lv.mod !== 'niente' ? ' ' + K.MODS[lv.mod].desc : ''}`, 8); lock(); }
-  else { document.exitPointerLock?.(); setPause(false); keys.clear(); inp.reset(); bigMap = false; if (was === 'playing') { snd.play(p === 'shop' || meta.result.winners?.includes(myId) ? 'win' : 'lose'); gained = 0; acc.won = []; if (meta.guide) return void store.set('guidato', 1); acc.result(meta.result, myId).then(async g => { gained = g; if (acc.won.length) snd.play('coin'); if (meta?.day) await ui.loadDay(); ui.draw(); }); } }
+  if (p === 'playing') { photo.clear(); $('bigpic').close(); ui.picErr = ''; hud.c = null; me.stam = 1; me.pitch = 0; met.clear(); $('intro').hidden = true; introT = 0; document.documentElement.dataset.mode = mode(); if (role) { $('intro').innerHTML = `<div class="sign">${inp.hint(roleHtml(role))}</div>`; $('intro').hidden = false; introT = 12; snd.play('sting'); } if (!meta.guide) toast(START[mode()]?.() || `${lv.name}: ${lv.quota.litres} litri e ${lv.quota.money} € da portare al furgone.${lv.boss ? ` Prima però va battuto ${K.BOSSES[lv.boss].name}: è nella sala segnata in oro sulla mappa (Tab).` : ''}${lv.mod !== 'niente' ? ' ' + K.MODS[lv.mod].desc : ''}`, 8); lock(); }
+  else { document.exitPointerLock?.(); setPause(false); keys.clear(); inp.reset(); bigMap = false; if (was === 'playing') { snd.play(p === 'shop' || meta.result.winners?.includes(myId) ? 'win' : 'lose'); gained = 0; acc.won = []; if (meta.guide) return void store.set('guidato', 1); photo.book(meta, foes()); acc.result(meta.result, myId).then(async g => { gained = g; if (acc.won.length) snd.play('coin'); if (meta?.day) await ui.loadDay(); ui.draw(); }); } }
 }
 
 // --------------------------------------------------------------- eventi
@@ -237,7 +240,7 @@ let introT = 0; function introduce(dt) { // la prima volta che ne incontri uno, 
 const lesson = new Lesson(null), inp = lesson.inp = new Input({ press: (c) => press(c), release: (c) => release(c), playing, voting, paused: () => paused || voting(), sens: () => opt.sens, look: (dx, dy) => { me.yaw -= dx; me.pitch = clamp(me.pitch - dy, -1.45, 1.45); }, back: () => { if (paused) setPause(false); else if (ui.view !== 'gioca') ui.go('gioca'); }, changed: () => { prompt.s = null; if (inp.mode !== 'mouse') edge = 0; if (paused) drawPause(); else if (!playing() && ui.view === 'guida') ui.draw(); } });
 let camp = 0; const social = new Social({ where: () => ({ code: conn && !conn.solo ? meta?.code || null : null, playing: playing() }), changed: () => { drawInvite(); if (!playing() && ['amici', 'gioca'].includes(ui.view)) ui.draw(); else ui.dot(); }, invited: (i) => { snd.play('coin'); if (playing()) toast(`${i.name} ti invita in squadra. Trovi l'invito nel menu.`, 5); } });
 const ui = new UI({ social, hint: (s) => inp.hint(s), mode: () => inp.mode,
-  click: () => { snd.start(); snd.play('tap'); }, state: () => meta && conn ? { ...meta, lv, me: myId, solo: meta.code === 'SOLO', p2p: acc.cfg.mode === 'p2p', gained, won: acc.won, canOpen: 'open' in conn, open: conn.open } : null, invite: new URLSearchParams(location.search).get('squadra')?.replace(/[^a-z]/gi, '').slice(0, 4).toUpperCase() || '',
+  click: () => { snd.start(); snd.play('tap'); }, state: () => meta && conn ? { ...meta, lv, me: myId, solo: meta.code === 'SOLO', p2p: acc.cfg.mode === 'p2p', gained, won: acc.won, photo: photo.job && { url: photo.url, can: photo.canShare, framed }, canOpen: 'open' in conn, open: conn.open } : null, invite: new URLSearchParams(location.search).get('squadra')?.replace(/[^a-z]/gi, '').slice(0, 4).toUpperCase() || '',
   async enter(kind, code) {
     if (conn) return; snd.start(); const who = { name: acc.name, look: acc.look }, close = (m) => quit(m), cfg = acc.cfg;
     try {
@@ -253,6 +256,7 @@ const ui = new UI({ social, hint: (s) => inp.hint(s), mode: () => inp.mode,
   start: () => { lock(); act({ t: 'start' }); }, gamemode: (v) => act({ t: 'mode', v }), team: () => act({ t: 'team' }), ready: () => act({ t: 'ready' }), from: (n) => act({ t: 'from', n: +n }), emote: (id) => act({ t: 'emote', id }), buy: (id) => { act({ t: 'buy', id }); snd.play('coin'); }, open: () => { conn.open = !conn.open; ui.draw(); }, quit: () => quit(),
   next: (v) => { quit(); ui.act('enter', v, { dataset: {} }); },
   joinFriend: async (code) => { social.dismiss(); if (conn) quit(); await ui.act('enter', 'join', { dataset: { code } }); }, signed: () => social.reset(),
+  snap: () => { photo.again(); snd.play('tap'); }, share: () => photo.share(), copyPic: () => photo.copy(), savePic: () => photo.save(),
   honk: (k) => snd.play('horn', null, { vol: .5, k }), dress: () => { dressMe(); hero(); act({ t: 'look', look: acc.look }); }, settings, set: (v) => setOpt(v), option: (k, v) => { if (k === 'sens') { opt.sens = +v; store.set('sens', v); } if (k === 'q' && v !== opt.q) { store.set('q', v); if (!conn) location.reload(); else ui.note = 'La nuova qualità vale dalla prossima apertura.'; refresh(); } },
 });
 function settings() {
@@ -269,7 +273,7 @@ $('pause').addEventListener('click', (e) => { const b = e.target.closest('button
 $('pause').addEventListener('input', (e) => { if (e.target.dataset.opt) ui.h.option(e.target.dataset.opt, e.target.value); });
 function drawInvite() { const i = social.list.invites[0], el = $('invite'); el.hidden = !i || playing(); if (!el.hidden) el.innerHTML = `<p><b>${esc(i.name)}</b> ti invita in squadra</p><div class="row"><button data-do="joinFriend" data-v="${esc(i.code)}" class="yes">Entra</button><button data-do="dismiss">Non ora</button></div>`; }
 $('invite').addEventListener('click', (e) => { const b = e.target.closest('[data-do]'); if (!b) return; if (b.dataset.do === 'dismiss') social.dismiss(); else ui.h.joinFriend(b.dataset.v); });
-function quit(msg = '') { chat.reset(); conn?.close(); conn = null; meta = snap = role = null; paused = false; ballot(); ringFx.root.visible = false; $('pause').hidden = $('hud').hidden = true; for (const b of bears.values()) b.root.removeFromParent(); bears.clear(); $('tags').innerHTML = ''; social.ping(); ui.err = msg; ui.view = 'gioca'; document.exitPointerLock?.(); snd.music(false); demo(); ui.go('gioca'); ui.err = msg; ui.draw(); }
+function quit(msg = '') { chat.reset(); conn?.close(); conn = null; meta = snap = role = null; photo.clear(); paused = false; ballot(); ringFx.root.visible = false; $('pause').hidden = $('hud').hidden = true; for (const b of bears.values()) b.root.removeFromParent(); bears.clear(); $('tags').innerHTML = ''; social.ping(); ui.err = msg; ui.view = 'gioca'; document.exitPointerLock?.(); snd.music(false); demo(); ui.go('gioca'); ui.err = msg; ui.draw(); }
 
 // --------------------------------------------------------------- comandi
 function lock() { if (inp.mode === 'touch') return fullscreen(); if (locked || free || inp.mode === 'pad') return; try { const r = $('view').requestPointerLock?.(); if (r?.catch) r.catch(() => { free = true; }); else if (!$('view').requestPointerLock) free = true; } catch { free = true; } }
@@ -287,6 +291,7 @@ addEventListener('keyup', (e) => release(e.code));
 addEventListener('keydown', (e) => {
   if (e.code === 'KeyM' && meta && !playing() && !framed && !e.repeat && !/INPUT|SELECT/.test(e.target.tagName)) return void setOpt('mic');
   if (!playing() || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (e.code === 'Escape' && $('bigpic').open) return;
   if (e.code === 'Escape' || e.code === 'KeyP') { if (!locked || e.code === 'KeyP') { setPause(!paused); if (paused) document.exitPointerLock?.(); } return; }
   if (paused) return; if (/^Arrow|Space|Tab/.test(e.code)) e.preventDefault(); if (!e.repeat) press(e.code);
 });
@@ -446,7 +451,8 @@ function frame(now) {
   chat.update((id) => { const o = playing() && snap?.p.find(p => p.id === id); return o ? { x: o.x, z: o.z, wall: !seesMe(o.x, o.z), drunk: o.dr / 100, ghost: !o.a } : null; }); if (snd.amb) snd.amb.gain.value += ((playing() ? .5 : .1) - snd.amb.gain.value) * .02; post.t.value = t; makeGhost.t.value = t;
   const p = mine(), live = playing() && p; if (live) { heroB.root.visible = false; cast.forEach(b => { b.root.visible = false; }); } else { setTarget(null); glint.visible = false; }
   if (live) { glint.visible = true; watch(dt, raw); control(dt); if ((sendT -= dt) <= 0) { sendT = .045; act({ t: 'in', x: me.x, z: me.z, yaw: me.yaw, pitch: me.pitch, sneak: me.sneak, vol: voice.vol }); } view(dt, p); prompt(p); introduce(dt); } else showroom(dt);
-  dressTrucks(); drawCrew(dt); drawWorld(dt); seeThrough(); puds.update(dt); fx.update(dt, t, cam.position); render();
+  dressTrucks(); drawCrew(dt); drawWorld(dt); if (photo.due && !live) { try { photo.shoot({ lv, low: opt.q === 'bassa', hide: [heroB.root, ...cast.map(b => b.root), ...[...bears.values()].map(b => b.root), ...mons.filter(Boolean).flatMap(m => [m.root, m.icon]), paws, belly, glint] }); } catch (e) { console.warn(e); photo.clear(); ui.draw(); } }
+  seeThrough(); puds.update(dt); fx.update(dt, t, cam.position); render();
 }
 async function boot() {
   try { await Promise.all([document.fonts.load('20px "Bowlby One"'), document.fonts.load('600 20px "Barlow Condensed"')]); } catch { /* si usa il carattere di riserva */ }
@@ -454,4 +460,4 @@ async function boot() {
   await acc.load(); dressMe(); hero(); demo(); ui.go('gioca'); social.reset(); requestAnimationFrame(frame); setTimeout(() => { ui.img = portraits(makeMonster, Object.keys(FOES)); if (ui.view === 'guida') ui.draw(); }, 300);
 }
 boot();
-window.__bb = { social, snd, me, renderer, scene, cam, ui, acc, get snap() { return snap; }, get meta() { return meta; }, get lv() { return lv; }, get conn() { return conn; }, items, event, opt, chat, voice, inp }; // per i test nel browser
+window.__bb = { photo, social, snd, me, renderer, scene, cam, ui, acc, get snap() { return snap; }, get meta() { return meta; }, get lv() { return lv; }, get conn() { return conn; }, items, event, opt, chat, voice, inp }; // per i test nel browser

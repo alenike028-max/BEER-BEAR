@@ -188,3 +188,6 @@ html[data-input=touch] #orders { width: 10rem; margin-top: .2rem; font-size: .9r
 /* davanti a un cliente fantasma il testo ha uno sfondo: il corpo è chiaro */
 #prompt.card:not(:empty) { padding: .4rem 1rem .5rem; border-radius: 10px; background: rgba(5,26,24,.88); text-shadow: none; }
 #orders b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; } #orders li { grid-template-columns: minmax(0, 1fr) auto; }
+/* Foto di fine notte */
+.pic { display: grid; gap: .6rem; } .pic .shot { padding: 0; border: 0; border-radius: 10px; background: none; display: block; line-height: 0; } .pic .shot::before { content: none; } .pic .shot img { width: 100%; aspect-ratio: 4 / 3; border-radius: 10px; } .pic.wait { aspect-ratio: 4 / 3; place-items: center; border-radius: 10px; background: var(--deep); color: var(--mute); }
+#bigpic { margin: auto; padding: 0; border: 0; background: none; max-width: none; max-height: none; } #bigpic::backdrop { background: rgba(3,14,14,.86); } #bigpic button { padding: 0; border: 0; background: none; line-height: 0; cursor: zoom-out; } #bigpic button::before { content: none; } #bigpic img { max-width: 94vw; max-height: 92vh; border-radius: 12px; user-select: auto; -webkit-touch-callout: default; }

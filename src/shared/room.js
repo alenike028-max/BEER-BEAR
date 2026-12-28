@@ -318,7 +318,7 @@ export class Room {
   awards() {
     const l = [...this.players.values()], out = [];
     for (const [k, t, u, one] of [['ko', 'Terrore del bancone', 'orsi stesi', 'orso steso'], ['furti', 'Zampa lesta', 'furti', 'furto'], ['carichi', 'Facchino della notte', 'carichi', 'carico'], ['sorsi', 'Spugna ufficiale', 'sorsi', 'sorso'], ['serviti', 'Oste dell\'aldilà', 'clienti serviti', 'cliente servito'], ['rotti', 'Mani di burro', 'pezzi distrutti', 'pezzo distrutto'], ['cadute', 'Re del ribaltone', 'cadute', 'caduta'], ['botte', this.mode === 'rissa' ? 'Sacco da boxe' : 'Preferito dai mostri', 'botte prese', 'botta presa'], ['fuori', 'Cliente indesiderato', 'volte cacciato', 'volta cacciato'], ['panciate', 'Panza d\'acciaio', 'panciate', 'panciata']]) {
-      const b = l.reduce((a, p) => p.st[k] > a.st[k] ? p : a, l[0]); if (b?.st[k] > 0) out.push({ id: b.id, name: b.name, title: t, n: b.st[k], unit: b.st[k] === 1 ? one : u });
+      const b = l.reduce((a, p) => p.st[k] > a.st[k] ? p : a, l[0]); if (b?.st[k] > 0) out.push({ k, id: b.id, name: b.name, title: t, n: b.st[k], unit: b.st[k] === 1 ? one : u });
     }
     return out.slice(0, 4);
   }
