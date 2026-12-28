@@ -1,6 +1,6 @@
 import { createHash, randomBytes, scrypt as scryptCb, timingSafeEqual } from 'node:crypto';
 import { promisify } from 'node:util';
-import { db, hasDb, whyNoDb, copied } from './db.js';
+import { db, hasDb, whyNoDb } from './db.js';
 import { cleanLook, levelOf } from '../shared/looks.js';
 
 const scrypt = promisify(scryptCb), DAYS = 60;
@@ -93,7 +93,6 @@ const routes = {
       where id = $6 and (last_result is null or last_result < now() - interval '45 seconds') returning *`, [xp, win ? 1 : 0, win ? night : 0, litres, money, u.id]);
     return { user: pub(r || u), gained: r ? xp : 0 };
   },
-  'GET copia': async (req, q) => ({ ...copied, account: (await q('select count(*)::int n from users'))[0].n }),
   'GET top': async (req, q) => ({ top: (await q('select * from users where nights > 0 order by best desc, litres desc limit 10')).map(pub).map(({ name, level, best, litres }) => ({ name, level, best, litres })) }),
 
   // ---- squadre: il database serve solo a far incontrare i browser

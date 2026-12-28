@@ -23,19 +23,6 @@ export function findUrl(env) {
 export function whyNoDb(env) { const l = Object.keys(env).filter(k => /(DATABASE|POSTGRES)\w*URL/i.test(k)); return !l.length ? 'assente' : l.every(k => !env[k]?.trim()) ? 'vuota' : 'formato'; }
 const url = () => findUrl(process.env);
 export const hasDb = () => !!url() || process.env.DEV_DB === '1';
-/** Passaggio una tantum dal database provvisorio: copia account e accessi che qui mancano. Da togliere a copia fatta. */
-export const copied = {};
-export async function copyOld(q, from = process.env.VECCHIO_DB) {
-  if (!from) return;
-  try {
-    const { default: pg } = await import('pg'), c = new pg.Client({ connectionString: from, connectionTimeoutMillis: 8000 }); await c.connect();
-    try {
-      const F = 'name, name_key, pass, recovery, look, xp, nights, best, litres, money, last_result, created', us = (await c.query(`select ${F} from users order by id`)).rows; copied.trovati = us.length; copied.copiati = 0;
-      for (const u of us) copied.copiati += (await q(`insert into users(${F}) values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) on conflict do nothing returning id`, F.split(', ').map(k => k === 'look' ? JSON.stringify(u[k]) : u[k]))).length;
-      for (const x of (await c.query('select s.token, s.expires, u.name_key from sessions s join users u on u.id = s.user_id')).rows) await q('insert into sessions(token, user_id, expires) select $1, id, $2 from users where name_key = $3 on conflict do nothing', [x.token, x.expires, x.name_key]);
-    } finally { await c.end(); }
-  } catch (e) { copied.errore = e.code || 'errore'; }
-}
 export function db() {
   return ready ||= (async () => {
     let q, script;
@@ -47,6 +34,6 @@ export function db() {
       const name = '@electric-sql/pglite', { PGlite } = await import(name); // nome a parte: non va nel pacchetto online
       const lite = new PGlite(); q = async (s, p = []) => (await lite.query(s, p)).rows; script = (s) => lite.exec(s);
     }
-    await script(SCHEMA); await copyOld(q); return q;
+    await script(SCHEMA); return q;
   })().catch((e) => { ready = null; throw e; });
 }
