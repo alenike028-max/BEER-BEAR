@@ -19,7 +19,7 @@ test('ogni stanza e ogni oggetto si raggiungono dalla porta', () => {
     }
     for (const r of l.rooms) { const g = { x: r.cx + 3.2, z: r.cz }, e = nav.path(door, g).at(-1); assert.ok(Math.hypot(e.x - g.x, e.z - g.z) < 2.5, `seed ${s} stanza ${r.name}`); }
   }
-  assert.equal(venues.size, 3);
+  assert.equal(venues.size, 6);
 });
 test('in mappa c\'è almeno il doppio delle quote', () => {
   for (let s = 1; s <= 60; s++) {

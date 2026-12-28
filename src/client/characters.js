@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import { Parts, MATC, fur } from './parts.js';
 import { find } from '../shared/looks.js';
 import { mug } from './props.js';
+import { bossBody } from './bosses.js';
+import { BOSSES } from '../shared/constants.js';
 
 const BRASS = '#d8a03a', FOAM = '#fff4da', gl = { m: 'gloss' }, sh = { m: 'shiny' }, gw = { m: 'glow' }, HX = Math.PI / 2;
 const ghostCaster = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false });
@@ -190,6 +192,6 @@ function buttafuori(body) { // un cinghiale in giacca nera
   } };
 }
 export function makeMonster(kind) {
-  const root = new THREE.Group(), body = new THREE.Group(); root.add(body); const a = { mastro, gnomo, procione, mimo, buttafuori }[kind](body); if (kind === 'gnomo') body.scale.setScalar(1.12); if (kind === 'procione') body.scale.setScalar(1.15);
+  const root = new THREE.Group(), body = new THREE.Group(); root.add(body); const a = BOSSES[kind] ? bossBody(kind, body, joint) : { mastro, gnomo, procione, mimo, buttafuori }[kind](body); if (kind === 'gnomo') body.scale.setScalar(1.12); if (kind === 'procione') body.scale.setScalar(1.15);
   return { root, kind, ...a };
 }

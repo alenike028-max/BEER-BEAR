@@ -2,6 +2,8 @@
 
 Orsi ciccioni svaligiano bar, birrerie e magazzini infestati. Co-op horror comico per 1-4 giocatori, nel browser del PC.
 
+Ogni quinta notte c'è un boss: Re della Spina (5), Capitan Sbornia (10), DJ Doppio Malto (15), poi si ricomincia con boss più robusti. I locali sono sei: bar, birreria, magazzino, discoteca, castello e nave. In lobby il capo può partire direttamente dalla notte 5, 10 o 15: è una partita di prova, fuori classifica. Le regole dei boss sono in `src/shared/boss.js`, l'aspetto in `src/client/bosses.js`.
+
 Caricate sul furgone abbastanza birra e abbastanza bottino entro 12 minuti. La birra si può anche bere: cura, ma più bevi più sbandi, singhiozzi e ti ribalti.
 
 ## Giocare

@@ -29,6 +29,7 @@ export const ITEMS = {
   alambicco:  { name: 'Alambicco di rame',  r: 0.62, mass: 3, frag: 0.08, litres: 0,  value: 380 },
   carrello:   { name: 'Carrello',           r: 0.48, mass: 2, frag: 0,    litres: 0,  value: 0, tool: true },
   estintore:  { name: 'Estintore',          r: 0.22, mass: 1, frag: 0,    litres: 0,  value: 0, tool: true },
+  corona:     { name: 'Corona del boss',    r: 0.26, mass: 1, frag: 0,    litres: 0,  value: 400 },
   peluche:    { name: 'Peluche',            r: 0.30, mass: 1, frag: 0,    litres: 0,  value: 0 },
 };
 export const drinkable = (k) => ITEMS[k].litres > 0 || !!ITEMS[k].strong;
@@ -42,7 +43,22 @@ export const VENUES = {
   bar:       { name: 'Bar',       names: ['Bar Sbronzo', 'Bar Dello Sport Perduto', 'Bar Da Gino Buonanima'] },
   birreria:  { name: 'Birreria',  names: ['Birreria Alta Schiuma', 'Birrificio del Lamento', 'Antica Malteria Storta'] },
   magazzino: { name: 'Magazzino', names: ['Magazzino Alcolici N.13', 'Deposito Fratelli Fiasco', 'Dogana Dimenticata'] },
+  discoteca: { name: 'Discoteca', names: ['Discoteca Febbre Persa', 'Club Ultimo Lento', 'Dancing Stella Spenta'] },
+  castello:  { name: 'Castello',  names: ['Castello dell\'Oktoberfest', 'Rocca del Boccale', 'Maniero Trincaforte'] },
+  nave:      { name: 'Nave',      names: ['Crociera Mal di Mare', 'Transatlantico Naufragio', 'Motonave Doppio Malto'] },
 };
+
+/** Il locale di ogni notte. Ogni quinta notte c'è un boss, a casa sua. */
+export const TOUR = ['bar', 'birreria', 'magazzino', 'discoteca', 'castello', 'nave', 'bar', 'magazzino', 'birreria', 'nave', 'castello', 'bar', 'birreria', 'magazzino', 'discoteca'];
+export const venueOf = (night) => TOUR[(night - 1) % TOUR.length];
+export const BOSSES = {
+  re:       { name: 'Re della Spina',   hp: 250, moves: ['lancio', 'carica', 'idrante'], sala: 'Sala del trono', floor: 'pietra' },
+  capitano: { name: 'Capitan Sbornia',  hp: 330, moves: ['lancio', 'carica', 'ancora'],  sala: 'Salone delle feste', floor: 'legno' },
+  dj:       { name: 'DJ Doppio Malto',  hp: 400, moves: ['lancio', 'carica', 'onda'],    sala: 'Pista centrale', floor: 'pista' },
+};
+export const bossOf = (night) => night % 5 ? null : Object.keys(BOSSES)[(night / 5 - 1) % 3];
+/** Notti da cui si può partire: le successive alla prima sono allenamento e non contano per la classifica. */
+export const STARTS = [1, 5, 10, 15];
 
 /** Imprevisti della notte: uno a caso dalla seconda in poi. */
 export const MODS = {

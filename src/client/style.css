@@ -110,3 +110,8 @@ small.soft { display: block; margin-top: .25rem; font-size: 1rem; }
   nav { overflow-x: auto; scrollbar-width: none; } nav button { flex: none; white-space: nowrap; } .mark { font-size: 1.35rem; } .hero { font-size: 2.6rem; }
   .pick { padding: .55rem .8rem; } .pick.pour { padding: .75rem .8rem; } .pick.pour b { font-size: 1.3rem; } .pick b { font-size: 1.05rem; } .ic, .pick { --i: 2.8rem; } .pick { grid-template-columns: 2.8rem 1fr; } .ic { width: 2.8rem; }
 }
+
+/* Boss: vita sotto l'orologio, scelta della notte in lobby */
+#boss { margin: .4rem auto 0; width: min(24rem, 44vw); } #boss b { font-size: 1.25rem; color: #ffd23e; } #boss .bar { height: 16px; } #boss.daze .bar i { background: #ffd23e; }
+#hud:has(#boss:not([hidden])) #toast { top: 10.2rem; } #hud:has(#boss:not([hidden])):has(#evt:not([hidden])) #toast { top: 12.4rem; }
+.nights { margin-top: .5rem; display: grid; grid-template-columns: 1fr 1fr; gap: .5rem; } .nights button { text-align: left; line-height: 1.15; } #panel .nights button[aria-pressed=true], #panel .nights button[aria-pressed=true]:hover { background: var(--beer); border-color: var(--foam); color: #2a1206; } .nights small { display: block; font-size: .95rem; }

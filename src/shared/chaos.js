@@ -1,6 +1,7 @@
 /** Il "caos": attrezzi da usare, birre agitate, carrello, barile mimo, buttafuori ed eventi a sorpresa. `r` è sempre la Room. */
 import * as K from './constants.js';
 import { segBlocked, moveCircle } from './physics.js';
+import * as Boss from './boss.js';
 import { facing, nearCart } from './reach.js';
 
 const { ITEMS, fwd, D } = K;
@@ -61,7 +62,7 @@ export function boom(r, it) {
   const { x, z, kind } = it, R = K.BLAST[kind]; r.remove(it); r.ev('boom', { x: r2(x), z: r2(z), k: kind, r: R }); r.noise(x, z, 1);
   const from = (o) => { const dx = o.x - x, dz = o.z - z, d = Math.hypot(dx, dz) || .01; return d > R || segBlocked(x, z, o.x, o.z, r.cols, 1) ? null : { d, k: 1 - d / R * .6, dx: dx / d, dz: dz / d }; };
   for (const p of r.players.values()) { const h = p.alive && from(p); if (!h) continue; p.ride = 0; r.shove(p, h.dx * 13 * h.k, h.dz * 13 * h.k); if (h.d < R * .5 && p.down <= 0) { p.hp = Math.max(5, p.hp - 8); r.fall(p, 1.5); } }
-  for (const m of r.monsters) { const h = from(m); if (!h) continue; m.stun = Math.max(m.stun, 2 + R * .5); m.wind = 0; m.path = null; moveCircle(m, h.dx * 1.6 * h.k, h.dz * 1.6 * h.k, .45, r.cols); if (m.carry) r.releaseCarry(m); if (m.type === 'mimo') cough(r, m); r.ev('mhit', { x: m.x, z: m.z, k: m.type }); }
+  for (const m of [...r.monsters]) { const h = from(m); if (!h) continue; if (m.boss) { Boss.hit(r, m, { bottiglia: 26, cassa: 42, fusto: 70 }[kind] * (.6 + .4 * h.k), r.players.get(it.last)); continue; } m.stun = Math.max(m.stun, 2 + R * .5); m.wind = 0; m.path = null; moveCircle(m, h.dx * 1.6 * h.k, h.dz * 1.6 * h.k, .45, r.cols); if (m.carry) r.releaseCarry(m); if (m.type === 'mimo') cough(r, m); r.ev('mhit', { x: m.x, z: m.z, k: m.type }); }
   for (const o of [...r.items.values()]) { if (o.loaded || o.cart || o.by.length) continue; const h = from(o); if (!h) continue; const m = ITEMS[o.kind].mass; o.vx += h.dx * 9 * h.k / m; o.vz += h.dz * 9 * h.k / m; o.vy = 3 / m; r.damage(o, 5.5 * h.k); }
   for (let i = 0; i < Math.round(R - 1); i++) spill(r, x + (r.rnd() - .5) * R, z + (r.rnd() - .5) * R, .9, 25);
 }
@@ -80,7 +81,7 @@ export function stepCart(r, c, dt, impact) {
     for (const id of [...c.cargo]) { const g = r.items.get(id); if (g) r.damage(g, impact * .6); }
     const p = rider(r, c); if (p) { p.ride = 0; r.fall(p, 1.3); }
   }
-  if (!c.by.length && Math.hypot(c.vx, c.vz) > 3) for (const m of r.monsters) if (m.stun <= 0 && dist(m, c) < 1) { m.stun = 1.8; if (m.carry) r.releaseCarry(m); if (m.type === 'mimo') cough(r, m); r.ev('mhit', { x: m.x, z: m.z, k: m.type }); }
+  if (!c.by.length && Math.hypot(c.vx, c.vz) > 3) for (const m of [...r.monsters]) if (m.boss) { if (!c.cd && dist(m, c) < 1.4) { c.cd = 1; Boss.hit(r, m, 30, r.players.get(c.last)); } } else if (m.stun <= 0 && dist(m, c) < 1) { m.stun = 1.8; if (m.carry) r.releaseCarry(m); if (m.type === 'mimo') cough(r, m); r.ev('mhit', { x: m.x, z: m.z, k: m.type }); }
 }
 
 // ------------------------------------------------------------------- barile mimo

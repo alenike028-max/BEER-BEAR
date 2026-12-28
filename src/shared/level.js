@@ -1,4 +1,4 @@
-import { S, COLS, ROWS, W, D, WALL_T, WALL_H, DOOR_W, ITEMS, VENUES, TINTS } from './constants.js';
+import { S, COLS, ROWS, W, D, WALL_T, WALL_H, DOOR_W, ITEMS, VENUES, TINTS, BOSSES, bossOf, venueOf } from './constants.js';
 import { mulberry, resolve } from './physics.js';
 import { Nav } from './nav.js';
 
@@ -8,6 +8,8 @@ export const FURN = {
   botte: [1.6, 1.6, 2.1], tino: [1.8, 1.8, 2.9], scaffale: [2.4, 0.9, 2.8], casse: [1.4, 1.4, 1.6],
   pallet: [1.4, 1.4, 0.6], cucina: [2.0, 0.75, 0.95], frigo: [0.95, 0.8, 2.1], wc: [0.6, 0.75, 0.9],
   scrivania: [1.7, 0.8, 0.8], divano: [2.1, 0.95, 0.85], jukebox: [1.0, 0.7, 1.7], slot: [0.8, 0.7, 1.8],
+  console: [2.2, 0.9, 1.2], cassone: [1.1, 0.9, 2.4], cubo: [1.6, 1.6, 0.7], cuccetta: [2.0, 0.95, 1.9], timone: [1.0, 0.8, 1.7], baule: [1.3, 0.8, 0.9],
+  trono: [1.5, 1.1, 2.7], armatura: [0.8, 0.8, 2.2], camino: [2.4, 0.8, 2.6], tavolata: [2.9, 1.6, 0.85],
 };
 const R = (name, wall, mid, floor = 0) => ({ name, wall, mid, floor });
 const ROOMS = {
@@ -38,17 +40,43 @@ const ROOMS = {
     R('Ufficio', ['scrivania', 'scaffale', 'divano'], [], 'moquette'),
     R('Spogliatoio', ['frigo', 'divano', 'wc'], ['tavolo'], 'piastrelle'),
   ],
+  discoteca: [
+    R('Pista', ['cassone', 'cassone', 'divano'], ['cubo', 'cubo'], 'pista'),
+    R('Console', ['cassone', 'cassone', 'slot'], ['console'], 'pista'),
+    R('Privé', ['divano', 'divano', 'frigo'], ['tavolo'], 'moquette'),
+    R('Bar luminoso', ['bottigliera', 'bottigliera', 'frigo'], ['bancone'], 'pista'),
+    R('Guardaroba', ['scaffale', 'scrivania', 'casse'], ['tavolo', 'tavolo'], 'moquette'),
+    R('Magazzino casse', ['cassone', 'casse', 'pallet'], ['casse', 'pallet'], 'cemento'),
+    R('Toilette', ['wc', 'wc'], [], 'piastrelle'),
+  ],
+  castello: [
+    R('Salone dei banchetti', ['camino', 'armatura', 'botte'], ['tavolata']),
+    R('Armeria', ['armatura', 'armatura', 'baule'], ['casse'], 'pietra'),
+    R('Cripta delle botti', ['botte', 'botte', 'baule'], ['botte', 'botte'], 'pietra'),
+    R('Cucine reali', ['cucina', 'camino', 'cucina'], ['tavolo'], 'piastrelle'),
+    R('Biblioteca', ['scaffale', 'scaffale', 'scrivania'], ['tavolo'], 'moquette'),
+    R('Sala dei tini', ['tino', 'botte', 'armatura'], ['tino', 'tino'], 'pietra'),
+    R('Tesoreria', ['baule', 'baule', 'armatura'], ['baule', 'baule'], 'pietra'),
+  ],
+  nave: [
+    R('Ponte', ['timone', 'divano', 'baule'], ['tavolo', 'tavolo']),
+    R('Cabina', ['cuccetta', 'cuccetta', 'baule'], [], 'moquette'),
+    R('Sala macchine', ['tino', 'casse', 'botte'], ['tino', 'tino'], 'cemento'),
+    R('Cambusa', ['cucina', 'frigo', 'scaffale'], ['casse'], 'piastrelle'),
+    R('Stiva', ['casse', 'pallet', 'botte'], ['casse', 'pallet'], 'cemento'),
+    R('Bar di bordo', ['bottigliera', 'bottigliera', 'jukebox'], ['bancone'], 'legno'),
+    R('Casinò', ['slot', 'slot', 'slot'], ['biliardo'], 'moquette'),
+  ],
 };
 
 export function quotas(night, players) {
-  const n = Math.min(night, 14), k = 0.7 + 0.3 * players;
+  const n = Math.min(night, 14), k = (0.7 + 0.3 * players) * (bossOf(night) ? .55 : 1); // nelle notti dei boss si carica meno
   return { money: Math.round((900 + 280 * (n - 1)) * k / 10) * 10, litres: Math.round((70 + 20 * (n - 1)) * k) };
 }
 
 export function generateLevel(seed, night = 1, players = 1) {
   const rnd = mulberry(seed), pick = (a) => a[rnd() * a.length | 0];
-  const kinds = Object.keys(VENUES);
-  const venue = kinds[(night - 1) % 3];
+  const venue = venueOf(night), boss = bossOf(night);
   const name = pick(VENUES[venue].names);
   const fc = 1 + (rnd() * 3 | 0), doorX = (fc + .5) * S;
 
@@ -69,7 +97,8 @@ export function generateLevel(seed, night = 1, players = 1) {
     for (const [a, b] of [[0, 1], [2, 3], [0, 2], [1, 3]]) edges.set(key(q[a], q[b]), 'open');
   };
   hall(Math.min(fc, COLS - 2), ROWS - 2);
-  hall(rnd() * (COLS - 1) | 0, rnd() * (ROWS - 3) | 0);
+  const ac = rnd() * (COLS - 1) | 0, ar = rnd() * (ROWS - 3) | 0; hall(ac, ar);
+  const arena = boss ? { x0: ac * S, x1: (ac + 2) * S, z0: ar * S, z1: (ar + 2) * S, cx: (ac + 1) * S, cz: (ar + 1) * S } : null, inA = (c, r) => !!boss && c >= ac && c < ac + 2 && r >= ar && r < ar + 2;
   const ek = [...edges.keys()];
   for (let i = 0; i < 4; i++) edges.set(pick(ek), 'open');
 
@@ -108,8 +137,8 @@ export function generateLevel(seed, night = 1, players = 1) {
     const hallRoom = Object.values(side).includes('open');
     // stanze varie: il tipo meno usato finora, mai uguale alle vicine, niente water in mezzo ai saloni
     const near = [rooms[rooms.length - 1], rooms[rooms.length - COLS]].map(q => q?.name), uses = (q) => rooms.filter(o => o.name === q.name).length + (near.includes(q.name) ? 9 : 0) + rnd() * 1.4;
-    const type = r === ROWS - 1 && c === fc ? ROOMS[venue][0] : [...new Map(ROOMS[venue].map(q => [q.name, q])).values()].filter(q => !(hallRoom && q.wall.includes('wc'))).map(q => [uses(q), q]).sort((a, b) => a[0] - b[0])[0][1];
-    rooms.push({ c, r, cx, cz, name: type.name, floor: type.floor || (venue === 'magazzino' ? 'cemento' : 'legno'), lit: rnd() < 0.78 || (r === ROWS - 1 && c === fc), flicker: rnd() < 0.25 });
+    const type = inA(c, r) ? R(BOSSES[boss].sala, ROOMS[venue][0].wall, [], BOSSES[boss].floor) : r === ROWS - 1 && c === fc ? ROOMS[venue][0] : [...new Map(ROOMS[venue].map(q => [q.name, q])).values()].filter(q => !(hallRoom && q.wall.includes('wc'))).map(q => [uses(q), q]).sort((a, b) => a[0] - b[0])[0][1];
+    rooms.push({ c, r, cx, cz, name: type.name, floor: type.floor || ({ magazzino: 'cemento', discoteca: 'pista' }[venue] || 'legno'), arena: inA(c, r), lit: rnd() < 0.78 || inA(c, r) || (r === ROWS - 1 && c === fc), flicker: rnd() < 0.25 && !inA(c, r) });
     for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
       if (rnd() < 0.12) continue;
       const kind = pick(type.wall), [w, d] = FURN[kind], a = sz < 0 ? 'n' : 's', b = sx < 0 ? 'w' : 'e';
@@ -124,7 +153,7 @@ export function generateLevel(seed, night = 1, players = 1) {
   }
 
   // nomi unici, così ci si orienta ("Cantina blu")
-  const count = {}; for (const r of rooms) { const n = count[r.name] = (count[r.name] || 0) + 1; const [t, hex] = TINTS[(n - 1 + r.name.length) % TINTS.length]; r.tint = hex; r.name += ' ' + t; }
+  const count = {}; for (const r of rooms) { if (r.arena) { r.tint = '#ffd23e'; continue; } const n = count[r.name] = (count[r.name] || 0) + 1; const [t, hex] = TINTS[(n - 1 + r.name.length) % TINTS.length]; r.tint = hex; r.name += ' ' + t; }
   // da ogni stanza, il lato che porta fuori per la via più breve
   const by = (c, r) => rooms[r * COLS + c], front = by(fc, ROWS - 1), line = [front]; front.out = 's'; front.steps = 0;
   for (const r of line) for (const [c2, r2, d] of [[r.c + 1, r.r, 'w'], [r.c - 1, r.r, 'e'], [r.c, r.r + 1, 'n'], [r.c, r.r - 1, 's']]) {
@@ -132,7 +161,7 @@ export function generateLevel(seed, night = 1, players = 1) {
     const o = by(c2, r2); if (!o.out) { o.out = d; o.steps = r.steps + 1; line.push(o); }
   }
   for (const r of rooms) r.sides = { n: r.r ? edges.get(key(id(r.c, r.r - 1), id(r.c, r.r))) : 'wall', w: r.c ? edges.get(key(id(r.c - 1, r.r), id(r.c, r.r))) : 'wall' };
-  const mods = ['niente', 'blackout', 'felice', 'bagnato'], mod = night < 2 ? 'niente' : mods[mulberry(seed ^ 77)() * 4 | 0];
+  const mods = ['niente', 'blackout', 'felice', 'bagnato'], mod = night < 2 || boss ? 'niente' : mods[mulberry(seed ^ 77)() * 4 | 0];
   if (mod === 'blackout') for (const r of rooms) r.lit = r === front;
 
   // --- cortile e furgone (cassone aperto verso il locale)
@@ -151,10 +180,10 @@ export function generateLevel(seed, night = 1, players = 1) {
 
   // --- oggetti: sempre almeno il doppio delle quote
   const q = quotas(night, players), items = [], nav = new Nav(colliders, { x: doorX, z: D - 1 }), wide = new Nav(colliders, { x: doorX, z: D - 1 }, .78);
-  const place = (kind) => {
+  const place = (kind, inside = false) => {
     const r = ITEMS[kind].r;
     for (let i = 0; i < 80; i++) {
-      const rm = pick(rooms); if (rm.r === ROWS - 1 && rm.c === fc && kind !== 'boccale') continue;
+      const rm = pick(rooms); if (rm.arena !== inside) continue; if (rm.r === ROWS - 1 && rm.c === fc && kind !== 'boccale') continue;
       const p = { x: rm.cx + (rnd() - .5) * (S - 1.6), z: rm.cz + (rnd() - .5) * (S - 1.6) };
       const free = { ...p }; if (resolve(free, r + 0.2, colliders)) continue;
       const N = r > .5 ? wide : nav, n = N.pos(N.cell(p)); if (Math.hypot(n.x - p.x, n.z - p.z) > (r > .5 ? .4 : 1.2)) continue; // niente oggetti incastrati
@@ -163,13 +192,13 @@ export function generateLevel(seed, night = 1, players = 1) {
     }
     return null;
   };
-  let L = 0, M = 0;
+  let L = 0, M = 0; if (boss) for (const k of ['cassa', 'cassa', 'cassa', 'cassa', 'bottiglia', 'bottiglia', 'boccale']) for (let i = 0; i < 4 && !place(k, true); i++) ;
   for (const k of ['fusto', 'cassa', 'cassa']) L += place(k)?.litres || 0;
   for (let g = 0; g < 200 && L < q.litres * 2.4; g++) L += place(pick(['fusto', 'fusto', 'cassa', 'cassa', 'cassa', 'bottiglia']))?.litres || 0;
   const loot = ['liquore', 'liquore', 'registratore', 'insegna', 'trofeo', 'gramofono', 'spillatore', 'flipper', 'alambicco'];
   for (let g = 0; g < 200 && M < q.money * 2.4; g++) M += place(pick(loot))?.value || 0;
   for (let i = 0; i < 10; i++) place(i % 2 ? 'boccale' : 'bottiglia');
 
-  return { seed, night, mod, venue, name, rooms, walls, pillars, furniture, doors, colliders, items, truck, zone, yard, fence, doorX, quota: q,
+  return { seed, night, mod, venue, boss, arena, name, rooms, walls, pillars, furniture, doors, colliders, items, truck, zone, yard, fence, doorX, quota: q,
     spawn: [0, 1, 2, 3].map(i => ({ x: doorX + (i - 1.5) * 1.3, z: D + 2.6 })) };
 }

@@ -6,6 +6,7 @@ import { moveCircle, segBlocked } from '../shared/physics.js';
 import { reach, facing, nearCart } from '../shared/reach.js';
 import { EVENTS } from '../shared/chaos.js';
 import { Surprise } from './surprise.js';
+import { BossFx } from './bosses.js';
 import { find, EMOTES } from '../shared/looks.js';
 import { makeGfx, portraits, QUALITY } from './gfx.js';
 import { buildLevel } from './scene.js';
@@ -35,7 +36,7 @@ const lamps = Array.from({ length: 6 }, () => { const l = new THREE.PointLight('
 const yardL = [-1, 1].map(() => { const l = new THREE.PointLight('#ffc678', 60, 24, 1.4); scene.add(l); return l; });
 const rim = new THREE.DirectionalLight('#6fa8ff', .55); rim.position.set(12, 20, 16); scene.add(rim);
 const glows = [0, 1].map(() => { const l = new THREE.PointLight('#fff4c8', 0, 20, 1); scene.add(l); return l; });
-const fx = new Fx(scene), snd = new Sound(), puds = new Puddles(scene), map = new MapView(), surprise = new Surprise(scene);
+const fx = new Fx(scene), snd = new Sound(), puds = new Puddles(scene), map = new MapView(), surprise = new Surprise(scene), bossFx = new BossFx(scene);
 // luccichio sugli oggetti da prendere: ambra la birra, verde acqua i valori
 const GN = 200, gp = new Float32Array(GN * 3), gc = new Float32Array(GN * 4), gg = new THREE.BufferGeometry(); gg.setAttribute('position', new THREE.BufferAttribute(gp, 3)); gg.setAttribute('aC', new THREE.BufferAttribute(gc, 4));
 const glint = new THREE.Points(gg, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { h: fx.u.h }, vertexShader: 'attribute vec4 aC;varying vec4 c;uniform float h;void main(){c=aC;vec4 m=modelViewMatrix*vec4(position,1.);gl_Position=projectionMatrix*m;gl_PointSize=.3*h/max(.6,-m.z);}', fragmentShader: 'varying vec4 c;void main(){vec2 p=abs(gl_PointCoord-.5)*2.;float a=pow(max(0.,1.-p.x),3.)*exp(-p.y*14.)+pow(max(0.,1.-p.y),3.)*exp(-p.x*14.);gl_FragColor=vec4(c.rgb*1.6,a*c.a);}' })); glint.frustumCulled = false; scene.add(glint);
@@ -61,7 +62,7 @@ const voice = new Voice((w) => { if (playing()) act({ t: 'spell', id: w }); }, (
 function setLevel(seed, night, crew) {
   built?.dispose(); lv = generateLevel(seed, night, crew); built = buildLevel(lv); scene.add(built.root); map.reset(lv); map.edge = built.edge; built.truck.screen(0, lv.quota.litres, 0, lv.quota.money);
   yardL.forEach((l, i) => l.position.set(lv.doorX + (i ? 6.3 : -6.3), 4.2, D + 4)); lamps.forEach(l => { l.color.copy(built.color); l.intensity = 0; l.userData.r = null; }); if (over) over.color.copy(built.color); rim.target.position.set(lv.doorX, 0, D); scene.add(rim.target);
-  for (const it of items.values()) it.obj.removeFromParent(); items.clear(); for (const m of mons) { m.root.removeFromParent(); m.icon.removeFromParent(); } mons = []; trail.length = 0;
+  for (const it of items.values()) it.obj.removeFromParent(); items.clear(); for (const m of mons) { m.root.removeFromParent(); m.icon.removeFromParent(); } mons = []; trail.length = 0; bossFx.clear();
 }
 function setItem(a) {
   const [id, kind, x, y, z, yaw, value, litres, loaded, by, hp, cart, fuse, ch] = a; let it = items.get(id);
@@ -81,7 +82,7 @@ function onMsg(m) {
 }
 function phase(p, was) {
   $('hud').hidden = p !== 'playing'; snd.music(p !== 'playing'); ui.view = 'gioca';
-  if (p === 'playing') { me.stam = 1; me.pitch = 0; met.clear(); $('intro').hidden = true; toast(`${lv.name}: ${lv.quota.litres} litri e ${lv.quota.money} € da portare al furgone.${lv.mod !== 'niente' ? ' ' + K.MODS[lv.mod].desc : ''}`, 7); lock(); }
+  if (p === 'playing') { me.stam = 1; me.pitch = 0; met.clear(); $('intro').hidden = true; toast(`${lv.name}: ${lv.quota.litres} litri e ${lv.quota.money} € da portare al furgone.${lv.boss ? ` Prima però va battuto ${K.BOSSES[lv.boss].name}: è nella sala segnata in oro sulla mappa (Tab).` : ''}${lv.mod !== 'niente' ? ' ' + K.MODS[lv.mod].desc : ''}`, 8); lock(); }
   else { document.exitPointerLock?.(); setPause(false); keys.clear(); bigMap = false; if (was === 'playing') { snd.play(p === 'shop' ? 'win' : 'lose'); gained = 0; acc.result(meta.result).then(g => { gained = g; ui.draw(); }); } }
 }
 
@@ -103,16 +104,16 @@ function event(e) {
     case 'drink': snd.play('drink', at); bearOf(e.id)?.play('drink'); fx.puff(e.x - Math.sin(own ? me.yaw : 0) * .5, 1.35, e.z - Math.cos(own ? me.yaw : 0) * .5, 4, '#fff4da', { alpha: .5, size: .16, life: .7 }); if (own) { me.sipT = 1.15; } break;
     case 'hic': snd.play('hic', at, { vol: .8 }); fx.puff(e.x, 1.7, e.z, 3, '#ffe2a0', { size: .14, alpha: .7, up: .9 }); if (own) { me.pitch += .12; me.shake = .25; loudness(.7); } break;
     case 'fall': snd.play('thud', at, { vol: .9 }); fx.puff(e.x, .15, e.z, 10, '#cdbb9b', { alpha: .4, spread: 1, size: .6 }); if (own) { me.shake = .7; loudness(.8); toast(e.s > 4 ? 'Hai bevuto troppo: collasso.' : 'Ti sei ribaltato.', 2); } break;
-    case 'hurt': snd.play('hurt', at, { vol: .9 }); bearOf(e.id)?.play('hurt'); fx.burst(e.x, 1.2, e.z, 10, ['#ffe27a', '#ff7a5e'], 3, .04); if (own) { me.hurt = 1; me.shake = 1; toast(`Colpito: ${FOES[e.k][0]}. ${FOES[e.k][2]}`, 3.5); } break;
+    case 'hurt': snd.play('hurt', at, { vol: .9 }); bearOf(e.id)?.play('hurt'); fx.burst(e.x, 1.2, e.z, 10, ['#ffe27a', '#ff7a5e'], 3, .04); if (own) { me.hurt = 1; me.shake = 1; toast(`Colpito: ${FOES[e.k][0]}.${K.BOSSES[e.k] ? '' : ' ' + FOES[e.k][2]}`, K.BOSSES[e.k] ? 1.5 : 3.5); } break;
     case 'wind': snd.play('growl', e, { vol: .8, range: 14 }); break;
-    case 'slam': snd.play('thud', e, { vol: 1, range: 26 }); nearMon(e, 'mastro')?.slam(); fx.ring(e.x, e.z, 2.4, '#ff8a3c'); fx.burst(e.x, .1, e.z, 16, ['#8a7a66', '#5b4a3a'], 4, .06); fx.puff(e.x, .2, e.z, 9, '#b7a58a', { alpha: .45, spread: 1.1, size: .8 }); if (Math.hypot(e.x - me.x, e.z - me.z) < 7) me.shake = Math.max(me.shake, .6); break;
+    case 'slam': snd.play('thud', e, { vol: 1, range: 26 }); nearMon(e, e.k || 'mastro')?.slam(); fx.ring(e.x, e.z, 2.4, '#ff8a3c'); fx.burst(e.x, .1, e.z, 16, ['#8a7a66', '#5b4a3a'], 4, .06); fx.puff(e.x, .2, e.z, 9, '#b7a58a', { alpha: .45, spread: 1.1, size: .8 }); if (Math.hypot(e.x - me.x, e.z - me.z) < 7) me.shake = Math.max(me.shake, .6); break;
     case 'death': snd.play('death', at, { vol: .7, range: 50 }); fx.puff(e.x, .8, e.z, 14, '#bfe6ff', { alpha: .5, up: 1.4 }); toast(own ? 'Sei un fantasma. Clicca per fare BOO e distrarre il Mastro.' : `${nameOf(e.id)} è al tappeto. Porta il suo peluche al furgone.`, 5); break;
     case 'spare': toast('Vita di scorta usata. La prossima è l\'ultima.', 4); break;
     case 'revive': snd.play('revive', e, { range: 80 }); fx.ring(e.x, e.z, 2.5, '#7dffb0'); toast(`${nameOf(e.id)} è tornato!`, 3); break;
     case 'growl': snd.play('growl', e, { vol: 1, range: 34 }); break;
     case 'steal': snd.play('steal', e, { vol: .7, range: 26 }); fx.puff(e.x, .6, e.z, 5, '#d8d2c6', { alpha: .3 }); if (Math.hypot(e.x - me.x, e.z - me.z) < 14) toast(`Il Procione ha rubato: ${d.name}. Panciata!`, 2.5); break;
     case 'mhit': snd.play('thud', e); fx.burst(e.x, 1.2, e.z, 12, ['#ffe27a', '#fff'], 3, .04); break;
-    case 'horn': snd.play('horn', e, { range: 90 }); built.thump(); fx.puff(lv.truck.x + 1.5, .5, lv.truck.z + 4.6, 10, '#9aa0a8', { alpha: .5, size: .7 }); if (!snap.ok) toast('Quota non raggiunta: non si parte.', 2); break;
+    case 'horn': snd.play('horn', e, { range: 90 }); built.thump(); fx.puff(lv.truck.x + 1.5, .5, lv.truck.z + 4.6, 10, '#9aa0a8', { alpha: .5, size: .7 }); if (!snap.ok) toast(theBoss() ? `Non si parte finché ${K.BOSSES[lv.boss].name} è in piedi.` : 'Quota non raggiunta: non si parte.', 2.5); break;
     case 'grab': snd.play('grab', e); break;
     case 'boo': snd.play('boo', e, { vol: .8 }); fx.ring(e.x, e.z, 3, '#a8ddff', .8); fx.puff(e.x, 1.2, e.z, 12, '#dff4ff', { alpha: .4 }); break;
     case 'emote': bearOf(e.id)?.play(e.n); snd.play({ ciao: 'grab', balla: 'coin', brinda: 'clink', pancia: 'drum' }[e.n], playing() ? at : null, { vol: .5 }); if (own && playing()) { me.emote = { ciao: 2, balla: 4 }[e.n] || 2.2; me.camYaw = me.yaw; } break;
@@ -127,6 +128,18 @@ function event(e) {
     case 'cough': snd.play('sputa', e, { vol: 1 }); fx.splash(e.x, e.z, 0); if (Math.hypot(e.x - me.x, e.z - me.z) < 12) toast(`Il barile ha sputato: ${d.name}!`, 2.5); break;
     case 'hey': snd.play('ehi', e, { vol: 1, range: 26 }); break;
     case 'kick': snd.play('calcio', at, { vol: 1, range: 40 }); fx.puff(e.x, .8, e.z, 14, '#fff1d0', { alpha: .5, spread: .9 }); fx.ring(e.x, e.z, 2, '#ffd34d', .8); if (own) { me.shake = 1.3; me.pitch = .5; } toast(own ? 'Buttato fuori! Per rientrare indisturbato, balla davanti a lui (4).' : `${nameOf(e.id)} è volato fuori dal locale.`, 3.5); break;
+    case 'boss': snd.play('ruggito', null, { vol: .9 }); fx.ring(e.x, e.z, 8, '#ffd23e'); me.shake = Math.max(me.shake, .8); toast(`${K.BOSSES[e.k].name} si è svegliato!`, 3.5); break;
+    case 'mossa': snd.play(e.k === 'lancio' ? 'fischio' : 'growl', e, { vol: .8, range: 30 }); if (e.k === 'onda' && K.BOSSES[e.w] && Math.hypot(e.x - me.x, e.z - me.z) < 18) toast('Arriva l\'onda: balla (4) o mettiti dietro il pilastro!', 2.2); break;
+    case 'lancio': bossFx.shot(e); break;
+    case 'schiocco': snd.play('crash', e, { vol: .9, range: 30 }); fx.splash(e.x, e.z, 1); fx.shards(e.x, .4, e.z, 14); fx.ring(e.x, e.z, 1.6, '#ff8a3c'); if (close) me.shake = Math.max(me.shake, .6); break;
+    case 'carica': snd.play('ehi', e, { vol: 1, range: 30 }); fx.puff(e.x, .2, e.z, 12, '#cdbb9b', { alpha: .5, spread: 1 }); break;
+    case 'schianto': snd.play('boom', e, { vol: .8, range: 34 }); fx.shards(e.x, 1, e.z, 26, ['#9a8a72', '#cdbb9b', '#5b4a3a']); fx.puff(e.x, 1, e.z, 14, '#cdbb9b', { alpha: .5, spread: 1, size: .8 }); me.shake = Math.max(me.shake, .7); toast('È stordito: adesso!', 2); break;
+    case 'getto': snd.play('schiuma', e, { vol: .9, range: 28 }); break;
+    case 'ancora': snd.play('clang', e, { vol: 1, range: 30 }); fx.ring(e.x, e.z, 5, '#ff8a3c', .5); fx.ring(e.x, e.z, 5, '#fff4da', 1.1); fx.puff(e.x, .3, e.z, 18, '#cdbb9b', { alpha: .4, spread: 2.4 }); break;
+    case 'onda': snd.play('onda', e, { vol: 1, range: 40 }); bossFx.pulse(e); break;
+    case 'ritmo': fx.ring(e.x, e.z, 1.4, '#7dffb0', .3); if (own) { snd.play('coin'); float(e.x, 1.9, e.z, 'A tempo!', '#7dffb0'); } break;
+    case 'bosshit': snd.play('colpo', e, { vol: 1, range: 30 }); fx.burst(e.x, 1.5, e.z, 18, ['#ffe27a', '#fff', '#f4a21a'], 4, .05); float(e.x, 2.6, e.z, `-${e.v}`, '#ffd23e'); break;
+    case 'bossko': snd.play('fanfara', null, { vol: .8 }); for (let i = 1; i < 5; i++) fx.ring(e.x, e.z, i * 2.4, i % 2 ? '#ffd23e' : '#fff4da', .1 + i * .3); fx.splash(e.x, e.z, 1); fx.splash(e.x, e.z, 1); fx.puff(e.x, 1.2, e.z, 34, '#ffe9a0', { alpha: .7, spread: 1.8, size: 1, up: 1.4, life: 1.8 }); fx.shards(e.x, 1, e.z, 40, ['#ffc93a', '#a3202e', '#fff4da']); me.shake = 1.2; toast(`${K.BOSSES[e.k].name} è a terra! Raccogli la corona e completa le quote.`, 6); break;
     case 'evt': snd.play(e.k === 'blackout' ? 'buio' : 'allarme', null, { vol: .7 }); toast(`${EVENTS[e.k].name}${e.k === 'blackout' ? '' : ': ' + e.room}! ${EVENTS[e.k].desc}`, 5.5); break;
     case 'evtend': if (e.k === 'blackout') { snd.play('luce', null, { vol: .5 }); toast('Torna la luce.', 1.8); } else { fx.puff(e.x, 1.4, e.z, 10, '#cfd8e8', { alpha: .5 }); toast(e.k === 'karaoke' ? 'Karaoke spento.' : 'Il tubo si è svuotato.', 1.8); } break;
     case 'tip': snd.play('coin', e, { vol: .5 }); float(e.x, 2, e.z, `+${e.v} €`, '#ffe27a'); break;
@@ -136,7 +149,7 @@ function event(e) {
 
 // --------------------------------------------------------------- interfaccia di gioco
 const WORDS = [[99, 'collassato'], [75, 'ti ribalti'], [55, 'ubriaco'], [30, 'alticcio'], [8, 'allegro'], [0, '']], met = new Set(), known = new Set((store.get('met') || '').split(','));
-let lastTime = 0;
+let lastTime = 0; const theBoss = () => snap?.m.find(m => m.b);
 function hud() {
   const p = mine(); if (!p || !playing()) return; const q = lv.quota;
   text('litres', `${snap.litres} / ${q.litres} l`); text('money', `${snap.money} / ${q.money} €`); $('litres').className = snap.litres >= q.litres ? 'ok' : ''; $('money').className = snap.money >= q.money ? 'ok' : ''; built.truck.screen(snap.litres, q.litres, snap.money, q.money);
@@ -145,6 +158,7 @@ function hud() {
   pct($('hp'), p.hp / (100 + meta.up.pancia * 25)); pct($('drunk'), p.dr / 100); text('drunkword', p.a ? WORDS.find(w => p.dr >= w[0])[1] : 'fantasma');
   pct2('sk-luce', p.cd[0] / K.SPELLS.luce.cd); pct2('sk-spingi', p.cd[1] / K.SPELLS.spingi.cd);
   { const e = snap.fx; $('evt').hidden = !e; if (e) text('evt', `${EVENTS[e.k].name}, ${e.t} s`); }
+  { const b = theBoss(); $('boss').hidden = !b || !!b.b.z; if (b) { text('bossname', K.BOSSES[b.k].name + (b.st ? ', stordito' : '')); $('boss').className = b.st ? 'daze' : ''; pct($('bosshp'), b.b.h / 100); } }
   const crew = meta.players.length > 1 ? meta.players.filter(m => m.id !== myId).map(m => { const s = snap.p.find(x => x.id === m.id); return `<li class="${s?.a ? '' : 'dead'}"><i class="dot" style="background:${K.COLORS[m.color]}"></i>${esc(m.name)}<span class="bar red"><i style="width:${Math.max(0, s?.hp || 0) / (1 + meta.up.pancia * .25)}%"></i></span></li>`; }).join('') : ''; if (crew !== hud.c) $('crew').innerHTML = hud.c = crew;
 }
 const pct2 = (id, k) => { $(id).firstElementChild.style.height = clamp(k, 0, 1) * 100 + '%'; };
@@ -189,7 +203,7 @@ let camp = 0; const ui = new UI({
       snd.music(true);
     } catch (e) { conn = null; ui.err = e.message; }
   },
-  start: () => { lock(); act({ t: 'start' }); }, ready: () => act({ t: 'ready' }), emote: (id) => act({ t: 'emote', id }), buy: (id) => { act({ t: 'buy', id }); snd.play('coin'); }, open: () => { conn.open = !conn.open; ui.draw(); }, quit: () => quit(),
+  start: () => { lock(); act({ t: 'start' }); }, ready: () => act({ t: 'ready' }), from: (n) => act({ t: 'from', n: +n }), emote: (id) => act({ t: 'emote', id }), buy: (id) => { act({ t: 'buy', id }); snd.play('coin'); }, open: () => { conn.open = !conn.open; ui.draw(); }, quit: () => quit(),
   dress: () => { dressMe(); hero(); act({ t: 'look', look: acc.look }); }, settings, set: (v) => setOpt(v), option: (k, v) => { if (k === 'sens') { opt.sens = +v; store.set('sens', v); } if (k === 'q' && v !== opt.q) { store.set('q', v); if (!conn) location.reload(); else ui.note = 'La nuova qualità vale dalla prossima apertura.'; refresh(); } },
 });
 function settings() {
@@ -267,7 +281,7 @@ function view(dt, p) {
   torch.position.set(me.x - fz1 * .25, me.eye + .12, me.z + fx1 * .25); torch.target.position.set(me.x + fx1 * c * 6, me.eye + Math.sin(me.pitch) * 6, me.z + fz1 * c * 6); { let d = 1; while (d < 7 && seesMe(me.x + fx1 * d, me.z + fz1 * d)) d += .7; const h = target ? 1.2 : d; me.glare = (me.glare ?? 1) + ((.34 + .66 * Math.min(1, h / 6)) - (me.glare ?? 1)) * Math.min(1, dt * 6); } torch.intensity = (p.a ? 11 : 4) * me.glare;  if (third > .1) { torch.position.set(me.x + fx1 * 4, 2.6, me.z + fz1 * 4); torch.target.position.set(me.x, 1, me.z); }
   Object.assign(snd.ear, { x: me.x, z: me.z, yaw: me.yaw });
   if ((mapT -= dt) <= 0) { mapT = .06; const r = built.room(me.x, me.z); map.visit(r); for (const o of snap.p) if (o.a) map.visit(built.room(o.x, o.z)); $('place').style.color = r?.tint || ''; text('place', r ? r.name : me.z > D ? 'Cortile' : ''); if (r && r !== view.r) { view.r = r; }
-    const T = lv.truck, route = map.route(me, built), o = { me: { x: me.x, z: me.z, yaw: me.yaw, c: '#ffffff' }, route, crew: snap.p.filter(q => q.id !== myId).map(q => ({ x: q.x, z: q.z, yaw: q.yaw, c: colorOf(q.id) })), marks: snap.fx && snap.fx.k !== 'blackout' ? [...marks, { x: snap.fx.x, z: snap.fx.z, c: snap.fx.k === 'karaoke' ? '#ff4fa3' : '#ffb52e', p: t * 1.2 % 1 }] : marks, items: [...items.values()].filter(i => !i.loaded && !i.cart && !i.by.length && map.seen.has(built.room(i.x, i.z))).map(i => [i.x, i.z, ITEMS[i.kind].tool ? '#7fd0ff' : i.kind === 'peluche' ? '#ff7ad0' : i.litres > 3 ? '#ffb52e' : i.value > 40 ? '#6ff0d0' : '#c9a77a']) };
+    const T = lv.truck, route = map.route(me, built), o = { boss: !!theBoss(), me: { x: me.x, z: me.z, yaw: me.yaw, c: '#ffffff' }, route, crew: snap.p.filter(q => q.id !== myId).map(q => ({ x: q.x, z: q.z, yaw: q.yaw, c: colorOf(q.id) })), marks: snap.fx && snap.fx.k !== 'blackout' ? [...marks, { x: snap.fx.x, z: snap.fx.z, c: snap.fx.k === 'karaoke' ? '#ff4fa3' : '#ffb52e', p: t * 1.2 % 1 }] : marks, items: [...items.values()].filter(i => !i.loaded && !i.cart && !i.by.length && map.seen.has(built.room(i.x, i.z))).map(i => [i.x, i.z, ITEMS[i.kind].tool ? '#7fd0ff' : i.kind === 'peluche' ? '#ff7ad0' : i.litres > 3 ? '#ffb52e' : i.value > 40 ? '#6ff0d0' : '#c9a77a']) };
     map.mini(o); $('bigmap').hidden = !bigMap; if (bigMap) map.big(o); let m = 0; for (let i = 1; i < route.length; i++) m += Math.hypot(route[i][0] - route[i - 1][0], route[i][1] - route[i - 1][1]); text('way', `Furgone a ${Math.round(r ? m : Math.hypot(T.x - me.x, T.z - me.z))} m`); }
   sniffCd = Math.max(0, sniffCd - dt); pct2('sk-fiuta', sniffCd / 9);
   for (let i = trail.length - 1; i >= 0; i--) { const q = trail[i]; if ((q.t -= dt) <= 0) { if (Math.hypot(q.x - me.x, q.z - me.z) < 26) fx.puff(q.x, .3, q.z, 1, q.n % 2 ? '#ffc24d' : '#7dffb0', { size: .22, alpha: .85, up: .1, spread: .08, life: 1.3, grow: .3 }); q.t = 1; if (!--q.n) trail.splice(i, 1); } }
@@ -303,7 +317,7 @@ const solo = () => meta?.code === 'SOLO';
 const ICON = {}; function iconTex(k) { return ICON[k] ||= (() => { const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d'), col = { caccia: '#e2482d', colpo: '#ff8a1c', fermo: '#4fb8ff', ladro: '#f6a81c', stordito: '#ffd34d', festa: '#ff7ac0' }[k]; g.fillStyle = col; g.strokeStyle = '#10100c'; g.lineWidth = 7; g.beginPath(); g.arc(64, 64, 54, 0, 7); g.fill(); g.stroke(); g.fillStyle = g.strokeStyle = '#10100c'; g.lineWidth = 10; g.lineCap = 'round';
   if (k === 'fermo') { g.beginPath(); g.ellipse(64, 64, 36, 22, 0, 0, 7); g.stroke(); g.beginPath(); g.arc(64, 64, 12, 0, 7); g.fill(); } else if (k === 'stordito') { g.beginPath(); for (let a = 0; a < 15; a += .2) g.lineTo(64 + Math.cos(a) * a * 2.2, 64 + Math.sin(a) * a * 2.2); g.stroke(); } else if (k === 'ladro') { g.beginPath(); g.moveTo(46, 52); g.lineTo(82, 52); g.quadraticCurveTo(100, 92, 64, 94); g.quadraticCurveTo(28, 92, 46, 52); g.fill(); g.beginPath(); g.moveTo(50, 44); g.lineTo(78, 44); g.stroke(); } else { g.font = '92px "Bowlby One", Impact'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText({ colpo: '!!', festa: '\u266B' }[k] || '!', 64, 70); }
   const x = new THREE.CanvasTexture(c); x.colorSpace = THREE.SRGBColorSpace; return x; })(); }
-const TALL = { mastro: 2.95, gnomo: 2.35, procione: 1.75, mimo: 1.5, buttafuori: 2.95 };
+const TALL = { mastro: 2.95, gnomo: 2.35, procione: 1.75, mimo: 1.5, buttafuori: 2.95, re: 3.3, capitano: 3.25, dj: 3.35 };
 function drawWorld(dt) {
   const k = 1 - Math.exp(-dt * 13), k2 = 1 - Math.exp(-dt * 20); let n = 0;
   for (const it of items.values()) {
@@ -311,12 +325,14 @@ function drawWorld(dt) {
     if (n < GN && !it.loaded && !it.cart && !it.by.length && d > 1.6 && d < 15) { const tw = Math.max(0, Math.sin(t * 2.4 + it.id * 1.7)), c = ITEMS[it.kind].tool ? [.5, .8, 1] : it.kind === 'peluche' ? [1, .4, .8] : it.litres ? [1, .68, .16] : [.35, 1, .8]; gp.set([o.position.x, o.position.y + ITEMS[it.kind].r + .35, o.position.z], n * 3); gc.set([...c, (.25 + tw * .75) * Math.min(1, (15 - d) / 4)], n * 4); n++; }
   }
   gg.setDrawRange(0, n); gg.attributes.position.needsUpdate = gg.attributes.aC.needsUpdate = true; if (target) { outline.position.copy(target.obj.position); outline.rotation.copy(target.obj.rotation); outline.visible = items.has(target.id); }
+  for (const m of mons.splice(snap?.m.length || 0)) { m.root.removeFromParent(); m.icon.removeFromParent(); } // chi non c'è più
   (snap?.m || []).forEach((s, i) => {
-    let m = mons[i]; if (!m || m.kind !== s.k) { m?.root.removeFromParent(); m = mons[i] = makeMonster(s.k); m.root.position.set(s.x, 0, s.z); m.root.add(groundShadow(s.k === 'mastro' ? 2 : 1.4)); m.icon = new THREE.Sprite(new THREE.SpriteMaterial({ transparent: true, depthWrite: false, fog: false })); scene.add(m.root, m.icon); }
+    let m = mons[i]; if (!m || m.kind !== s.k) { m?.root.removeFromParent(); m = mons[i] = makeMonster(s.k); m.root.position.set(s.x, 0, s.z); m.root.add(groundShadow(s.b ? 2.8 : s.k === 'mastro' ? 2 : 1.4)); m.icon = new THREE.Sprite(new THREE.SpriteMaterial({ transparent: true, depthWrite: false, fog: false })); scene.add(m.root, m.icon); }
     const r = m.root; r.visible = playing(); if (Math.hypot(s.x - r.position.x, s.z - r.position.z) > 5) { fx.puff(r.position.x, .7, r.position.z, 10, '#cfd8e8', { alpha: .5 }); r.position.set(s.x, 0, s.z); } const ox = r.position.x, oz = r.position.z; r.position.x += (s.x - ox) * k; r.position.z += (s.z - oz) * k; r.rotation.y = lerpA(r.rotation.y, s.yaw, k);
     m.st = (m.st || 0) + Math.hypot(r.position.x - ox, r.position.z - oz); if (s.k === 'mastro' && m.st > 1.5) { m.st = 0; snd.play('thud', r.position, { vol: .55, range: 20 }); fx.puff(ox, .08, oz, 2, '#a8977c', { alpha: .25 }); } if (s.k === 'mastro' && Math.random() < dt * .12) snd.play('sniff', r.position, { vol: .9 }); if (s.k === 'gnomo' && s.mv && Math.random() < dt * .5) snd.play('giggle', r.position, { vol: .6, range: 18 });
     m.update(dt, s, t); const st = s.w ? 'colpo' : s.st ? 'stordito' : s.k === 'mastro' ? s.h && 'caccia' : s.k === 'gnomo' ? (s.seen ? 'fermo' : s.h && 'caccia') : s.k === 'buttafuori' ? (s.d ? 'festa' : s.h && 'caccia') : s.k === 'mimo' ? s.h && 'caccia' : s.c && 'ladro'; m.icon.visible = !!st && r.visible; if (st) { if (m.is !== st) { m.is = st; m.pop = .4; m.icon.material.map = iconTex(st); m.icon.material.needsUpdate = true; } m.pop = Math.max(0, m.pop - dt); const z = .46 + m.pop * 1.1 + (s.w ? Math.sin(t * 30) * .06 : 0); m.icon.scale.set(z, z, 1); m.icon.position.set(r.position.x, TALL[s.k] + Math.sin(t * 3) * .04, r.position.z); } else m.is = '';
   });
+  { const i = snap && playing() ? snap.m.findIndex(m => m.b) : -1; bossFx.update(dt, t, i < 0 ? null : snap.m[i], mons[i]?.root, lv.colliders, fx, snd); }
   surprise.update(dt, t, playing() ? snap?.fx : null, snd, fx); built.power(surprise.power); hemi.intensity = .95 * (.4 + .6 * surprise.power);
   // sei luci vere, assegnate alle lampade più vicine
   const near = built.lamps.map(l => [l, Math.hypot(l.x - cam.position.x, l.z - cam.position.z)]).filter(q => q[1] < 28).sort((a, b) => a[1] - b[1]).slice(0, 6).map(q => q[0]);

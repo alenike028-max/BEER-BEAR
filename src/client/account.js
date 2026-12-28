@@ -16,7 +16,7 @@ export const me = {
   async load() { if (SOLO) return; try { this.cfg = await api('config'); if (this.cfg.accounts) this.user = (await api('me')).user; } catch { /* resta il gioco da soli */ } },
   setLook(l) { const v = cleanLook(l, this.level); if (!this.user) { this.guest.look = v; store.set('look', JSON.stringify(v)); return; } this.user.look = v; clearTimeout(this.t); this.t = setTimeout(() => api('look', { look: v }).catch(() => {}), 500); },
   async result(r) { // esperienza a fine notte
-    if (this.user) { try { const j = await api('result', { win: r.win, night: r.night, litres: r.litres, money: r.money }); this.user = j.user; return j.gained; } catch { return 0; } }
-    const g = r.win ? 80 + r.night * 25 + Math.round(r.litres * .4) : 20 + Math.min(40, Math.round(r.litres * .3)); this.guest.xp += g; store.set('xp', this.guest.xp); return g;
+    if (this.user) { try { const j = await api('result', { win: r.win && !r.prova, night: r.night, litres: r.litres, money: r.money }); this.user = j.user; return j.gained; } catch { return 0; } }
+    const g = r.win && !r.prova ? 80 + r.night * 25 + Math.round(r.litres * .4) : 20 + Math.min(40, Math.round(r.litres * .3)); this.guest.xp += g; store.set('xp', this.guest.xp); return g;
   },
 };
