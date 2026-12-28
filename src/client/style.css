@@ -80,3 +80,6 @@ kbd { font: inherit; background: var(--foam); color: #1b1a14; border-radius: 6px
 #pause { position: fixed; inset: 0; overflow: auto; display: grid; place-items: safe center; background: rgba(4,16,18,.78); padding: 1rem; } #pause .sign { width: min(34rem, 100%); }
 @media (max-width: 860px) { #ui { grid-template: auto 1fr auto auto / 1fr; } #dock { grid-area: 4 / 1; } #top { flex-wrap: wrap; gap: .5rem 1rem; } nav { order: 3; width: 100%; } nav button { padding: .3em .55em; font-size: 1rem; } #panel { grid-row: 3; align-self: end; max-height: 68vh; } #ui::before { background: linear-gradient(transparent 20%, rgba(5,20,20,.85) 60%); } .hero { font-size: 3.2rem; } }
 @media (prefers-reduced-motion: reduce) { *, *::before { transition: none !important; animation-duration: .01s !important; } #floats b { animation-duration: 1.4s !important; } }
+
+/* menu leggibile sopra la scena su schermi stretti */
+@media (max-width: 800px) { #top::before { content: ''; position: fixed; inset: 0 0 auto; height: 9rem; background: linear-gradient(rgba(7,35,30,.95) 60%, transparent); z-index: -1; } }

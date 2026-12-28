@@ -8,7 +8,7 @@ import { find, EMOTES } from '../shared/looks.js';
 import { makeGfx, portraits, QUALITY } from './gfx.js';
 import { buildLevel } from './scene.js';
 import { Fx, Puddles, groundShadow } from './fx.js';
-import { itemModel } from './props.js';
+import { mug, itemModel } from './props.js';
 import { makeBear, makeGhost, makeMonster } from './characters.js';
 import { Parts, MATC, fur, outlineMat } from './parts.js';
 import { Sound } from './audio.js';
@@ -39,8 +39,9 @@ const glint = new THREE.Points(gg, new THREE.ShaderMaterial({ transparent: true,
 
 // zampe e pancia in prima persona
 const paws = new THREE.Group(), belly = new THREE.Group(); cam.add(paws); scene.add(belly); let pawL, pawR;
+const sipMug = new THREE.Group(); { const p = new Parts(MATC); mug(p, 0, 0, 0, 1.15); sipMug.add(p.group(false)); sipMug.position.set(.1, -.8, -.5); }
 function dressMe() {
-  paws.clear(); belly.clear(); const F = find('fur', acc.look.fur).c, C = find('suit', acc.look.suit).c;
+  paws.clear(); belly.clear(); paws.add(sipMug); const F = find('fur', acc.look.fur).c, C = find('suit', acc.look.suit).c;
   const paw = (s) => { const g = new THREE.Group(), h = new Parts(MATC), p = new Parts(MATC); h.cap(.085, .3, 0, 0, .1, F, { rx: Math.PI / 2 }); h.sph(.105, 0, 0, -.15, F); for (let i = -1; i <= 1; i++) { h.sph(.043, i * .062, .01, -.24, F, {}, 12); p.cyl(.002, .013, .05, i * .062, .012, -.3, '#1a1210', { m: 'gloss', rx: -Math.PI / 2 - .3 }, 8); } const f = fur(h, .026, 95); f.castShadow = false; g.add(f, p.group(false)); paws.add(g); return g; };
   pawL = paw(-1); pawR = paw(1); paws.scale.setScalar(.82);
   const b = new Parts(MATC); b.sph(.52, 0, .8, 0, C, { sy: .85 }, 30); b.sph(.4, 0, 1.02, 0, F, { sy: .6 }, 26); for (const s of [-1, 1]) b.box(.08, .5, .02, s * .17, 1.02, -.36, C, { rx: .55 }); belly.add(b.group(false));
@@ -227,7 +228,8 @@ function view(dt, p) {
   me.sipT = Math.max(0, (me.sipT || 0) - dt); const sp = me.sipT > 0 ? Math.sin(Math.min(1, (1.15 - me.sipT) * 2.6) * Math.PI / 2) * Math.min(1, me.sipT * 2.4) * .62 : 0; me.sip += (sp - me.sip) * Math.min(1, dt * 14);
   post.drunk.value = p.a ? dr * dk : 0; post.sip.value = me.sip; post.hurt.value = Math.max(me.hurt, p.a && p.hp < 35 ? .3 + Math.sin(t * 5) * .1 : 0); post.ghost.value += ((p.a ? 0 : 1) - post.ghost.value) * Math.min(1, dt * 3);
   me.lunge = Math.max(0, me.lunge - dt); const fp = p.a && third < .15 && !p.down; paws.visible = fp; belly.visible = fp; const it = items.get(p.held), hold = p.held ? 1 : 0, wide = it ? Math.min(.44, .17 + ITEMS[it.kind].r * .42) : .36, drink = me.sipT > .25 ? 1 : 0;
-  [pawL, pawR].forEach((g, i) => { const q = i ? 1 : -1, K1 = Math.min(1, dt * 12), dk2 = drink && i && !hold; g.position.x += ((dk2 ? .1 : q * wide) - g.position.x) * K1; g.position.y += ((dk2 ? -.16 : -.47 + hold * .15) + Math.sin(ph + (i ? Math.PI : 0)) * .03 * k + Math.sin(t * 1.7) * .006 - g.position.y) * K1; g.position.z += ((dk2 ? -.34 : -.5 - hold * .12) - Math.sin(Math.min(1, me.lunge * 3) * Math.PI) * .28 - g.position.z) * K1; g.rotation.set(.18 + hold * .25 + (dk2 ? .9 : 0), q * (hold ? .3 : .12), q * -(hold ? .7 : .15)); });
+  [pawL, pawR].forEach((g, i) => { const q = i ? 1 : -1, K1 = Math.min(1, dt * 12), dk2 = drink && i && !hold; g.position.x += ((dk2 ? .27 : q * wide) - g.position.x) * K1; g.position.y += ((dk2 ? -.3 : -.47 + hold * .15) + Math.sin(ph + (i ? Math.PI : 0)) * .03 * k + Math.sin(t * 1.7) * .006 - g.position.y) * K1; g.position.z += ((dk2 ? -.42 : -.5 - hold * .12) - Math.sin(Math.min(1, me.lunge * 3) * Math.PI) * .28 - g.position.z) * K1; g.rotation.set(.18 + hold * .25 + (dk2 ? .35 : 0), q * (hold ? .3 : .12), q * -(hold ? .7 : .15)); });
+  { const on = drink && !hold, K1 = Math.min(1, dt * 11); sipMug.position.y += ((on ? -.27 : -.85) - sipMug.position.y) * K1; sipMug.position.x += ((on ? .05 : .25) - sipMug.position.x) * K1; sipMug.rotation.x += ((on ? .75 : 0) - sipMug.rotation.x) * K1 * .7; sipMug.visible = sipMug.position.y > -.75; }
   belly.position.set(me.x - fx1 * .2, (me.sneak ? -.34 : 0) + Math.sin(ph * 2) * .03 * k, me.z - fz1 * .2); belly.rotation.y = me.yaw;
   torch.position.set(me.x - fz1 * .25, me.eye + .12, me.z + fx1 * .25); torch.target.position.set(me.x + fx1 * c * 6, me.eye + Math.sin(me.pitch) * 6, me.z + fz1 * c * 6); { let d = 1; while (d < 7 && seesMe(me.x + fx1 * d, me.z + fz1 * d)) d += .7; const h = target ? 1.2 : d; me.glare = (me.glare ?? 1) + ((.34 + .66 * Math.min(1, h / 6)) - (me.glare ?? 1)) * Math.min(1, dt * 6); } torch.intensity = (p.a ? 11 : 4) * me.glare;  if (third > .1) { torch.position.set(me.x + fx1 * 4, 2.6, me.z + fz1 * 4); torch.target.position.set(me.x, 1, me.z); }
   Object.assign(snd.ear, { x: me.x, z: me.z, yaw: me.yaw });

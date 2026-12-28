@@ -150,14 +150,14 @@ export function generateLevel(seed, night = 1, players = 1) {
   const colliders = [...walls, ...pillars, ...furniture, ...body, ...fence];
 
   // --- oggetti: sempre almeno il doppio delle quote
-  const q = quotas(night, players), items = [], nav = new Nav(colliders, { x: doorX, z: D - 1 });
+  const q = quotas(night, players), items = [], nav = new Nav(colliders, { x: doorX, z: D - 1 }), wide = new Nav(colliders, { x: doorX, z: D - 1 }, .78);
   const place = (kind) => {
     const r = ITEMS[kind].r;
     for (let i = 0; i < 80; i++) {
       const rm = pick(rooms); if (rm.r === ROWS - 1 && rm.c === fc && kind !== 'boccale') continue;
       const p = { x: rm.cx + (rnd() - .5) * (S - 1.6), z: rm.cz + (rnd() - .5) * (S - 1.6) };
       const free = { ...p }; if (resolve(free, r + 0.2, colliders)) continue;
-      const n = nav.pos(nav.cell(p)); if (Math.hypot(n.x - p.x, n.z - p.z) > 1.2) continue; // niente oggetti incastrati
+      const N = r > .5 ? wide : nav, n = N.pos(N.cell(p)); if (Math.hypot(n.x - p.x, n.z - p.z) > (r > .5 ? .4 : 1.2)) continue; // niente oggetti incastrati
       if (items.some(o => Math.hypot(o.x - p.x, o.z - p.z) < r + ITEMS[o.kind].r + 0.15)) continue;
       items.push({ kind, ...p }); return ITEMS[kind];
     }

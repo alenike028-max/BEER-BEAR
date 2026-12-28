@@ -27,8 +27,11 @@ Nomi, mostri e grafica sono originali. Per chi è: non ancora detto; assunzione:
 2. Godot/Unity: meglio per Steam, ma va installato e i tempi sono molto più lunghi.
 3. Peer-to-peer: niente server, ma connessioni inaffidabili tra reti diverse.
 
+**Versione 2:** su richiesta il gioco va su Vercel, che ospita sito, account e database. Le partite in squadra
+usano il peer-to-peer (il capo squadra ospita), con server dedicato e TURN facoltativi per le reti chiuse.
+
 ## Non-obiettivi ora
-Chat vocale (si usa Discord), mobile, account, salvataggi.
+Chat vocale (si usa Discord), partite da telefono, classifica a prova di trucchi.
 
 ## Vincoli
 Al server di gioco va solo il volume del microfono, mai l'audio. Il riconoscimento delle parole è

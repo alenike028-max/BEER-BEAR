@@ -18,15 +18,29 @@ npm start
 
 Apri `http://localhost:3000`, crea una squadra e passa il codice di 4 lettere agli amici.
 Così funziona solo sul tuo computer. Per giocare da case diverse mettilo online.
+Per provare anche gli account senza installare un database: `DEV_DB=1 npm start` (i dati spariscono quando lo chiudi).
 
-## Mettere online
+## Mettere online su Vercel
 
-1. Apri [Render](https://render.com/deploy?repo=https://github.com/alenike028-max/BEER-BEAR) e accedi con GitHub.
-2. Conferma: `render.yaml` contiene già tutta la configurazione, con il piano gratuito.
-3. A fine installazione Render ti dà un indirizzo `https://...onrender.com`: mandalo agli amici.
+1. Su [Vercel](https://vercel.com/new) accedi con GitHub e importa questo repository. Non serve cambiare nulla: `vercel.json` contiene già la configurazione.
+2. Nel progetto apri **Storage**, crea un database Postgres (per esempio **Neon**) e collegalo al progetto. Vercel aggiunge da sé la variabile `DATABASE_URL`.
+3. Da **Deployments** ripubblica l'ultima versione, così il gioco vede il database. Le tabelle si creano da sole al primo uso.
 
-Sul piano gratuito il server si addormenta dopo 15 minuti senza giocatori e ci mette circa un minuto a svegliarsi. Le partite in corso si perdono se il server si riavvia.
-Va bene anche qualsiasi altro hosting con Node e WebSocket: installazione `npm ci && npm run build`, avvio `npm run serve`, porta dalla variabile `PORT`.
+Senza database si gioca solo in solitaria: account, classifica e squadre ne hanno bisogno.
+
+Le partite in squadra girano sul computer di chi crea la squadra e gli altri si collegano direttamente al suo browser (WebRTC). Per questo:
+
+- se il capo squadra esce, la partita finisce;
+- i browser della squadra vedono l'uno l'indirizzo IP dell'altro;
+- alcune reti aziendali, scolastiche o mobili bloccano il collegamento diretto. Si risolve con un server TURN nella variabile `ICE_SERVERS` (lista JSON di `{urls, username, credential}`), oppure con un server di gioco dedicato.
+
+**Server dedicato (facoltativo).** `render.yaml` è pronto per [Render](https://render.com/deploy?repo=https://github.com/alenike028-max/BEER-BEAR). Metti poi il suo indirizzo nella variabile `GAME_SERVER` su Vercel e le partite passeranno da lì.
+
+## Account e dati
+
+Si gioca anche senza account. Con l'account livello, orso e record ti seguono su ogni computer. Si salvano nome utente, password cifrata in modo irreversibile (scrypt), aspetto dell'orso e statistiche: niente email. Chi dimentica la password rientra con il codice di recupero dato all'iscrizione. L'account si cancella dal profilo.
+
+I punti li manda il browser: la classifica è per divertimento, non a prova di trucchi.
 
 `npm run build` crea anche `dist/beer-bear-solo.html`: un file unico con la partita in solitaria, da aprire con un doppio clic.
 
@@ -41,6 +55,10 @@ Va bene anche qualsiasi altro hosting con Node e WebSocket: installazione `npm c
 | Q | bevi |
 | 1 o "LUCE" | abbaglia gnomo e procione |
 | 2 o "SPINGI" | butta via tutto |
+| F | fiuta la scia fino al furgone |
+| Tab | mappa grande |
+| V o clic centrale | segnala un punto alla squadra |
+| 3-6 | saluta, balla, brinda, tamburo di pancia |
 | H | clacson vicino al furgone: si parte, a quota raggiunta |
 | M / P | microfono / pausa |
 
@@ -49,5 +67,6 @@ Il microfono funziona solo su `localhost` o su `https`. Al server del gioco arri
 ## Codice
 
 - `src/shared/`: regole, mappe e mostri, senza grafica né rete. Numeri di gioco in `constants.js`.
+- `src/api/` e `api/`: account, classifica e squadre su Postgres (funzione Vercel).
 - `src/server/`: stanze e connessioni. `src/client/`: grafica, suoni, comandi.
 - `npm test` esegue i test.

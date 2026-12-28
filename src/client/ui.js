@@ -31,7 +31,7 @@ export class UI {
     if (a === 'part') { this.part = v; return this.draw(); }
     if (a === 'wear') { me.setLook({ ...me.look, [this.part]: v }); h.dress(); return this.draw(); }
     if (a === 'form') { this.form = v; this.err = ''; return this.draw(); }
-    if (a === 'logout') { try { await api('logout', {}); me.user = null; h.dress(); } catch (e) { this.err = e.message; } return this.draw(); }
+    if (a === 'logout') { try { await api('logout', {}); me.user = null; this.form = 'login'; h.dress(); } catch (e) { this.err = e.message; } return this.draw(); }
     if (a === 'copy') { const u = `${location.origin}${location.pathname}?squadra=${v}`; try { await navigator.clipboard.writeText(u); b.textContent = 'Copiato'; } catch { this.err = u; this.draw(); } return; }
     if (a === 'enter') { this.busy = true; this.err = ''; this.draw(); await h.enter(v, b.dataset.code); this.busy = false; return this.draw(); }
     h[a]?.(v);

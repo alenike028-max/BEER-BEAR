@@ -111,3 +111,11 @@ test('premi, aspetto ed emote', () => {
   assert.equal(sent.filter(([i, m]) => i === 'p0' && m.ev?.some(e => e.e === 'emote')).length, 1); assert.equal(r.result.awards.find(a => a.title === 'Spugna ufficiale').name, 'Orso1');
   r.msg('p1', { t: 'look', look: { fur: 'x', hat: 'corona' } }); assert.equal(r.players.get('p1').look.hat, 'corona');
 });
+
+test('il segnale arriva a tutti, con un limite di frequenza e senza tipi inventati', () => {
+  const { r, sent } = setup(2); sent.length = 0;
+  r.msg('p0', { t: 'ping', x: 10, z: 10, k: 'constructor' }); r.msg('p0', { t: 'ping', x: 11, z: 10 }); run(r, .2);
+  const pings = sent.flatMap(([id, m]) => (m.ev || []).filter(e => e.e === 'ping').map(e => [id, e]));
+  assert.deepEqual(pings.map(([id]) => id).sort(), ['p0', 'p1']);
+  assert.ok(!JSON.stringify(pings).includes('constructor'));
+});
