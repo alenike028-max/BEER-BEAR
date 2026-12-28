@@ -150,6 +150,8 @@ function enter(kind) { if (conn) return; const name = $('name').value.trim() || 
   else { const c = $('code').value.trim(); if (kind === 'join' && c.length !== 4) { $('err').textContent = 'Il codice ha 4 lettere.'; return; } conn = connectRemote(name, kind === 'join' ? c : '', onMsg, () => quit('Connessione persa. Riprova.')); } }
 $('solo').onclick = () => enter('solo'); $('create').onclick = () => enter('create'); $('join').onsubmit = (e) => { e.preventDefault(); if (SOLO) enter('solo'); else enter('join'); };
 $('name').value = store.get('name') || ''; if (SOLO) $('online').hidden = true;
+const framed = SOLO && window.self !== window.top; // nei riquadri incorporati il microfono è vietato
+if (framed) for (const e of [$('mic'), $('p-mic').parentElement, $('p-note')]) e.hidden = true;
 
 // --------------------------------------------------------------- comandi
 function lock() { if (locked || free) return; try { const r = $('view').requestPointerLock?.(); if (r?.catch) r.catch(() => { free = true; }); else if (!$('view').requestPointerLock) free = true; } catch { free = true; } }
@@ -166,7 +168,7 @@ addEventListener('keydown', (e) => {
   if (e.code === 'Escape' || e.code === 'KeyP') { if (!locked || e.code === 'KeyP') { setPause(!paused); if (paused) document.exitPointerLock?.(); } return; }
   if (paused) return; if (/^Arrow|Space|Tab/.test(e.code)) e.preventDefault(); if (e.repeat) return; keys.add(e.code);
   const k = { KeyE: { t: 'grab' }, KeyQ: { t: 'drink' }, Digit1: { t: 'spell', id: 'luce' }, Digit2: { t: 'spell', id: 'spingi' }, KeyH: { t: 'horn' } }[e.code]; if (k) act(k);
-  if (e.code === 'KeyM') voice.toggleMic().then(m => { if (m) toast(m, 4); });
+  if (e.code === 'KeyM' && !framed) voice.toggleMic().then(m => { if (m) toast(m, 4); });
 });
 
 // --------------------------------------------------------------- ciclo
