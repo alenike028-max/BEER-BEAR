@@ -8,7 +8,7 @@ import { TICK } from '../shared/constants.js';
 
 const DIST = fileURLToPath(new URL('../../dist/web', import.meta.url));
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.woff2': 'font/woff2' };
-const ABC = 'BCDFGHLMNPRSTVZ', MAX_ROOMS = 200;
+const ABC = 'BCDFGHLMNPRSTVZ', MAX_ROOMS = 60;
 
 export function createServer() {
   const rooms = new Map(); let nextId = 1;
@@ -26,6 +26,7 @@ export function createServer() {
   const newCode = () => { let c; do c = Array.from({ length: 4 }, () => ABC[Math.random() * ABC.length | 0]).join(''); while (rooms.has(c)); return c; };
 
   wss.on('connection', (ws) => {
+    if (wss.clients.size > MAX_ROOMS * 5) return ws.close(1013);
     const id = 'p' + nextId++; let entry = null, tokens = 80, last = Date.now();
     ws.alive = true; ws.on('pong', () => { ws.alive = true; }); ws.on('error', () => {});
     const send = (m) => { if (ws.readyState === 1) ws.send(JSON.stringify(m)); };
@@ -64,5 +65,7 @@ export function createServer() {
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const port = Number(process.env.PORT) || 3000;
-  createServer().server.listen(port, () => console.log(`BEER BEAR pronto su http://localhost:${port}`));
+  const game = createServer();
+  game.server.listen(port, () => console.log(`BEER BEAR pronto su http://localhost:${port}`));
+  for (const s of ['SIGTERM', 'SIGINT']) process.on(s, () => { game.stop(); process.exit(0); }); // l'hosting riavvia così
 }

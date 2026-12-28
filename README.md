@@ -17,7 +17,16 @@ npm start
 ```
 
 Apri `http://localhost:3000`, crea una squadra e passa il codice di 4 lettere agli amici.
-Chi è su un altro computer deve poter raggiungere il server: per giocare via internet va messo online su un hosting che supporti Node e WebSocket (usa la variabile `PORT`).
+Così funziona solo sul tuo computer. Per giocare da case diverse mettilo online.
+
+## Mettere online
+
+1. Apri [Render](https://render.com/deploy?repo=https://github.com/alenike028-max/BEER-BEAR) e accedi con GitHub.
+2. Conferma: `render.yaml` contiene già tutta la configurazione, con il piano gratuito.
+3. A fine installazione Render ti dà un indirizzo `https://...onrender.com`: mandalo agli amici.
+
+Sul piano gratuito il server si addormenta dopo 15 minuti senza giocatori e ci mette circa un minuto a svegliarsi. Le partite in corso si perdono se il server si riavvia.
+Va bene anche qualsiasi altro hosting con Node e WebSocket: installazione `npm ci && npm run build`, avvio `npm run serve`, porta dalla variabile `PORT`.
 
 `npm run build` crea anche `dist/beer-bear-solo.html`: un file unico con la partita in solitaria, da aprire con un doppio clic.
 

@@ -1,0 +1,13 @@
+# Messa online su Render: https://render.com/deploy?repo=https://github.com/alenike028-max/BEER-BEAR
+services:
+  - type: web
+    name: beer-bear
+    runtime: node
+    plan: free
+    region: frankfurt
+    buildCommand: npm ci && npm run build
+    startCommand: npm run serve
+    healthCheckPath: /salute
+    envVars:
+      - key: NODE_VERSION
+        value: 22.12.0

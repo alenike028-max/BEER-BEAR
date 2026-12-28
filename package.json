@@ -10,6 +10,7 @@
   "scripts": {
     "build": "node build.js",
     "start": "node build.js && node src/server/index.js",
+    "serve": "node src/server/index.js",
     "test": "node --test"
   },
   "dependencies": {
